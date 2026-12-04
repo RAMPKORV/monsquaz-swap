@@ -1,9 +1,9 @@
 // The reveal header always states whether names are visible, and the stream-safe
 // note lists what stays on screen.
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { RevealView } from "./views/Reveal";
-import type { RevealAlbumTrack, RevealPackage } from "./types";
+import type { Decision, RevealAlbumTrack, RevealPackage } from "./types";
 
 function track(): RevealAlbumTrack {
   return {
@@ -98,5 +98,84 @@ describe("the host comment author", () => {
     const author = screen.getByLabelText("Author") as HTMLSelectElement;
     expect(within(author).getByRole("option", { name: "Host (you)" })).toBeInTheDocument();
     expect(author.value).toBe("host");
+  });
+});
+
+// D-127: every blocker line goes through the same mask, including a queue
+// track that has no track code and a holder who never submitted.
+describe("stream-safe publish blockers", () => {
+  function renderBlocked(data: Partial<RevealPackage>, decisions: Decision[] = []) {
+    render(
+      <RevealView
+        data={{ ...packageWith(false), ...data }}
+        streamSafe
+        mode="Classic"
+        decisions={decisions}
+        onStreamSafeChange={() => undefined}
+        onSetTitle={vi.fn().mockResolvedValue(undefined)}
+        onAddComment={vi.fn().mockResolvedValue(undefined)}
+        onRedact={vi.fn().mockResolvedValue(undefined)}
+        onPublish={vi.fn().mockResolvedValue({ published: true, blocked: [] })}
+        onAction={() => undefined}
+        onExport={vi.fn().mockResolvedValue(undefined)}
+        onGoToMission={() => undefined}
+      />,
+    );
+  }
+
+  it("masks a queue blocker that names a seed owner and has no code", () => {
+    renderBlocked({
+      people: ["Ari", "Hana"],
+      publishBlockers: [
+        { message: "Ari's track still needs a turn.", trackCode: null, roundNo: null },
+        { message: "Hana's track still needs a turn.", trackCode: null, roundNo: null },
+      ],
+    });
+    const blockers = document.getElementById("publish-blockers")!;
+    expect(blockers.textContent ?? "").toContain("A track still needs a turn.");
+    expect(blockers.textContent ?? "").not.toMatch(/Ari|Hana/);
+  });
+
+  it("masks a classic blocker that names an unseeded fill-in holder", () => {
+    renderBlocked({
+      people: ["Ari", "Hana"],
+      publishBlockers: [
+        {
+          message: "Hana has not submitted the track for Round 3.",
+          trackCode: "S9X2Q",
+          roundNo: 3,
+        },
+      ],
+    });
+    const blockers = document.getElementById("publish-blockers")!;
+    expect(blockers.textContent ?? "").not.toMatch(/Hana/);
+    expect(blockers.textContent ?? "").toContain("A person has not submitted");
+  });
+
+  it("masks the missed-turn dialog holder name", () => {
+    renderBlocked(
+      {
+        people: ["Ari", "Noor"],
+        publishBlockers: [{ message: "Noor missed the deadline.", trackCode: "S9X2Q", roundNo: 3 }],
+      },
+      [
+        {
+          id: "deadline",
+          kind: "Deadline",
+          title: "",
+          detail: "",
+          due: "",
+          actionLabel: "Review",
+          trackCode: "S9X2Q",
+          roundNo: 3,
+          holderName: "Noor",
+          holderId: "u-noor",
+        },
+      ],
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Mark missed…" }));
+    const dialog = screen.getByRole("dialog", { name: "Mark the turn missed?" });
+    expect(dialog.textContent ?? "").toContain("Missed turn: this person");
+    expect(dialog.textContent ?? "").not.toMatch(/Noor/);
   });
 });

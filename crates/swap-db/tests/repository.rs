@@ -1,8 +1,8 @@
 use swap_core::{AssignmentStatus, EventState, Membership, Readiness, Role, TrackState};
 use swap_db::{
-    AssignmentRecord, AssignmentRepo, Connection, Db, DbError, EventRecord, EventRepo, FileRecord,
-    FileRepo, ParticipantRecord, ParticipantRepo, QuarantineRepo, RestoreRepo, SeenRepo,
-    TrackRecord, TrackRepo, migrations,
+    AssignmentRecord, AssignmentRepo, Connection, Db, DbError, EventRecord, EventRepo,
+    FallbackThreadRepo, FileRecord, FileRepo, MetaRepo, ParticipantRecord, ParticipantRepo,
+    QuarantineRepo, RestoreRepo, SeenRepo, TrackRecord, TrackRepo, migrations,
 };
 
 fn event() -> EventRecord {
@@ -845,4 +845,90 @@ fn stored_state(connection: &Connection, code: &str) -> String {
             |row| row.get(0),
         )
         .unwrap()
+}
+
+// D-127: an upgraded database keeps the private thread that only the delivery
+// row named.
+#[test]
+fn migration_thirty_one_backfills_a_delivery_thread() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    for (index, sql) in migrations::MIGRATIONS.iter().take(31).enumerate() {
+        connection.execute_batch(sql).unwrap();
+        connection
+            .pragma_update(None, "user_version", index as i64 + 1)
+            .unwrap();
+    }
+    connection
+        .execute_batch(
+            "INSERT INTO events (id, name, state, seed, settings_json, created_at, updated_at)
+               VALUES ('evt-1', 'Old Swap', 'active', 42, '{}', 1, 1);
+             INSERT INTO deliveries (id, event_id, recipient_id, kind, payload, status,
+               attempts, created_at, updated_at, fallback_thread_id)
+               VALUES ('evt-1:dm', 'evt-1', 'alice', 'dm', x'00', 'sent', 0, 1, 5, 'thread-9');",
+        )
+        .unwrap();
+
+    migrations::migrate(&mut connection).unwrap();
+
+    assert_eq!(
+        FallbackThreadRepo::participant_for_thread(&connection, "thread-9").unwrap(),
+        Some(("evt-1".to_string(), "alice".to_string()))
+    );
+}
+
+// D-127: the store is now the durable table; a restore check reads it.
+#[test]
+fn a_fallback_thread_is_known_from_the_durable_table() {
+    let db = Db::open_in_memory().unwrap();
+    seed_event(&db);
+    FallbackThreadRepo::insert(db.conn(), "evt-1", "alice", "thread-9", 10).unwrap();
+
+    let threads = swap_db::restore_recovery::known_threads(db.conn()).unwrap();
+
+    assert_eq!(threads.len(), 1);
+    assert_eq!(threads[0].thread_id, "thread-9");
+    assert_eq!(threads[0].user_id, "alice");
+}
+
+// D-127: a deleted event leaves the restore state at once.
+#[test]
+fn forgetting_an_event_filters_the_restore_state() {
+    let db = Db::open_in_memory().unwrap();
+    seed_event(&db);
+    let key = swap_db::restore_recovery::PENDING_KEY;
+    MetaRepo::set(
+        db.conn(),
+        key,
+        &serde_json::json!({
+            "events": ["evt-1", "evt-2"],
+            "backupAt": 1,
+            "restoredAt": 2,
+            "loss": {
+                "entries": [
+                    {"eventId": "evt-1", "participantId": "alice"},
+                    {"eventId": "evt-2", "participantId": "bob"}
+                ],
+                "tracks": [],
+                "people": [
+                    {"userId": "alice", "displayName": "Alice"},
+                    {"userId": "bob", "displayName": "Bob"}
+                ]
+            },
+            "baseline": [
+                {"eventId": "evt-1", "trackCode": "T01", "version": 1, "sha256": "a"},
+                {"eventId": "evt-2", "trackCode": "T02", "version": 1, "sha256": "b"}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    swap_db::restore_recovery::forget_event(db.conn(), "evt-1").unwrap();
+
+    let value = MetaRepo::get(db.conn(), key).unwrap().unwrap();
+    let state: serde_json::Value = serde_json::from_str(&value).unwrap();
+    assert_eq!(state["events"], serde_json::json!(["evt-2"]));
+    assert!(!value.contains("alice"));
+    assert!(value.contains("bob"));
+    assert_eq!(state["baseline"].as_array().unwrap().len(), 1);
 }

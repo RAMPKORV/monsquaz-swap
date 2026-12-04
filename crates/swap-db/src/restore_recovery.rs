@@ -244,6 +244,10 @@ pub struct FinishedRecovery {
     /// False for a restore before the roster lock: no check ran.
     #[serde(default)]
     pub checked: bool,
+    /// The private fallback threads that the replaced data knew (D-127). A
+    /// person who joins after the check must still be read from their thread.
+    #[serde(default)]
+    pub threads: Vec<KnownThread>,
 }
 
 fn events_in(conn: &Connection, states: &str) -> Result<Vec<String>, DbError> {
@@ -294,13 +298,18 @@ pub fn mark_pending(
     Ok(true)
 }
 
-/// Every fallback thread that a delivery row names, with its recipient.
+/// Every private fallback thread that a delivery row or the durable table
+/// names, with its recipient. The table is the source for a thread made after
+/// the fallback_threads schema; the delivery column keeps an upgraded
+/// database and a legacy row.
 pub fn known_threads(conn: &Connection) -> Result<Vec<KnownThread>, DbError> {
     let mut statement = conn.prepare(
-        "SELECT DISTINCT fallback_thread_id, recipient_id FROM deliveries
+        "SELECT thread_id, user_id FROM fallback_threads
+         UNION
+         SELECT fallback_thread_id, recipient_id FROM deliveries
          WHERE fallback_thread_id IS NOT NULL AND fallback_thread_id <> ''
            AND recipient_id IS NOT NULL
-         ORDER BY fallback_thread_id",
+         ORDER BY thread_id",
     )?;
     let rows = statement
         .query_map(params![], |row| {
@@ -369,6 +378,81 @@ pub fn remember_bot_user(conn: &Connection, user_id: &str) -> Result<(), DbError
         "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO NOTHING",
         params![BOT_KEY, user_id],
     )?;
+    Ok(())
+}
+
+/// Remove one event from the pending and finished restore state. A delete
+/// must not leave the event name, its participants, or its tracks in the
+/// restore state. The key goes when no event remains.
+pub fn forget_event(conn: &Connection, event_id: &str) -> Result<(), DbError> {
+    for key in [PENDING_KEY, LAST_KEY] {
+        let Some(value) = MetaRepo::get(conn, key)? else {
+            continue;
+        };
+        let Ok(mut state) = serde_json::from_str::<serde_json::Value>(&value) else {
+            conn.execute("DELETE FROM meta WHERE key = ?1", params![key])?;
+            continue;
+        };
+        let empty = state
+            .get_mut("events")
+            .and_then(serde_json::Value::as_array_mut)
+            .is_some_and(|events| {
+                events.retain(|event| event.as_str() != Some(event_id));
+                events.is_empty()
+            });
+        if empty {
+            conn.execute("DELETE FROM meta WHERE key = ?1", params![key])?;
+            continue;
+        }
+        if let Some(entries) = state
+            .get_mut("loss")
+            .and_then(|loss| loss.get_mut("entries"))
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            entries.retain(|entry| {
+                entry.get("eventId").and_then(serde_json::Value::as_str) != Some(event_id)
+            });
+        }
+        let named: Vec<String> = state
+            .get("loss")
+            .and_then(|loss| loss.get("entries"))
+            .and_then(serde_json::Value::as_array)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|entry| {
+                        entry
+                            .get("participantId")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_string)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(people) = state
+            .get_mut("loss")
+            .and_then(|loss| loss.get_mut("people"))
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            people.retain(|person| {
+                person
+                    .get("userId")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|user| named.iter().any(|name| name == user))
+            });
+        }
+        for field in ["baseline", "reconciliation"] {
+            if let Some(rows) = state
+                .get_mut(field)
+                .and_then(serde_json::Value::as_array_mut)
+            {
+                rows.retain(|row| {
+                    row.get("eventId").and_then(serde_json::Value::as_str) != Some(event_id)
+                });
+            }
+        }
+        MetaRepo::set(conn, key, &serde_json::to_string(&state)?)?;
+    }
     Ok(())
 }
 
@@ -445,6 +529,7 @@ mod tests {
                 baseline: Vec::new(),
                 resurrected: Vec::new(),
                 checked: true,
+                threads: state.threads,
             },
         )
         .unwrap();

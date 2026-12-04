@@ -417,21 +417,6 @@ export async function demoSaveSetup(draft: EventDraft): Promise<SetupData> {
 export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
   const fixture = await loadFixture(scenario);
   const people = fixture.views.people;
-  // D-124: the away dialog names the planned rounds that hold a turn. The
-  // demo derives them from the same plan matrix the planner shows.
-  if (fixture.views.plan.matrix.length > 0) {
-    for (const row of people.rows) {
-      row.plannedRounds = [
-        ...new Set(
-          fixture.views.plan.matrix.flatMap((track) =>
-            track.cells
-              .filter((cell) => cell.participantId === row.id)
-              .map((cell) => cell.round + 2),
-          ),
-        ),
-      ].sort((left, right) => left - right);
-    }
-  }
   const peopleQuery = new URLSearchParams(window.location.search);
   if (peopleQuery.get("openSchedule") === "1" && people.event) {
     people.event.openSchedule = true;
@@ -645,6 +630,17 @@ export async function demoRemoveParticipant(userId: string): Promise<PeopleData>
     "default") as Scenario;
   const people = await demoPeople(scenario);
   people.rows = people.rows.map((row) => (row.id === userId ? removedRow(row) : row));
+  return people;
+}
+
+/** D-127: the host restores a removed person in the demo. */
+export async function demoRestoreRemoved(userId: string): Promise<PeopleData> {
+  const scenario = (new URLSearchParams(window.location.search).get("state") ??
+    "default") as Scenario;
+  const people = await demoPeople(scenario);
+  people.rows = people.rows.map((row) =>
+    row.id === userId && !row.blocked ? { ...row, status: "Ready" } : row,
+  );
   return people;
 }
 

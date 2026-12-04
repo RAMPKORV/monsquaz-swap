@@ -24,7 +24,7 @@ use swap_db::{
 };
 use swap_discord::{DiscordChannelId, DiscordError, DiscordPort, DiscordUserId, OwnHistory};
 
-use crate::delivery::{NOTICE_PREFIX, PendingDelivery, enqueue_pending};
+use crate::delivery::{NOTICE_PREFIX, PendingDelivery, enqueue_pending, enqueue_pending_once};
 use crate::engine::{EngineError, begin, move_track, skip_in};
 
 /// The check reads a little before the backup time, for clock skew.
@@ -398,14 +398,33 @@ async fn read_person(
         &mut contents,
     )?;
     for thread in threads {
-        take(
-            discord
-                .fetch_own_channel_history(&DiscordChannelId::new(thread.clone()), since)
-                .await,
-            &mut contents,
-        )?;
+        match discord
+            .fetch_own_channel_history(&DiscordChannelId::new(thread.clone()), since)
+            .await
+        {
+            Ok(history) => {
+                if !history.complete {
+                    return Err("partial");
+                }
+                contents.extend(timed(&history.messages));
+            }
+            // A thread that the person deleted, or that Discord no longer
+            // lets the bot read, holds no evidence. Skip it so the restore
+            // check can finish; a transport or rate limit still blocks.
+            Err(error) if thread_gone(&error) => {}
+            Err(error) => return Err(block_reason(&error)),
+        }
     }
     Ok(contents)
+}
+
+/// True when a stored fallback thread no longer exists. The live adapter maps
+/// an unknown channel to the Discord code 10003.
+fn thread_gone(error: &DiscordError) -> bool {
+    matches!(
+        error,
+        DiscordError::MissingAccess | DiscordError::UnknownMessage
+    ) || matches!(error, DiscordError::Other(message) if message.contains("10003"))
 }
 
 /// The people the check still has to read: every participant of the
@@ -597,6 +616,7 @@ pub async fn recover(
             baseline: current.baseline.clone(),
             resurrected: applied.resurrected.clone(),
             checked: true,
+            threads: current.threads.clone(),
         },
     )?;
     restore_recovery::remember_bot_user(&transaction, &bot)?;
@@ -765,24 +785,61 @@ pub async fn read_before_join(
     event_id: &str,
     user_id: &str,
 ) -> Result<Option<Result<Vec<ReadMessage>, &'static str>>, EngineError> {
-    let backup_at = {
+    let (backup_at, threads) = {
         let db = lock(db);
         if ParticipantRepo::get(db.conn(), event_id, user_id)?.is_some() {
             return Ok(None);
         }
         let pending = restore_recovery::pending(db.conn())?
-            .filter(|pending| pending.events.iter().any(|event| event == event_id))
-            .map(|pending| pending.backup_at);
+            .filter(|pending| pending.events.iter().any(|event| event == event_id));
         let last = restore_recovery::last(db.conn())?
-            .filter(|last| last.events.iter().any(|event| event == event_id))
-            .map(|last| last.backup_at);
-        match pending.or(last) {
-            Some(backup_at) => backup_at,
-            None => return Ok(None),
+            .filter(|last| last.events.iter().any(|event| event == event_id));
+        let backup_at = match pending.as_ref().map(|pending| pending.backup_at) {
+            Some(backup_at) => Some(backup_at),
+            None => last.as_ref().map(|last| last.backup_at),
+        };
+        let Some(backup_at) = backup_at else {
+            return Ok(None);
+        };
+        // D-127: a person who joined after the backup with closed DMs has
+        // their sealed claim in a private thread. The restored DB does not
+        // know that thread, so the pending state carries the ids from the
+        // replaced data. Read the stored row too, for a thread that exists in
+        // the restored copy.
+        let mut threads: Vec<String> = pending
+            .as_ref()
+            .map(|pending| {
+                pending
+                    .threads
+                    .iter()
+                    .filter(|thread| thread.user_id == user_id)
+                    .map(|thread| thread.thread_id.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(last) = &last {
+            threads.extend(
+                last.threads
+                    .iter()
+                    .filter(|thread| thread.user_id == user_id)
+                    .map(|thread| thread.thread_id.clone()),
+            );
         }
+        threads.extend(
+            swap_db::FallbackThreadRepo::list_for_event(db.conn(), event_id)?
+                .into_iter()
+                .filter(|thread| thread.user_id == user_id)
+                .map(|thread| thread.thread_id),
+        );
+        if let Some(thread) = DeliveryRepo::fallback_thread_for(db.conn(), event_id, user_id)? {
+            threads.push(thread);
+        }
+        threads.sort();
+        threads.dedup();
+        (backup_at, threads)
     };
     Ok(Some(
-        read_person(discord, user_id, &[], backup_at - SINCE_MARGIN_SECS)
+        read_person(discord, user_id, &threads, backup_at - SINCE_MARGIN_SECS)
             .await
             .map(in_order),
     ))
@@ -1218,7 +1275,9 @@ fn tell_affected(
         // The line that asks for the file again must carry the @mention line
         // in a private fallback thread (D-122, R5 participant M4).
         let asks_for_file = loss_asks_for_file(&own);
-        enqueue_pending(
+        // The restore time is the occurrence, so a second restore with the
+        // same words still tells the person again (D-127).
+        enqueue_pending_once(
             conn,
             event_id,
             &PendingDelivery::Dm {
@@ -1226,6 +1285,7 @@ fn tell_affected(
                 content: loss_dm_text(&own, due_at),
                 file_ask: asks_for_file,
             },
+            &format!("restore-loss:{now}"),
             now,
         )?;
     }

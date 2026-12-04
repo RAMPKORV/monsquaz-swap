@@ -662,6 +662,32 @@ async fn a_restore_check_that_reads_only_part_of_a_dm_keeps_sending_paused() {
     assert_eq!(drill.drain(&db, T0 + 520).await, 0);
 }
 
+// scenario: A restore check finishes when a stored fallback thread is gone
+#[tokio::test]
+async fn a_deleted_fallback_thread_does_not_block_the_check() {
+    let drill = Drill::new();
+    let (db, offers) = active_event(&drill).await;
+    let backup = drill.backup(&db, T0 + 300);
+    drop(db);
+    let db = drill.restore(&backup, T0 + 500);
+    {
+        let db = db.lock().unwrap();
+        let mut pending = restore_recovery::pending(db.conn()).unwrap().unwrap();
+        pending.threads.push(restore_recovery::KnownThread {
+            thread_id: "thread-gone".to_string(),
+            user_id: offers[0].0.clone(),
+        });
+        restore_recovery::set(db.conn(), &pending).unwrap();
+    }
+    let outcome = recovery::recover(&db, &drill.discord, None, T0 + 510)
+        .await
+        .unwrap();
+    assert!(
+        matches!(outcome, RecoveryOutcome::Finished(_)),
+        "a deleted thread must not keep the check open: {outcome:?}"
+    );
+}
+
 // scenario: A restore check with a different bot account does not end
 #[tokio::test]
 async fn a_different_bot_account_does_not_finish_the_check() {
@@ -858,6 +884,76 @@ async fn a_late_joiner_is_read_before_the_join() {
             .unwrap()
             .is_none()
     );
+}
+
+// scenario: A late join after a restore reads the fallback thread
+#[tokio::test]
+async fn a_late_join_reads_the_claim_in_the_stored_fallback_thread() {
+    let drill = Drill::new();
+    let db = drill.open();
+    seeded_event(&drill, &db.lock().unwrap());
+    let backup = drill.backup(&db, T0 + 20);
+    let code = swap_db::TrackRepo::list_for_event(db.lock().unwrap().conn(), EVENT).unwrap()[0]
+        .code
+        .clone();
+    let secret = swap_db::EventRepo::secret_hex(db.lock().unwrap().conn(), EVENT)
+        .unwrap()
+        .unwrap();
+    // After the backup, a person who is not in it claims in a private thread.
+    let thread = swap_discord::DiscordPort::create_private_thread(
+        &drill.discord,
+        &fallback(),
+        "Late person",
+    )
+    .await
+    .unwrap();
+    let token = recovery::seal_evidence(&secret, "late-1", Evidence::Claimed, &code);
+    swap_discord::DiscordPort::send_channel_message(
+        &drill.discord,
+        &thread,
+        swap_discord::OutboundMessage {
+            content: swap_engine::delivery::track_file_caption(
+                swap_engine::copy::TurnName::Round(2),
+                T0,
+            ),
+            buttons: vec![swap_discord::Button {
+                custom_id: format!("swap:{EVENT}:leave:{token}"),
+                label: "Leave event".to_string(),
+                style: swap_discord::ButtonStyle::Secondary,
+            }],
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    swap_db::FallbackThreadRepo::insert(
+        db.lock().unwrap().conn(),
+        EVENT,
+        "late-1",
+        &thread.0,
+        T0 + 25,
+    )
+    .unwrap();
+    drop(db);
+    let db = drill.restore(&backup, T0 + 30);
+    assert!(matches!(
+        recovery::recover(&db, &drill.discord, None, T0 + 31)
+            .await
+            .unwrap(),
+        RecoveryOutcome::Finished(_)
+    ));
+    let Some(Ok(contents)) = recovery::read_before_join(&db, &drill.discord, EVENT, "late-1")
+        .await
+        .unwrap()
+    else {
+        panic!("the read must succeed");
+    };
+    {
+        let db = db.lock().unwrap();
+        swap_engine::signup(&db, EVENT, "late-1", "Late", "UTC", 3, T0 + 40).unwrap();
+        recovery::apply_after_join(&db, EVENT, "late-1", contents, T0 + 41).unwrap();
+    }
+    assert!(seen(&db, &code, "late-1"));
 }
 
 // The sealed token opens only with the event secret and for its recipient.

@@ -41,6 +41,9 @@ pub struct MissionControlDto {
     /// D-113: each track code with its seed owner's display name. The host UI
     /// names a track "Mira's track" and never shows the code. Host-only.
     pub(super) track_owners: std::collections::BTreeMap<String, String>,
+    /// D-127: every participant display name. Hide names masks a holder who
+    /// has no seed and no submitted credit yet.
+    pub(super) people: Vec<String>,
 }
 
 /// D-113: a participant message names the turn, never the code: "your Round 3
@@ -402,6 +405,9 @@ pub struct RevealPackageDto {
     /// accept the reveal: no open assignment and every planned round opened.
     pub(super) publish_blockers: Vec<PublishBlockerDto>,
     pub(super) album: Vec<RevealShowTrackDto>,
+    /// D-127: every participant display name, so Hide names masks a blocker
+    /// that names a holder with no seed, credit, or comment yet.
+    pub(super) people: Vec<String>,
     /// The exact channel messages that the reveal sends, in order.
     pub(super) posts: Vec<String>,
     /// The size of the reveal ZIP, in bytes, when the app can build it (D-106).
@@ -816,9 +822,6 @@ pub(super) struct PersonRowDto {
     /// D-123: the person pressed Step in on a track card, so they rank
     /// higher for fill-ins.
     pub(super) step_in: bool,
-    /// D-124: the planned exchange rounds that already give this person a
-    /// turn. The away dialog names them.
-    pub(super) planned_rounds: Vec<u32>,
     /// The track the person holds now, when one exists.
     pub(super) holding: Option<HoldingDto>,
     /// An open offer that the person has not claimed yet.

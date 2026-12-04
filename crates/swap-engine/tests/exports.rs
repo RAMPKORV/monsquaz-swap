@@ -361,17 +361,18 @@ fn a_keepsake_with_three_turns_holds_those_three_tracks_and_no_others() {
         .unwrap()
         .read_to_string(&mut readme)
         .unwrap();
+    // D-113: a participant-facing keepsake never names a track code, also
+    // before the reveal. It uses the neutral position.
     for code in &expected {
-        assert!(readme.contains(code), "the page names {code}");
+        assert!(!readme.contains(code), "the page hides {code}");
     }
+    assert!(readme.contains("Track 1"), "the page names the position");
     for track in &tracks {
-        if !expected.contains(&track.code) {
-            assert!(
-                !readme.contains(&track.code),
-                "the page names the other track {}",
-                track.code
-            );
-        }
+        assert!(
+            !readme.contains(&track.code),
+            "the page hides the other track {}",
+            track.code
+        );
     }
     // This person's folder holds no other track. The batch has one folder
     // for every person, so other folders exist by design.
@@ -383,13 +384,12 @@ fn a_keepsake_with_three_turns_holds_those_three_tracks_and_no_others() {
             continue;
         }
         own_entries += 1;
-        if name.ends_with("README.md") {
-            continue;
+        for track in &tracks {
+            assert!(
+                !name.contains(&track.code),
+                "a participant file name hides the code: {name}"
+            );
         }
-        assert!(
-            expected.iter().any(|code| name.contains(code)),
-            "the folder holds another track: {name}"
-        );
     }
     assert!(own_entries > 1, "the folder holds the page and audio");
     // The person's own files are in the folder.
@@ -452,6 +452,17 @@ fn the_keepsake_credits_names_after_the_reveal() {
     assert!(readme.contains("A Revealed Title"));
     assert!(readme.contains("Started by Person "), "{readme}");
     assert!(!readme.contains("unlock at the reveal"));
+    // D-113: even after the reveal, a participant-facing export keeps the
+    // code internal; it names the owner's track.
+    assert!(!readme.contains(&track.code), "{readme}");
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index).unwrap();
+        assert!(
+            !entry.name().unwrap().contains(&track.code),
+            "a file name hides the code: {}",
+            entry.name().unwrap()
+        );
+    }
 }
 
 #[test]

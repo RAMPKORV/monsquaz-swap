@@ -185,17 +185,26 @@ pub fn nudge_state(
     ))
 }
 
-/// The one DM: what is due, when, and the one action.
-fn nudge_text(conn: &swap_db::Connection, assignment: &AssignmentRecord) -> String {
+/// The one DM: what is due, when, and the one action. D-126: a paused event
+/// names the deadline that the resume stores.
+fn nudge_text(
+    conn: &swap_db::Connection,
+    event_id: &str,
+    assignment: &AssignmentRecord,
+    now: i64,
+) -> Result<String, EngineError> {
     let track = crate::copy::turn_name(conn, assignment).your();
-    match assignment.due_at {
+    let clock = crate::engine::deadline_clock(conn, event_id, now)?;
+    let shift = (now - clock).max(0);
+    Ok(match assignment.due_at {
         Some(due_at) => format!(
-            "A nudge for {track}. Your edited file is due <t:{due_at}:f>. Send the file in this chat. This is the one action."
+            "A nudge for {track}. Your edited file is due <t:{}:f>. Send the file in this chat. This is the one action.",
+            due_at + shift
         ),
         None => format!(
             "A nudge for {track}. Send your edited file in this chat. This is the one action."
         ),
-    }
+    })
 }
 
 /// Send one nudge to a person for the turn that they hold now. A second nudge
@@ -230,7 +239,7 @@ pub fn nudge_as(
         event_id,
         &Effect::Dm {
             user_id: user_id.to_string(),
-            content: nudge_text(&transaction, &assignment),
+            content: nudge_text(&transaction, event_id, &assignment, now)?,
             file_ask: true,
         },
         now,

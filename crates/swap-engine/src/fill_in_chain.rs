@@ -6,7 +6,7 @@
 //! ordered list that the host sets. Every step re-checks eligibility (D-050).
 //! A chain only offers a slot; it never opens or closes a round.
 
-use swap_core::{AssignmentStatus, TrackState};
+use swap_core::{AssignmentStatus, EventState, TrackState};
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, EventRepo, FillInChainRecord,
     FillInChainRepo, HostDecisionRecord, HostDecisionRepo, PlanRepo, SeenRepo,
@@ -209,6 +209,13 @@ pub fn start_fill_in_list(
 ) -> Result<FillInListOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_open_event(&event, "fill-in list")?;
+    if event.state == EventState::Paused {
+        return Err(EngineError::WrongEventState {
+            action: "fill-in list",
+            state: event.state,
+            expected: "active",
+        });
+    }
     let settings = parse_settings(&event)?;
     if round_no < 2 {
         return Err(EngineError::RoundNotOpen { round: round_no });
@@ -317,6 +324,13 @@ fn advance(
     now: i64,
 ) -> Result<bool, EngineError> {
     chain.updated_at = now;
+    // D-126: a pause creates no offer. The chain waits with no assignment and
+    // `resume_waiting` offers it once after the resume.
+    if EventRepo::get(conn, &chain.event_id)?.is_some_and(|event| event.state == EventState::Paused)
+    {
+        FillInChainRepo::save(conn, chain)?;
+        return Ok(false);
+    }
     if open_round_deadline(conn, &chain.event_id, chain.round + 2).is_err() {
         chain.status = "cancelled".to_string();
         FillInChainRepo::save(conn, chain)?;

@@ -493,6 +493,7 @@ fn message_events(
         }
     } else {
         crate::InboundDm {
+            author_id: None,
             message_id: message_id.clone(),
             content: content.to_string(),
             attachments,

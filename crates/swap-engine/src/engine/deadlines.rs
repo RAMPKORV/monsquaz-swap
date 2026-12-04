@@ -104,6 +104,7 @@ pub fn request_extension(
                 .to_string(),
         )?;
         if notify {
+            let clock = deadline_clock(&transaction, event_id, now)?;
             enqueue_effect(
                 &transaction,
                 event_id,
@@ -113,6 +114,7 @@ pub fn request_extension(
                         crate::copy::turn_name(&transaction, &assignment),
                         due_at,
                         now,
+                        clock,
                     ),
                     file_ask: true,
                 },
@@ -346,6 +348,10 @@ pub fn decide_extension_as(
         return Err(EngineError::WrongAssignmentState(assignment.status));
     }
     let due_at = assignment.due_at.ok_or(EngineError::NoDeadline)?;
+    // D-126: every answer names the pause-shifted deadline and judges the
+    // window at the pause start.
+    let clock = deadline_clock(&transaction, &decision.event_id, now)?;
+    let shift = (now - clock).max(0);
     if approve {
         DeadlineRepo::ensure(&transaction, &assignment_id)?;
         let deadline = DeadlineRepo::get(&transaction, &assignment_id)?
@@ -373,6 +379,7 @@ pub fn decide_extension_as(
                         crate::copy::turn_name(&transaction, &assignment),
                         due_at,
                         now,
+                        clock,
                     ),
                     file_ask: true,
                 },
@@ -456,14 +463,20 @@ pub fn decide_extension_as(
         &Effect::Dm {
             user_id: assignment.participant_id.clone(),
             content: if actor.is_cohost() {
-                if due_at > now {
-                    format!("You got no more time. Your deadline stays <t:{due_at}:f>.")
+                if due_at > clock {
+                    format!(
+                        "You got no more time. Your deadline stays <t:{}:f>.",
+                        due_at + shift
+                    )
                 } else {
                     "You got no more time. The edit deadline has passed. Send your file here now."
                         .to_string()
                 }
-            } else if due_at > now {
-                format!("The host said no to more time. Your deadline stays <t:{due_at}:f>.")
+            } else if due_at > clock {
+                format!(
+                    "The host said no to more time. Your deadline stays <t:{}:f>.",
+                    due_at + shift
+                )
             } else {
                 "The host said no to more time. The edit deadline has passed. Send your file here now."
                     .to_string()
@@ -500,14 +513,23 @@ pub fn decide_deadline(
 }
 
 /// Where a track goes after a missed turn. The host-appoints flow leaves an
-/// empty spot for the host; saying "the next person" there is false.
-fn missed_track_line(settings: &EventSettings) -> &'static str {
+/// empty spot for the host; saying "the next person" there is false. A
+/// stopped queue offers nothing again.
+fn missed_track_line(
+    conn: &Connection,
+    event_id: &str,
+    settings: &EventSettings,
+) -> Result<&'static str, EngineError> {
     if settings.mode == crate::settings::Mode::Queue {
-        "The track goes back to the queue."
+        if super::queue::queue_stopped_in(conn, event_id)? {
+            Ok("The queue is stopped, so the track stays out.")
+        } else {
+            Ok("The track goes back to the queue.")
+        }
     } else if settings.fill_in_flow == crate::settings::FillInFlow::AutoChain {
-        "The track goes on to its next person."
+        Ok("The track goes on to its next person.")
     } else {
-        "The host chooses who takes the track next, or it goes on unchanged."
+        Ok("The host chooses who takes the track next, or it goes on unchanged.")
     }
 }
 
@@ -682,7 +704,8 @@ pub fn decide_deadline_as(
                     actor,
                 ),
             )?;
-            let next = missed_track_line(&parse_settings(&event)?);
+            let next =
+                missed_track_line(&transaction, &assignment.event_id, &parse_settings(&event)?)?;
             enqueue_effect(
                 &transaction,
                 &assignment.event_id,
@@ -869,10 +892,17 @@ pub(crate) fn apply_expiry_policy(
         event_id,
         &Effect::HostAlert {
             key: format!("{}expiry:{}", crate::delivery::NOTICE_PREFIX, assignment.id),
-            content: format!(
-                "{name} let the offer of {} expire. The track goes back to the queue, and {name} moves down the fill-in list.",
-                crate::copy::track_label(conn, event_id, &assignment.track_code)
-            ),
+            content: if super::queue::queue_stopped_in(conn, event_id)? {
+                format!(
+                    "{name} let the offer of {} expire. The queue is stopped, so the track stays out. {name} moves down the fill-in list.",
+                    crate::copy::track_label(conn, event_id, &assignment.track_code)
+                )
+            } else {
+                format!(
+                    "{name} let the offer of {} expire. The track goes back to the queue, and {name} moves down the fill-in list.",
+                    crate::copy::track_label(conn, event_id, &assignment.track_code)
+                )
+            },
         },
         now,
     )?;
@@ -1209,6 +1239,8 @@ impl EventTick<'_> {
             })
             .to_string(),
         )?;
+        let queue_stopped = self.settings.mode == Mode::Queue
+            && super::queue::queue_stopped_in(self.conn, self.event_id)?;
         enqueue_effect(
             self.conn,
             self.event_id,
@@ -1217,9 +1249,15 @@ impl EventTick<'_> {
                 content: {
                     // S6, D-113: name the turn, in plain words.
                     let turn = crate::copy::turn_name(self.conn, assignment).your();
-                    let missed = format!(
-                        "Your time on {turn} ran out, so the track goes to someone else. You do not need to send a file."
-                    );
+                    let missed = if queue_stopped {
+                        format!(
+                            "Your time on {turn} ran out. The queue is stopped, so the track stays out. You do not need to send a file."
+                        )
+                    } else {
+                        format!(
+                            "Your time on {turn} ran out, so the track goes to someone else. You do not need to send a file."
+                        )
+                    };
                     match self.settings.queue_claims_per_participant {
                         Some(cap) => {
                             format!("{missed} This turn counts as one of your {cap} tracks.")
@@ -1236,13 +1274,23 @@ impl EventTick<'_> {
             self.event_id,
             &Effect::HostAlert {
                 key: assignment.id.clone(),
-                content: format!(
-                    "{} did not send {} in time. The bot passed it on {grace} hours after the deadline, as your auto-skip setting says. The queue offers it to someone else.",
-                    ParticipantRepo::get(self.conn, self.event_id, &assignment.participant_id)?
-                        .map(|person| person.display_name)
-                        .unwrap_or_else(|| "A participant".to_string()),
-                    crate::copy::track_label(self.conn, self.event_id, &assignment.track_code)
-                ),
+                content: if queue_stopped {
+                    format!(
+                        "{} did not send {} in time. The bot passed it on {grace} hours after the deadline, as your auto-skip setting says. The queue is stopped, so the track stays out.",
+                        ParticipantRepo::get(self.conn, self.event_id, &assignment.participant_id)?
+                            .map(|person| person.display_name)
+                            .unwrap_or_else(|| "A participant".to_string()),
+                        crate::copy::track_label(self.conn, self.event_id, &assignment.track_code)
+                    )
+                } else {
+                    format!(
+                        "{} did not send {} in time. The bot passed it on {grace} hours after the deadline, as your auto-skip setting says. The queue offers it to someone else.",
+                        ParticipantRepo::get(self.conn, self.event_id, &assignment.participant_id)?
+                            .map(|person| person.display_name)
+                            .unwrap_or_else(|| "A participant".to_string()),
+                        crate::copy::track_label(self.conn, self.event_id, &assignment.track_code)
+                    )
+                },
             },
             self.now,
         )?;
@@ -1442,6 +1490,7 @@ impl EventTick<'_> {
                         crate::copy::turn_name(self.conn, assignment),
                         due_at,
                         self.now,
+                        self.now,
                     )
                 };
                 // S6: with auto-skip on, say when the bot skips the turn.
@@ -1525,7 +1574,7 @@ impl EventTick<'_> {
                 DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_80")?;
                 DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_95")?;
                 (
-                    crate::copy::no_more_extensions(turn, due_at, self.now),
+                    crate::copy::no_more_extensions(turn, due_at, self.now, self.now),
                     None,
                 )
             };

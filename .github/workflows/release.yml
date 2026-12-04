@@ -448,6 +448,8 @@ jobs:
             echo "This release ships a static openmpt123 $OPENMPT_VERSION inside the installer."
             echo "Audio preview and the A/B audio check use this copy before PATH (D-091)."
             echo "Source: https://lib.openmpt.org/files/libopenmpt/src/libopenmpt-$OPENMPT_VERSION+release.autotools.tar.gz"
+            echo
+            cat .github/release-footer.md
           } >> notes.md
           gh release edit "$TAG" --notes-file notes.md
       - name: Upload metadata

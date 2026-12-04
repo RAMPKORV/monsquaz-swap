@@ -7,14 +7,15 @@
 //! leaver is cancelled, and the outbox refuses new DMs to the leaver. Only
 //! the host can start a restore, and only the person's confirm completes it.
 
-use swap_core::{AssignmentStatus, EventState, Membership, TrackState};
+use swap_core::{AssignmentStatus, EventState, Membership, Role, TrackState};
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DeliveryRepo, EventRepo, HostDecisionRepo, ParticipantRepo,
-    PlanRepo, RestoreRepo,
+    AssignmentRepo, AuditRepo, Connection, Db, DeliveryRepo, EventRepo, HostDecisionRepo,
+    ParticipantRepo, PlanRepo, RestoreRepo, TrackRepo,
 };
 
 use crate::delivery::{
-    NOTICE_PREFIX, PendingDelivery, enqueue_effect, enqueue_pending, enqueue_turn_card,
+    NOTICE_PREFIX, PendingDelivery, enqueue_effect, enqueue_pending, enqueue_pending_once,
+    enqueue_turn_card,
 };
 use crate::effects::Effect;
 use crate::engine::{EngineError, begin, commit, move_track, skip_in};
@@ -202,6 +203,18 @@ pub fn leave_event(
     let reason = "the recipient left the event";
     let cancelled =
         DeliveryRepo::cancel_pending_for_recipient(&transaction, event_id, user_id, now, reason)?;
+    // D-127: the leave receipt commits with the leave. A crash cannot lose
+    // it, and the host "Mark as left" path sends it too. The receipt is the
+    // evidence that the restore check reads.
+    enqueue_pending(
+        &transaction,
+        event_id,
+        &PendingDelivery::Left {
+            user_id: user_id.to_string(),
+            event_id: event_id.to_string(),
+        },
+        now,
+    )?;
     let audit_actor = actor.audit_actor();
     AuditRepo::insert(
         &transaction,
@@ -450,11 +463,25 @@ pub fn restore_removed(
     if crate::blocks::is_blocked(&transaction, event_id, user_id)? {
         return Err(EngineError::Blocked);
     }
-    participant.membership = participant.membership.transition_to(Membership::Active)?;
+    // D-117/D-127: before the roster lock the person returns through the
+    // normal signup path. A restore must not make a no-seed signup Active,
+    // because the lock would then neither count nor drop them.
+    participant.membership = restored_membership(&transaction, &event, &participant)?;
     participant.updated_at = now;
     ParticipantRepo::upsert(&transaction, &participant)?;
-    // The person is active again, so the outbox accepts this one message.
-    enqueue_pending(
+    // A fast remove-then-restore must not deliver "you were removed" after
+    // the person is back.
+    DeliveryRepo::cancel_pending_for_recipient(
+        &transaction,
+        event_id,
+        user_id,
+        now,
+        "the person is back in the event",
+    )?;
+    // The person is active again, so the outbox accepts this one message. The
+    // restore time is the occurrence, so a second removal and restore still
+    // sends a second message.
+    enqueue_pending_once(
         &transaction,
         event_id,
         &PendingDelivery::Dm {
@@ -462,11 +489,19 @@ pub fn restore_removed(
             content: RESTORED_TEXT.to_string(),
             file_ask: false,
         },
+        &format!("restored:{now}"),
         now,
     )?;
     // R7 participant S11: the card of the revoked turn closes, so the old due
     // and its buttons are no longer live.
     enqueue_turn_card(&transaction, event_id, user_id, now)?;
+    invalidate_draft_plan(
+        &transaction,
+        &event,
+        &participant,
+        "a participant returned to the event",
+        now,
+    )?;
     AuditRepo::insert(
         &transaction,
         event_id,
@@ -507,24 +542,41 @@ pub fn ask_restore(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<b
         Membership::Removed => return Err(EngineError::ParticipantRemoved),
         _ => return Err(EngineError::ParticipantLeft),
     }
-    let id = format!("restore:{user_id}");
-    if HostDecisionRepo::get(&transaction, &id)?.is_some_and(|decision| decision.status == "open") {
-        return Ok(false);
+    // D-110: a blocked person cannot ask to be restored.
+    if crate::blocks::is_blocked(&transaction, event_id, user_id)? {
+        return Err(EngineError::Blocked);
     }
-    HostDecisionRepo::insert(
-        &transaction,
-        &swap_db::HostDecisionRecord {
-            id: id.clone(),
-            event_id: event_id.to_string(),
-            assignment_id: None,
-            kind: "restore".to_string(),
-            status: "open".to_string(),
-            requested_hours: None,
-            created_at: now,
-            decided_at: None,
-            reason: Some("the participant asked to return".to_string()),
-        },
-    )?;
+    let id = format!("restore:{user_id}");
+    match HostDecisionRepo::get(&transaction, &id)? {
+        Some(decision) if decision.status == "open" => return Ok(false),
+        Some(_) => {
+            // D-127: a second ask after a decline or a cancel opens the host
+            // card again. The old closed row must not swallow the ask.
+            HostDecisionRepo::reopen(
+                &transaction,
+                &id,
+                event_id,
+                now,
+                "the participant asked to return again",
+            )?;
+        }
+        None => {
+            HostDecisionRepo::insert(
+                &transaction,
+                &swap_db::HostDecisionRecord {
+                    id: id.clone(),
+                    event_id: event_id.to_string(),
+                    assignment_id: None,
+                    kind: "restore".to_string(),
+                    status: "open".to_string(),
+                    requested_hours: None,
+                    created_at: now,
+                    decided_at: None,
+                    reason: Some("the participant asked to return".to_string()),
+                },
+            )?;
+        }
+    }
     // The host's Restore button reads the pending row, the same row a host
     // invite writes. The ask and the invite then end through one path.
     RestoreRepo::insert(&transaction, event_id, user_id, now)?;
@@ -576,11 +628,33 @@ pub fn request_restore(
     if participant.membership != Membership::Left {
         return Err(EngineError::ParticipantNotLeft);
     }
+    // D-110/D-127: a this-event block beats a pending restore.
+    if crate::blocks::is_blocked(&transaction, event_id, user_id)? {
+        cancel_restore_in(
+            &transaction,
+            event_id,
+            user_id,
+            now,
+            "the person is blocked",
+        )?;
+        commit(transaction)?;
+        return Err(EngineError::Blocked);
+    }
     if let Some(pending) = RestoreRepo::pending(&transaction, event_id, user_id)? {
         if now <= pending.requested_at + RESTORE_REQUEST_SECS {
             return Err(EngineError::RestorePending);
         }
         RestoreRepo::answer(&transaction, event_id, user_id, "cancelled", now)?;
+        // The ask expired. Its host card must close with it, or no control
+        // can remove it from Mission control.
+        close_restore_decision(
+            &transaction,
+            event_id,
+            user_id,
+            "cancelled",
+            now,
+            "the restore request expired",
+        )?;
         AuditRepo::insert(
             &transaction,
             event_id,
@@ -629,9 +703,10 @@ pub fn cancel_restore(db: &Db, event_id: &str, user_id: &str, now: i64) -> Resul
         return Err(EngineError::NoPendingRestore);
     }
     RestoreRepo::answer(&transaction, event_id, user_id, "cancelled", now)?;
-    HostDecisionRepo::close(
+    close_restore_decision(
         &transaction,
-        &format!("restore:{user_id}"),
+        event_id,
+        user_id,
         "cancelled",
         now,
         "the host withdrew the ask",
@@ -667,10 +742,59 @@ pub fn answer_restore(
     let mut participant = ParticipantRepo::get(&transaction, event_id, user_id)?
         .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
     let Some(pending) = RestoreRepo::pending(&transaction, event_id, user_id)? else {
+        // The card can outlive its request after an expiry. Close it so the
+        // host is not left with buttons that cannot work.
+        close_restore_decision(
+            &transaction,
+            event_id,
+            user_id,
+            "cancelled",
+            now,
+            "the restore request is gone",
+        )?;
+        commit(transaction)?;
         return Err(EngineError::NoPendingRestore);
     };
+    // D-110/D-127: a this-event block beats the pending restore. The block
+    // cancels the ask and its DM; the person stays out.
+    if crate::blocks::is_blocked(&transaction, event_id, user_id)? {
+        cancel_restore_in(
+            &transaction,
+            event_id,
+            user_id,
+            now,
+            "the person is blocked",
+        )?;
+        AuditRepo::insert(
+            &transaction,
+            event_id,
+            now,
+            "Host",
+            "Restore blocked",
+            Some(&participant.display_name),
+            &serde_json::json!({ "participantId": user_id }).to_string(),
+        )?;
+        commit(transaction)?;
+        return Err(EngineError::Blocked);
+    }
     if now > pending.requested_at + RESTORE_REQUEST_SECS {
         RestoreRepo::answer(&transaction, event_id, user_id, "cancelled", now)?;
+        close_restore_decision(
+            &transaction,
+            event_id,
+            user_id,
+            "cancelled",
+            now,
+            "the restore request expired",
+        )?;
+        DeliveryRepo::cancel_pending_of_kind_for_recipient(
+            &transaction,
+            event_id,
+            user_id,
+            "restore",
+            now,
+            "the restore request expired",
+        )?;
         AuditRepo::insert(
             &transaction,
             event_id,
@@ -689,6 +813,14 @@ pub fn answer_restore(
     }
     if matches!(event.state, EventState::Reveal | EventState::Archived) {
         RestoreRepo::answer(&transaction, event_id, user_id, "cancelled", now)?;
+        close_restore_decision(
+            &transaction,
+            event_id,
+            user_id,
+            "cancelled",
+            now,
+            "the event is over",
+        )?;
         commit(transaction)?;
         return Err(EngineError::WrongEventState {
             action: "restore",
@@ -697,51 +829,52 @@ pub fn answer_restore(
         });
     }
     let answer = if accept {
-        participant.membership = participant.membership.transition_to(Membership::Active)?;
+        participant.membership = participant.membership.transition_to(restored_membership(
+            &transaction,
+            &event,
+            &participant,
+        )?)?;
         participant.updated_at = now;
         ParticipantRepo::upsert(&transaction, &participant)?;
+        // A pending leave receipt or a declined answer must not reach the
+        // person after the welcome. The one answer below replaces them.
+        DeliveryRepo::cancel_pending_for_recipient(
+            &transaction,
+            event_id,
+            user_id,
+            now,
+            "the person is back in the event",
+        )?;
         // R7 participant S11: a restored person's old track card closes. The
         // turn was skipped or revoked while they were out.
         enqueue_turn_card(&transaction, event_id, user_id, now)?;
         RestoreRepo::answer(&transaction, event_id, user_id, "accepted", now)?;
-        if event.state == EventState::ScheduleReview {
-            let voided = match PlanRepo::latest(&transaction, event_id)? {
-                Some(plan) => PlanRepo::void(&transaction, event_id, plan.version, now)?,
-                None => false,
-            };
-            if voided {
-                AuditRepo::insert(
-                    &transaction,
-                    event_id,
-                    now,
-                    "Host",
-                    "Draft schedule invalidated",
-                    Some(&participant.display_name),
-                    &serde_json::json!({
-                        "participantId": user_id,
-                        "reason": "a participant returned to the event",
-                    })
-                    .to_string(),
-                )?;
-                enqueue_effect(
-                    &transaction,
-                    event_id,
-                    &Effect::HostAlert {
-                        key: format!("{NOTICE_PREFIX}restore-plan:{event_id}:{user_id}:{now}"),
-                        content: "A participant returned and the draft schedule no longer covers the participants. Generate the schedule again before you start the event.".to_string(),
-                    },
-                    now,
-                )?;
-            }
-        }
+        invalidate_draft_plan(
+            &transaction,
+            &event,
+            &participant,
+            "a participant returned to the event",
+            now,
+        )?;
         RestoreAnswer::Restored
     } else {
         RestoreRepo::answer(&transaction, event_id, user_id, "declined", now)?;
+        // The invitation is answered, so it must not arrive after the answer.
+        // An earlier answer that still waits in the outbox stays.
+        DeliveryRepo::cancel_pending_of_kind_for_recipient(
+            &transaction,
+            event_id,
+            user_id,
+            "restore",
+            now,
+            "the restore request is answered",
+        )?;
         RestoreAnswer::Declined
     };
-    HostDecisionRepo::close(
+    close_restore_decision(
         &transaction,
-        &format!("restore:{user_id}"),
+        event_id,
+        user_id,
         match answer {
             RestoreAnswer::Restored => "accepted",
             RestoreAnswer::Declined => "declined",
@@ -750,22 +883,26 @@ pub fn answer_restore(
         "the restore request is answered",
     )?;
     // The ask promises one message when the host decides. A restore sends
-    // one mode-aware welcome (D-124); a decline still gets one answer.
+    // one mode-aware welcome (D-124); a decline still gets one answer. The
+    // request time is the occurrence, so a second cycle sends a second
+    // message (D-127).
     let queue = crate::engine::parse_settings(&event)
         .is_ok_and(|settings| settings.mode == crate::settings::Mode::Queue);
-    enqueue_effect(
+    let content = match answer {
+        RestoreAnswer::Restored => crate::restore_recovery::welcome_text(queue).to_string(),
+        RestoreAnswer::Declined => {
+            "The host declined your request. You stay out of the event.".to_string()
+        }
+    };
+    enqueue_pending_once(
         &transaction,
         event_id,
-        &Effect::Dm {
+        &PendingDelivery::RestoreAnswer {
             user_id: user_id.to_string(),
-            content: match answer {
-                RestoreAnswer::Restored => crate::restore_recovery::welcome_text(queue).to_string(),
-                RestoreAnswer::Declined => {
-                    "The host declined your request. You stay out of the event.".to_string()
-                }
-            },
-            file_ask: false,
+            event_id: event_id.to_string(),
+            content,
         },
+        &format!("restore-answer:{}:{now}", pending.requested_at),
         now,
     )?;
     AuditRepo::insert(
@@ -782,6 +919,113 @@ pub fn answer_restore(
     )?;
     commit(transaction)?;
     Ok(answer)
+}
+
+/// Close the open restore card of this person in this event (D-127). Every
+/// terminal path of the restore flow calls it, so the host never keeps a card
+/// whose request is gone.
+pub(crate) fn close_restore_decision(
+    conn: &Connection,
+    event_id: &str,
+    user_id: &str,
+    status: &str,
+    now: i64,
+    reason: &str,
+) -> Result<(), EngineError> {
+    let id = format!("restore:{user_id}");
+    if let Some(open) = HostDecisionRepo::open_for_key(conn, event_id, &id)? {
+        HostDecisionRepo::close(conn, &open.id, status, now, reason)?;
+    }
+    Ok(())
+}
+
+/// A block ends the restore route in this event (D-110, D-127): the pending
+/// request, its host card, and its unsent DM all go.
+pub(crate) fn cancel_restore_in(
+    conn: &Connection,
+    event_id: &str,
+    user_id: &str,
+    now: i64,
+    reason: &str,
+) -> Result<(), EngineError> {
+    RestoreRepo::answer(conn, event_id, user_id, "cancelled", now)?;
+    close_restore_decision(conn, event_id, user_id, "cancelled", now, reason)?;
+    DeliveryRepo::cancel_pending_for_recipient(conn, event_id, user_id, now, reason)?;
+    Ok(())
+}
+
+/// The membership that a restore gives back. Before the roster lock the
+/// person returns through the normal signup path, so a signup with no Round 1
+/// track is still dropped at the lock (D-117). After the lock the person is
+/// active again. A fill-in keeps the active role that the host gave them.
+fn restored_membership(
+    conn: &Connection,
+    event: &swap_db::EventRecord,
+    participant: &swap_db::ParticipantRecord,
+) -> Result<Membership, EngineError> {
+    let pre_lock = match event.state {
+        EventState::Draft | EventState::Signup => true,
+        EventState::Paused => crate::engine::paused_signup_in(conn, &event.id, event.state)?,
+        _ => false,
+    };
+    if !pre_lock || participant.role == Role::FillIn {
+        return Ok(Membership::Active);
+    }
+    let has_seed = TrackRepo::list_for_event(conn, &event.id)?
+        .iter()
+        .any(|track| track.owner_id == participant.user_id);
+    Ok(if has_seed {
+        Membership::Seeded
+    } else {
+        Membership::SignedUp
+    })
+}
+
+/// A returned person changes the roster, so a draft plan no longer covers it
+/// (MSW-109). The host regenerates the schedule.
+fn invalidate_draft_plan(
+    conn: &Connection,
+    event: &swap_db::EventRecord,
+    participant: &swap_db::ParticipantRecord,
+    reason: &str,
+    now: i64,
+) -> Result<(), EngineError> {
+    if event.state != EventState::ScheduleReview {
+        return Ok(());
+    }
+    let voided = match PlanRepo::latest(conn, &event.id)? {
+        Some(plan) => PlanRepo::void(conn, &event.id, plan.version, now)?,
+        None => false,
+    };
+    if !voided {
+        return Ok(());
+    }
+    AuditRepo::insert(
+        conn,
+        &event.id,
+        now,
+        "Host",
+        "Draft schedule invalidated",
+        Some(&participant.display_name),
+        &serde_json::json!({
+            "participantId": participant.user_id,
+            "reason": reason,
+        })
+        .to_string(),
+    )?;
+    enqueue_effect(
+        conn,
+        &event.id,
+        &Effect::HostAlert {
+            key: format!(
+                "{NOTICE_PREFIX}restore-plan:{}:{}:{now}",
+                event.id, participant.user_id
+            ),
+            content: "A participant returned and the draft schedule no longer covers the participants. Generate the schedule again before you start the event.".to_string(),
+        },
+        now,
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]

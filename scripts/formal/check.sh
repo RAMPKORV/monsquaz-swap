@@ -316,7 +316,28 @@ run_claim_mutation "host add keeps the holder" "HolderHasTurn" \
   '/\ holder'"'"' = [h \in Tracks |-> IF h = t THEN NoOne ELSE holder[h]]' '/\ holder'"'"' = holder'
 # MSW-113: a pause never loses a deadline.
 run_claim_mutation "an expiry ignores the pause" "NoExpiryWhilePaused" \
-  '/\ ~paused' '/\ TRUE'
+  '    \* A paused event never loses a deadline (MSW-113).
+    /\ ~paused' \
+  '    /\ TRUE'
+# D-117: only the host's opt-in lets the auto-skip resolve a turn.
+run_claim_mutation "auto-skip without the opt-in" "NoAutoSkipWithoutOptIn" \
+  '    /\ AutoSkipGrace > 0
+    /\ autoSkipOn' \
+  '    /\ AutoSkipGrace > 0
+    /\ TRUE'
+# Late files are marked, also when the host adds them.
+run_claim_mutation "a late file is not marked" "EveryLateFileMarked" \
+  '/\ late'"'"' = late \cup {<<t, p>>}' '/\ late'"'"' = late'
+# A host miss releases the track.
+run_claim_mutation "host miss keeps the holder" "HolderHasTurn" \
+  'HostMiss(t, p) ==
+    /\ phase[t][p] = "overdue"
+    /\ phase'"'"' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
+    /\ holder'"'"' = [holder EXCEPT ![t] = NoOne]' \
+  'HostMiss(t, p) ==
+    /\ phase[t][p] = "overdue"
+    /\ phase'"'"' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
+    /\ holder'"'"' = holder'
 
 echo "TLA+ claim finishability PR model"
 run_tlc specs/tla/SwapClaimFinishPR.cfg specs/tla/SwapClaimFinishPR.tla
@@ -490,6 +511,16 @@ run_reveal_queue_mutation "a queue publishes before it is done" "PublishedImplie
     /\ ReadyToPublish' \
   '    /\ TRUE
     /\ active = {}'
+run_reveal_queue_mutation "a queue finishes with a track still out" "QueueDoneImpliesStoppedOrSettled" \
+  '    /\ eventState = "active"
+    /\ settled = Tracks' \
+  '    /\ eventState = "active"
+    /\ TRUE'
+run_reveal_queue_mutation "a paused event finishes its queue" "NoPausedFinish" \
+  '    /\ eventState = "active"
+    /\ settled = Tracks' \
+  '    /\ eventState \in {"active", "paused"}
+    /\ settled = Tracks'
 run_reveal_mutation "a blocked press publishes without a new press" "NoBlockedPressPublishes" \
   '    /\ hostEligible
     /\ ReadyToPublish' \
@@ -678,8 +709,30 @@ run_queue_mutation "ready gate removed" "ReadyGate" \
   '            /\ readiness[p] = "ready"' \
   '            /\ TRUE'
 run_queue_mutation "claim window ignored" "ClaimWithinWindow" \
-  '    /\ now <= due[t][p]' \
+  '    /\ Clock <= due[t][p]' \
   '    /\ TRUE'
+run_queue_mutation "an expiry fires while paused" "NoExpiryWhilePaused" \
+  'Expire(t, p) ==
+    /\ <<t, p>> \in offered
+    /\ eventState = "active"' \
+  'Expire(t, p) ==
+    /\ <<t, p>> \in offered
+    /\ TRUE'
+run_queue_mutation "a deadline opens a decision while paused" "NoDecisionWhilePaused" \
+  '    /\ <<t, p>> \notin decision
+    /\ eventState = "active"' \
+  '    /\ <<t, p>> \notin decision
+    /\ TRUE'
+run_queue_mutation "auto-skip ignores the grace" "AutoSkipAfterGrace" \
+  '    /\ now >= claim_at[t][p] + AutoSkipGrace' \
+  '    /\ now >= claim_at[t][p]'
+run_queue_mutation "a claim records the real clock while paused" "ClaimWithinWindow" \
+  '    /\ claim_at'"'"' = [claim_at EXCEPT ![t][p] = Clock]' \
+  '    /\ claim_at'"'"' = [claim_at EXCEPT ![t][p] = now]'
+run_queue_mutation "a resume leaves a deadline behind" "ClaimWithinWindow" \
+  '        /\ due'"'"' = [t \in Tracks |->
+                      [p \in Participants |-> due[t][p] + shift]]' \
+  '        /\ due'"'"' = due'
 run_queue_mutation "last-resort guard ignored" "LastResortOnlyNeeded" \
   'ReofferAllowed(t, p) == ~OtherCanTake(t, p)' \
   'ReofferAllowed(t, p) == TRUE'
@@ -720,11 +773,13 @@ run_queue_mutation "a missed deadline moves the track without auto-skip" "NoSile
   'MissClaimed(t, p) ==
     /\ TRUE'
 run_queue_mutation "a missed deadline drops the track before a decision" "DecisionHoldsTrack" \
-  "    /\ decision' = decision \\cup {<<t, p>>}
-    /\ UNCHANGED <<offered, claimed," \
-  "    /\ decision' = decision \\cup {<<t, p>>}
-    /\ claimed' = claimed \\ {<<t, p>>}
-    /\ UNCHANGED <<offered,"
+  "    /\\ decision' = decision \\cup {<<t, p>>}
+    /\\ bad_decision_paused' = (bad_decision_paused \\/ eventState /= \"active\")
+    /\\ UNCHANGED <<offered, claimed," \
+  "    /\\ decision' = decision \\cup {<<t, p>>}
+    /\\ bad_decision_paused' = (bad_decision_paused \\/ eventState /= \"active\")
+    /\\ claimed' = claimed \\ {<<t, p>>}
+    /\\ UNCHANGED <<offered,"
 
 echo "TLA+ alt-account link and host remove PR model"
 run_tlc specs/tla/SwapLinkPR.cfg specs/tla/SwapLinkPR.tla

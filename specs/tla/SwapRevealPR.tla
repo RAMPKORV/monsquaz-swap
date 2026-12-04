@@ -3,7 +3,8 @@
 EXTENDS Naturals, TLC
 CONSTANTS Participants, Tracks, NoOne, OpenSchedule, QueueMode
 VARIABLES eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-          confirmed, planComplete, queueDone, projection, presenter
+          confirmed, planComplete, queueDone, settled, stopped, bad_finish,
+          bad_stop, projection, presenter
 INSTANCE SwapReveal WITH
     Owner <-
         [t \in Tracks |->

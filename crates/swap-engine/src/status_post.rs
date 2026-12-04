@@ -278,21 +278,24 @@ fn render(
         EventState::Reveal | EventState::Archived => unreachable!("handled above"),
     };
 
+    // D-126: the post judges and names the deadline on the pause clock.
+    let clock = crate::engine::deadline_clock(conn, &event.id, now)?;
+    let shift = (now - clock).max(0);
     let deadline = open.and_then(|round| round.deadline_at).or_else(|| {
         rounds
             .iter()
             .filter(|round| matches!(round.status, RoundStatus::Planned | RoundStatus::Open))
             .filter_map(|round| round.deadline_at)
-            .filter(|deadline| *deadline >= now)
+            .filter(|deadline| *deadline >= clock)
             .min()
     });
     let deadline_line = deadline.map_or_else(
         || "No deadline yet.".to_string(),
         |deadline| {
-            if deadline <= now {
+            if deadline <= clock {
                 "The deadline passed.".to_string()
             } else {
-                format!("Next deadline <t:{deadline}:R>.")
+                format!("Next deadline <t:{}:R>.", deadline + shift)
             }
         },
     );
@@ -307,9 +310,15 @@ fn render(
         format!("Joined {joined} · Tracks: {seeds} · Ready {ready}")
     };
     // S9: the post says what the event is first (D-114 for the open schedule).
-    let about = crate::copy::about_line(settings.schedule_visibility.as_deref() == Some("Open"));
+    let open_schedule = settings.schedule_visibility.as_deref() == Some("Open");
+    let about = crate::copy::about_line(open_schedule);
+    let footer = if open_schedule {
+        "This post lists no names. The open schedule shows who edits each track."
+    } else {
+        "Names stay out of this post until the reveal."
+    };
     Ok(Some(format!(
-        "**{name}**\n{about}\n{phase}\n{roster}\n{deadline_line}\nNames stay out of this post until the reveal."
+        "**{name}**\n{about}\n{phase}\n{roster}\n{deadline_line}\n{footer}"
     )))
 }
 

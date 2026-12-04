@@ -4,21 +4,23 @@ use std::sync::{Arc, Mutex};
 
 use swap_core::{AssignmentStatus, Membership, TrackState};
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DeliveryRepo, FileRepo, FillInChainRepo, MetaRepo, PackRecord,
-    PackRepo, ParticipantRepo, PlanAssignmentRecord, PlanRepo, SeenRepo, TrackRepo,
+    AssignmentRepo, AuditRepo, Db, DeliveryRepo, FileRepo, FillInChainRepo, HostDecisionRepo,
+    MetaRepo, PackRecord, PackRepo, ParticipantRepo, PlanAssignmentRecord, PlanRepo, RestoreRepo,
+    SeenRepo, TrackRepo,
 };
 use swap_discord::{
     Action, CustomId, DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher,
     FakeDiscord, InboundEvent, InteractionRef, MessageId, SlashCommand,
 };
-use swap_engine::leave::{RESTORED_TEXT, restore_removed};
+use swap_engine::blocks::{BlockRequest, block};
+use swap_engine::leave::{RESTORED_TEXT, ask_restore, restore_removed};
 use swap_engine::{
     Effect, EngineError, EventSettings, FillInFlow, FixedClock, InboundService, JoinRequest,
     LEAVE_CONFIRM_SECS, LeaveActor, PassthroughPreparer, PendingDelivery, RemoveReason,
     SubmitRequest, answer_restore, cancel_restore, claim, create_event_with_secret, fill_in_review,
     generate_schedule, join_with_seed, leave_event, lock_roster, open_round, open_seed_round,
-    remove_event, request_restore, reveal_package, start_event, start_event_accepting_gaps, submit,
-    tick_deadlines,
+    remove_event, request_restore, reveal_package, signup, start_event, start_event_accepting_gaps,
+    submit, tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -362,7 +364,11 @@ fn a_leave_cancels_every_queued_dm_and_writes_an_audit_entry() {
         leave_event(&fixture.db, EVENT, &leaver, LeaveActor::Participant, T4 + 2).unwrap();
 
     assert!(outcome.cancelled_deliveries >= 1);
-    assert!(fixture.pending_for(&leaver).is_empty());
+    // D-127: the leave receipt commits with the leave. It is the only unsent
+    // row that remains.
+    let pending = fixture.pending_for(&leaver);
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].kind, "left");
     let actions = fixture.audit_actions();
     assert!(actions.contains(&("Participant".to_string(), "Participant left".to_string())));
     assert!(actions.contains(&(
@@ -384,7 +390,9 @@ fn no_dm_is_queued_for_a_leaver_after_the_leave() {
     open_round(&fixture.db, EVENT, 1, T4 + 1_000_001).unwrap();
     tick_deadlines(&fixture.db, T4 + 2_000_000).unwrap();
 
-    assert!(fixture.pending_for(&leaver).is_empty());
+    // The one leave receipt stays; no later event DM is queued.
+    let pending = fixture.pending_for(&leaver);
+    assert!(pending.iter().all(|row| row.kind == "left"), "{pending:?}");
 }
 
 // scenario: A leave starts the fill-in flow
@@ -549,7 +557,11 @@ fn a_restore_needs_the_persons_consent() {
 
     request_restore(&fixture.db, EVENT, &leaver, T4 + 1).unwrap();
     assert_eq!(fixture.membership(&leaver), Membership::Left);
-    let pending = fixture.pending_for(&leaver);
+    let pending: Vec<_> = fixture
+        .pending_for(&leaver)
+        .into_iter()
+        .filter(|row| row.kind == "restore")
+        .collect();
     assert_eq!(pending.len(), 1, "the bot sends one restore DM");
     assert_eq!(pending[0].kind, "restore");
     assert!(matches!(
@@ -559,6 +571,18 @@ fn a_restore_needs_the_persons_consent() {
 
     answer_restore(&fixture.db, EVENT, &leaver, false, T4 + 3).unwrap();
     assert_eq!(fixture.membership(&leaver), Membership::Left);
+    // D-127: the decline reaches the person. It goes through the outbox even
+    // though the person is still Left, and the invitation row is cancelled.
+    let answers: Vec<_> = fixture
+        .pending_for(&leaver)
+        .into_iter()
+        .filter(|row| row.kind == "restore_answer")
+        .collect();
+    assert_eq!(answers.len(), 1, "one decline answer");
+    assert!(matches!(
+        PendingDelivery::decode(&answers[0].payload).unwrap(),
+        PendingDelivery::RestoreAnswer { content, .. } if content.contains("The host declined")
+    ));
     assert!(matches!(
         answer_restore(&fixture.db, EVENT, &leaver, true, T4 + 4),
         Err(EngineError::NoPendingRestore)
@@ -567,6 +591,17 @@ fn a_restore_needs_the_persons_consent() {
     request_restore(&fixture.db, EVENT, &leaver, T4 + 5).unwrap();
     answer_restore(&fixture.db, EVENT, &leaver, true, T4 + 6).unwrap();
     assert_eq!(fixture.membership(&leaver), Membership::Active);
+    let welcome: Vec<String> = fixture
+        .pending_for(&leaver)
+        .into_iter()
+        .filter(|row| row.kind == "restore_answer")
+        .filter_map(|row| match PendingDelivery::decode(&row.payload).ok()? {
+            PendingDelivery::RestoreAnswer { content, .. } => Some(content),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(welcome.len(), 1);
+    assert!(welcome[0].contains("Welcome back."), "{}", welcome[0]);
     let actions = fixture.audit_actions();
     assert!(actions.contains(&("Host".to_string(), "Restore requested".to_string())));
     assert!(actions.contains(&("Participant".to_string(), "Restore declined".to_string())));
@@ -574,6 +609,214 @@ fn a_restore_needs_the_persons_consent() {
         "Participant".to_string(),
         "Participant restored".to_string()
     )));
+}
+
+// D-127: a second ask after a decline or a cancel opens the host card again.
+// scenario: A declined restore keeps the participant out
+#[test]
+fn a_second_restore_ask_after_a_decline_or_cancel_opens_the_card() {
+    let fixture = Fixture::started(3, EventSettings::default());
+    let leaver = user(0);
+    leave_event(&fixture.db, EVENT, &leaver, LeaveActor::Participant, T4).unwrap();
+    let key = format!("restore:{leaver}");
+
+    assert!(ask_restore(&fixture.db, EVENT, &leaver, T4 + 1).unwrap());
+    answer_restore(&fixture.db, EVENT, &leaver, false, T4 + 2).unwrap();
+    assert!(
+        HostDecisionRepo::open_for_key(fixture.db.conn(), EVENT, &key)
+            .unwrap()
+            .is_none()
+    );
+
+    assert!(ask_restore(&fixture.db, EVENT, &leaver, T4 + 3).unwrap());
+    assert!(
+        HostDecisionRepo::open_for_key(fixture.db.conn(), EVENT, &key)
+            .unwrap()
+            .is_some(),
+        "the second ask must have a host card"
+    );
+    cancel_restore(&fixture.db, EVENT, &leaver, T4 + 4).unwrap();
+    assert!(
+        HostDecisionRepo::open_for_key(fixture.db.conn(), EVENT, &key)
+            .unwrap()
+            .is_none()
+    );
+
+    assert!(ask_restore(&fixture.db, EVENT, &leaver, T4 + 5).unwrap());
+    assert_eq!(
+        answer_restore(&fixture.db, EVENT, &leaver, true, T4 + 6).unwrap(),
+        swap_engine::RestoreAnswer::Restored
+    );
+    assert_eq!(fixture.membership(&leaver), Membership::Active);
+}
+
+// D-127: an expired ask closes its host card, so the next ask works.
+#[test]
+fn an_expired_restore_ask_closes_the_host_card() {
+    let fixture = Fixture::started(3, EventSettings::default());
+    let leaver = user(0);
+    leave_event(&fixture.db, EVENT, &leaver, LeaveActor::Participant, T4).unwrap();
+    assert!(ask_restore(&fixture.db, EVENT, &leaver, T4 + 1).unwrap());
+    assert!(
+        HostDecisionRepo::open_for_key(fixture.db.conn(), EVENT, &format!("restore:{leaver}"))
+            .unwrap()
+            .is_some()
+    );
+
+    assert!(matches!(
+        answer_restore(
+            &fixture.db,
+            EVENT,
+            &leaver,
+            true,
+            T4 + 2 + swap_engine::RESTORE_REQUEST_SECS,
+        ),
+        Err(EngineError::NoPendingRestore)
+    ));
+
+    assert!(
+        HostDecisionRepo::open_for_key(fixture.db.conn(), EVENT, &format!("restore:{leaver}"))
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        RestoreRepo::pending(fixture.db.conn(), EVENT, &leaver)
+            .unwrap()
+            .is_none()
+    );
+    assert!(ask_restore(&fixture.db, EVENT, &leaver, T4 + 3).unwrap());
+}
+
+// D-110/D-127: a this-event block beats a pending restore.
+#[test]
+fn a_block_ends_a_pending_restore_and_keeps_the_person_out() {
+    let fixture = Fixture::started(3, EventSettings::default());
+    let leaver = user(0);
+    leave_event(&fixture.db, EVENT, &leaver, LeaveActor::Participant, T4).unwrap();
+    request_restore(&fixture.db, EVENT, &leaver, T4 + 1).unwrap();
+    assert_eq!(
+        fixture
+            .pending_for(&leaver)
+            .into_iter()
+            .filter(|row| row.kind == "restore")
+            .count(),
+        1
+    );
+
+    block(
+        &fixture.db,
+        &BlockRequest::in_event(EVENT, &leaver, "User 0", false, ""),
+        T4 + 2,
+    )
+    .unwrap();
+
+    assert_eq!(fixture.membership(&leaver), Membership::Left);
+    assert!(
+        RestoreRepo::pending(fixture.db.conn(), EVENT, &leaver)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        HostDecisionRepo::open_for_key(fixture.db.conn(), EVENT, &format!("restore:{leaver}"))
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        fixture.pending_for(&leaver).is_empty(),
+        "the old restore DM is cancelled"
+    );
+    // A blocked person cannot start a new restore invite either.
+    assert!(matches!(
+        request_restore(&fixture.db, EVENT, &leaver, T4 + 3),
+        Err(EngineError::Blocked)
+    ));
+    assert!(matches!(
+        answer_restore(&fixture.db, EVENT, &leaver, true, T4 + 4),
+        Err(EngineError::NoPendingRestore)
+    ));
+}
+
+// D-117/D-127: a restore before the roster lock goes through the signup path.
+#[test]
+fn a_pre_lock_restore_of_a_no_seed_signup_is_dropped_at_the_lock() {
+    let mut fixture = Fixture::seeded(3, EventSettings::default());
+    let signup_user = "user-signup";
+    signup(&fixture.db, EVENT, signup_user, "Signup", "UTC", 20, T0).unwrap();
+    leave_event(
+        &fixture.db,
+        EVENT,
+        signup_user,
+        LeaveActor::Participant,
+        T0 + 10,
+    )
+    .unwrap();
+    request_restore(&fixture.db, EVENT, signup_user, T0 + 11).unwrap();
+    answer_restore(&fixture.db, EVENT, signup_user, true, T0 + 12).unwrap();
+    let participant = ParticipantRepo::get(fixture.db.conn(), EVENT, signup_user)
+        .unwrap()
+        .unwrap();
+    assert_eq!(participant.membership, Membership::SignedUp);
+
+    fixture.lock_and_start();
+
+    assert!(
+        ParticipantRepo::get(fixture.db.conn(), EVENT, signup_user)
+            .unwrap()
+            .is_none(),
+        "D-117 drops a signup with no Round 1 track"
+    );
+}
+
+#[test]
+fn a_pre_lock_restore_of_a_seeded_person_keeps_the_seed() {
+    let fixture = Fixture::seeded(3, EventSettings::default());
+    let leaver = user(1);
+    leave_event(
+        &fixture.db,
+        EVENT,
+        &leaver,
+        LeaveActor::Participant,
+        T0 + 10,
+    )
+    .unwrap();
+    request_restore(&fixture.db, EVENT, &leaver, T0 + 11).unwrap();
+    answer_restore(&fixture.db, EVENT, &leaver, true, T0 + 12).unwrap();
+
+    let participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &leaver)
+        .unwrap()
+        .unwrap();
+    assert_eq!(participant.membership, Membership::Seeded);
+}
+
+#[test]
+fn a_second_restore_message_reaches_the_person() {
+    let fixture = Fixture::started(3, EventSettings::default());
+    let person = user(0);
+    let restored = |fixture: &Fixture| {
+        fixture
+            .pending_for(&person)
+            .into_iter()
+            .filter(|row| {
+                row.kind == "dm"
+                    && matches!(
+                        PendingDelivery::decode(&row.payload),
+                        Ok(PendingDelivery::Dm { content, .. }) if content == RESTORED_TEXT
+                    )
+            })
+            .collect::<Vec<_>>()
+    };
+
+    remove_event(&fixture.db, EVENT, &person, RemoveReason::Inactive, T4 + 1).unwrap();
+    restore_removed(&fixture.db, EVENT, &person, T4 + 2).unwrap();
+    let first = restored(&fixture);
+    assert_eq!(first.len(), 1);
+    DeliveryRepo::mark_sent(fixture.db.conn(), &first[0].id, T4 + 3).unwrap();
+
+    remove_event(&fixture.db, EVENT, &person, RemoveReason::Inactive, T4 + 4).unwrap();
+    restore_removed(&fixture.db, EVENT, &person, T4 + 5).unwrap();
+    let second = restored(&fixture);
+    assert_eq!(second.len(), 1, "the second restore says so again");
+    assert_ne!(first[0].id, second[0].id);
 }
 
 #[test]
@@ -988,14 +1231,20 @@ async fn the_restore_dm_asks_for_consent_and_confirm_restores() {
         .into_iter()
         .filter(|dm| dm.user_id == DiscordUserId::new(user(0)))
         .collect();
-    assert_eq!(dms.len(), 1, "the leaver gets only the restore DM");
-    assert!(
-        dms[0]
-            .message
-            .content
-            .contains("The host asks you to return to the event")
+    assert_eq!(
+        dms.len(),
+        2,
+        "the leaver gets the leave receipt and the restore DM"
     );
-    let actions: Vec<Action> = dms[0]
+    let restore = dms
+        .iter()
+        .find(|dm| {
+            dm.message
+                .content
+                .contains("The host asks you to return to the event")
+        })
+        .expect("the restore DM");
+    let actions: Vec<Action> = restore
         .message
         .buttons
         .iter()
@@ -1007,7 +1256,7 @@ async fn the_restore_dm_asks_for_consent_and_confirm_restores() {
     );
 
     service
-        .process(button(&user(0), &dms[0].message.buttons[0].custom_id))
+        .process(button(&user(0), &restore.message.buttons[0].custom_id))
         .await
         .unwrap();
     service.drain_pending().await.unwrap();
@@ -1167,6 +1416,13 @@ fn the_host_marks_a_participant_as_left() {
             .audit_actions()
             .contains(&("Host".to_string(), "Participant left".to_string()))
     );
+    // D-127: the host path sends the same leave receipt as the person path.
+    let pending: Vec<_> = fixture
+        .pending_for(&user(0))
+        .into_iter()
+        .filter(|row| row.kind == "left")
+        .collect();
+    assert_eq!(pending.len(), 1);
 }
 
 // scenario: A leaver keeps past credits
@@ -1219,8 +1475,15 @@ async fn a_leaver_who_sends_a_file_gets_one_direct_answer() {
         .into_iter()
         .filter(|dm| dm.user_id == DiscordUserId::new(user(0)))
         .collect();
-    assert_eq!(dms.len(), 1);
-    assert!(dms[0].message.content.contains("left this swap"));
+    assert_eq!(dms.len(), 2, "the leave receipt and the file answer");
+    assert!(
+        dms.iter()
+            .any(|dm| dm.message.content.contains("did not keep this file"))
+    );
+    assert!(
+        dms.iter()
+            .any(|dm| dm.message.content.contains("You left the swap."))
+    );
     assert!(discord.sent_files().is_empty());
 }
 

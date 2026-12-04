@@ -161,6 +161,7 @@ fn push_file_with(
     discord.push_inbound(
         DiscordUserId::new(user_id),
         InboundDm {
+            author_id: None,
             message_id: MessageId::new(id),
             content: String::new(),
             attachments: vec![DmAttachment {
@@ -909,6 +910,7 @@ async fn a_join_after_a_restore_reads_the_dms_before_it_is_accepted() {
             backup_at: T0,
             summary: Default::default(),
             checked: true,
+            threads: Vec::new(),
         },
     )
     .unwrap();

@@ -419,6 +419,7 @@ pub(super) fn mission_control_with_health(
             seed_reviews: Vec::new(),
             holes: Vec::new(),
             track_owners: Default::default(),
+            people: Vec::new(),
         });
     };
     let event_summary = summary(db, &event)?;
@@ -1246,6 +1247,11 @@ pub(super) fn mission_control_with_health(
         .map(|(round, track_code)| PassedTurnDto { round, track_code })
         .collect();
     let seed_reviews = seed_reviews(db, &event.id)?;
+    let people = ParticipantRepo::list_for_event(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .map(|participant| participant.display_name)
+        .collect();
     // A person who left leaves a gap with no assignment row (D-051), so no
     // unfinished turn and no gap cell can name it (MSW-259).
     let holes = if settings_json.mode == Mode::Classic && event_summary.round >= 2 {
@@ -1276,6 +1282,7 @@ pub(super) fn mission_control_with_health(
         seed_reviews,
         holes,
         track_owners: owners,
+        people,
     })
 }
 
@@ -1288,7 +1295,13 @@ pub(super) fn seed_reviews(db: &Db, event_id: &str) -> Result<Vec<SeedReviewDto>
     let event = EventRepo::get(db.conn(), event_id)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "there is no event".to_string())?;
-    let started = matches!(event.state, EventState::Active | EventState::Paused);
+    // D-127: a paused signup is still the seed round, so it is not started.
+    let paused_signup = event.state == EventState::Paused
+        && RoundRepo::get(db.conn(), event_id, 1)
+            .map_err(|error| error.to_string())?
+            .is_some_and(|round| round.status == RoundStatus::Open);
+    let started =
+        event.state == EventState::Active || (event.state == EventState::Paused && !paused_signup);
     let blocked = if started {
         let queue = serde_json::from_str::<EventSettings>(&event.settings_json)
             .map(|settings| settings.mode)

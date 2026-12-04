@@ -114,6 +114,7 @@ import {
   addFileForParticipant,
   markParticipantLeft,
   restoreParticipant,
+  restoreRemovedParticipant,
   setTrackTitle,
   addAvailability,
   assignFillIn,
@@ -255,7 +256,7 @@ export default function App() {
   // D-124: Hide names masks bare names too, so the mission mask knows every
   // person the snapshot names: holders, late seeds, and seed reviewers.
   const missionPeople = useMemo(() => {
-    const found = new Set<string>();
+    const found = new Set<string>(mission?.people ?? []);
     for (const decision of mission?.decisions ?? []) {
       if (decision.holderName) found.add(decision.holderName);
     }
@@ -1251,6 +1252,22 @@ export default function App() {
     }
   }
 
+  async function handleRestoreRemoved(userId: string) {
+    if (demo) {
+      setToast(PREVIEW_TRUTH);
+      return;
+    }
+    try {
+      setPeople(await restoreRemovedParticipant(userId));
+      setToast("The person is back in the event. The audit log records this.");
+      void refreshMission();
+    } catch (error) {
+      showError(`Could not restore the participant. ${errorDetail(error)}`);
+      void refreshPeople();
+      throw error;
+    }
+  }
+
   async function handleAddAvailability(
     participantId: string,
     startsAt: number,
@@ -1733,11 +1750,19 @@ export default function App() {
         void refreshReveal();
         return;
       }
-      const stopped =
+      // D-127: the open turns and the tracks that were still out are two
+      // different counts. A track with no live turn does not finish anything.
+      const open =
+        result.openTurns > 0
+          ? `${countOf(result.openTurns, "open turn")} ${
+              result.openTurns === 1 ? "finishes" : "finish"
+            }.`
+          : null;
+      const out =
         result.tracksOut > 0
           ? `${countOf(result.tracksOut, "track")} ${
               result.tracksOut === 1 ? "was" : "were"
-            } still out; their open turns finish.`
+            } not finished.`
           : null;
       const titles =
         result.titlesAsked > 0
@@ -1752,7 +1777,7 @@ export default function App() {
                 : ""
             }.`
           : null;
-      setToast(["Queue stopped.", stopped, titles].filter(Boolean).join(" "));
+      setToast(["Queue stopped.", open, out, titles].filter(Boolean).join(" "));
       void refreshMission();
       // D-126: the stop changes what blocks the reveal. Refresh the package
       // now, so Publish either enables or shows the open turns at once.
@@ -1949,6 +1974,7 @@ export default function App() {
         onSetPaused={handleSetPaused}
         onSetClaimCap={handleSetClaimCap}
         onLeaveChange={handleLeaveChange}
+        onRestoreRemoved={handleRestoreRemoved}
         onCarryFillIn={(target) => {
           setCarriedFillIn(target);
           setView("mission");

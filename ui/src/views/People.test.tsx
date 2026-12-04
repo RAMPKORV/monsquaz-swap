@@ -73,7 +73,10 @@ function people(rows: PersonRow[] = roster): PeopleData {
   return { event: event(), rows };
 }
 
-function renderPeople(data: PeopleData = people()) {
+function renderPeople(
+  data: PeopleData = people(),
+  onRestoreRemoved: (userId: string) => Promise<void> | void = vi.fn(),
+) {
   return render(
     <PeopleView
       data={data}
@@ -81,6 +84,7 @@ function renderPeople(data: PeopleData = people()) {
       onSetPaused={vi.fn()}
       onAddAvailability={vi.fn()}
       onRemoveAvailability={vi.fn()}
+      onRestoreRemoved={onRestoreRemoved}
       timezone="Europe/Stockholm"
     />,
   );
@@ -150,6 +154,57 @@ describe("participant status model", () => {
     expect(screen.getByText("Ana")).toBeInTheDocument();
     expect(screen.getByText("Bo")).toBeInTheDocument();
     expect(screen.queryByText("Cy")).not.toBeInTheDocument();
+  });
+});
+
+// D-127: a removed person is not a dead end. The host restores them from the
+// row after one confirmation. A block still wins (D-110).
+describe("restoring a removed person", () => {
+  // scenario: The host restores a removed person
+  it("restores an unblocked removed person after one confirmation", async () => {
+    const restore = vi.fn().mockResolvedValue(undefined);
+    renderPeople(
+      people([row({ id: "gus", displayName: "Gus", status: "Removed", seedTrack: null })]),
+      restore,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    const dialog = screen.getByRole("dialog", { name: "Restore Gus?" });
+    expect(dialog).toHaveTextContent("The audit log records this.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore person" }));
+    expect(restore).toHaveBeenCalledWith("gus");
+  });
+
+  it("points a blocked removed person at Settings first", () => {
+    renderPeople(
+      people([
+        row({ id: "gus", displayName: "Gus", status: "Removed", blocked: true, seedTrack: null }),
+      ]),
+    );
+    const unblock = screen.getByRole("button", { name: "Unblock in Settings" });
+    expect(unblock).toBeDisabled();
+    expect(screen.getByText("Unblock first in Settings")).toBeInTheDocument();
+  });
+});
+
+// D-045: the open schedule shows assignments only: who edits which track. It
+// never shows seed owners, titles, or comments.
+describe("the open schedule banner", () => {
+  it("names the assignments and no other disclosure", () => {
+    const off = renderPeople(people([]));
+    expect(off.container.textContent ?? "").not.toContain("Open schedule is on.");
+    off.unmount();
+    renderPeople({ ...people([]), event: event({ openSchedule: true }) });
+    const banner = document.querySelector(".banner")!;
+    expect(banner.textContent ?? "").toContain("who edits which track in each round");
+    expect(banner.textContent ?? "").toContain("do not see seed owners, titles, or comments");
+    expect(banner.textContent ?? "").not.toMatch(/also see the full matrix|group names/);
+  });
+
+  it("describes the queue history without owner or title leaks", () => {
+    renderPeople({ ...people([]), event: event({ mode: "Queue", openSchedule: true }) });
+    const banner = document.querySelector(".banner")!;
+    expect(banner.textContent ?? "").toContain("who edited what so far");
+    expect(banner.textContent ?? "").toContain("do not see seed owners, titles, or comments");
   });
 });
 

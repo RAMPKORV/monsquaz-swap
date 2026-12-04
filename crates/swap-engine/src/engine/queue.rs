@@ -637,6 +637,11 @@ pub(crate) fn queue_phase_in(
     state: EventState,
     now: i64,
 ) -> Result<QueuePhase, EngineError> {
+    // After the reveal no offer can go out, so the queue is over even if a
+    // stale stop mark is absent.
+    if matches!(state, EventState::Reveal | EventState::Archived) {
+        return Ok(QueuePhase::Done);
+    }
     if queue_stopped(conn, event_id)? {
         return Ok(QueuePhase::Stopped);
     }
@@ -690,6 +695,9 @@ pub(crate) fn queue_done_in(
     state: EventState,
     now: i64,
 ) -> Result<bool, EngineError> {
+    if matches!(state, EventState::Reveal | EventState::Archived) {
+        return Ok(true);
+    }
     let active = !AssignmentRepo::list_active(conn, event_id)?.is_empty();
     if queue_stopped(conn, event_id)? {
         return Ok(!active);

@@ -777,6 +777,18 @@
         "tone": "info"
       },
       "passedTurns": [],
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep"
+      ],
       "queueOverview": {
         "claimedHandoffs": 8,
         "done": false,
@@ -1176,7 +1188,6 @@
             "reason": null
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1212,7 +1223,6 @@
             "state": "offered",
             "trackCode": "SG9DBL"
           },
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1248,7 +1258,6 @@
             "reason": null
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1284,7 +1293,6 @@
             "reason": null
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1313,7 +1321,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1349,7 +1356,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1385,7 +1391,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1428,7 +1433,6 @@
             "state": "offered",
             "trackCode": "SUENNZ"
           },
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1457,7 +1461,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1493,7 +1496,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2093,6 +2095,18 @@
       "albumBytes": null,
       "eventName": "Autumn Queue",
       "eventState": "Active",
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep"
+      ],
       "posts": [
         "Autumn Queue — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep\n**Untitled · Sofía's track**\nStarted by Sofía · edited by Kwame\n**Untitled · Lena K's track**\nStarted by Lena K · edited by Ilya\n**Untitled · Ilya's track**\nStarted by Ilya\n**Untitled · Kwame's track**\nStarted by Kwame\n**Untitled · Noor's track**\nStarted by Noor · edited by Jonas\n**Untitled · Priya's track**\nStarted by Priya\n**Untitled · Mateus' track**\nStarted by Mateus\n**Untitled · Jonas' track**\nStarted by Jonas · edited by Zeynep\n**Untitled · Aiko's track**\nStarted by Aiko · edited by Sofía"
       ],

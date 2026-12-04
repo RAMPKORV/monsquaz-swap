@@ -59,10 +59,20 @@ VARIABLES
     \* system never adds a pair here; the mutation does, and the invariant
     \* catches it.
     \* @type: Set(<<Str, Str>>);
-    expiredWhilePaused
+    expiredWhilePaused,
+    \* The host's auto-skip opt-in (D-117). Init explores both values.
+    \* @type: Bool;
+    autoSkipOn,
+    \* Pairs that the auto-skip resolved. The set records a skip that ran
+    \* while the opt-in was off.
+    \* @type: Set(<<Str, Str>>);
+    skipped,
+    \* Pairs that arrived late. The model marks every one in `late`.
+    \* @type: Set(<<Str, Str>>);
+    late_expected
 
 vars == <<phase, seen, banned, holder, due, now, late, paused, pauseBegan,
-          expiredWhilePaused>>
+          expiredWhilePaused, autoSkipOn, skipped, late_expected>>
 
 \* D-126: every time judgement uses the pause start while the event is paused.
 Clock == IF paused THEN pauseBegan ELSE now
@@ -78,8 +88,12 @@ Init ==
     /\ paused = FALSE
     /\ pauseBegan = 0
     /\ expiredWhilePaused = {}
+    /\ autoSkipOn \in BOOLEAN
+    /\ skipped = {}
+    /\ late_expected = {}
 
 Offer(t, p) ==
+    /\ ~paused
     /\ phase[t][p] = "idle"
     /\ holder[t] = NoOne
     /\ p /= Owner[t]
@@ -89,9 +103,9 @@ Offer(t, p) ==
     /\ <<t, p>> \notin seen
     /\ <<t, p>> \notin banned
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "offered"]]
-    /\ due' = [due EXCEPT ![t] = [due[t] EXCEPT ![p] = now + ClaimWindow]]
+    /\ due' = [due EXCEPT ![t] = [due[t] EXCEPT ![p] = Clock + ClaimWindow]]
     /\ UNCHANGED <<seen, banned, holder, now, late, paused, pauseBegan,
-                   expiredWhilePaused>>
+                   expiredWhilePaused, autoSkipOn, skipped, late_expected>>
 
 Claim(t, p) ==
     /\ phase[t][p] = "offered"
@@ -101,7 +115,7 @@ Claim(t, p) ==
     /\ seen' = seen \cup {<<t, p>>}
     /\ holder' = [holder EXCEPT ![t] = p]
     /\ UNCHANGED <<banned, due, now, late, paused, pauseBegan,
-                   expiredWhilePaused>>
+                   expiredWhilePaused, autoSkipOn, skipped, late_expected>>
 
 Expire(t, p) ==
     /\ phase[t][p] = "offered"
@@ -113,13 +127,14 @@ Expire(t, p) ==
     /\ expiredWhilePaused' =
         IF paused THEN expiredWhilePaused \cup {<<t, p>>}
         ELSE expiredWhilePaused
-    /\ UNCHANGED <<seen, holder, due, now, late, paused, pauseBegan>>
+    /\ UNCHANGED <<seen, holder, due, now, late, paused, pauseBegan,
+                   autoSkipOn, skipped, late_expected>>
 
 SkipBefore(t, p) ==
     /\ phase[t][p] = "offered"
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "idle"]]
     /\ UNCHANGED <<seen, banned, holder, due, now, late, paused, pauseBegan,
-                   expiredWhilePaused>>
+                   expiredWhilePaused, autoSkipOn, skipped, late_expected>>
 
 Submit(t, p) ==
     /\ phase[t][p] = "claimed"
@@ -127,7 +142,7 @@ Submit(t, p) ==
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
     /\ UNCHANGED <<seen, banned, due, now, late, paused, pauseBegan,
-                   expiredWhilePaused>>
+                   expiredWhilePaused, autoSkipOn, skipped, late_expected>>
 
 \* The deadline passed and the holder still has the track. The host decides.
 PassDue(t, p) ==
@@ -135,16 +150,20 @@ PassDue(t, p) ==
     /\ Clock > due[t][p]
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "overdue"]]
     /\ UNCHANGED <<seen, banned, holder, due, now, late, paused, pauseBegan,
-                   expiredWhilePaused>>
+                   expiredWhilePaused, autoSkipOn, skipped, late_expected>>
 
 \* The host adds a file for the holder (MSW-201). It counts before or after
 \* the deadline; a late add is recorded and the holder is released.
 SubmitByHost(t, p) ==
     /\ phase[t][p] \in {"claimed", "overdue"}
     /\ late' = IF phase[t][p] = "overdue" THEN late \cup {<<t, p>>} ELSE late
+    /\ late_expected' =
+        IF phase[t][p] = "overdue"
+        THEN late_expected \cup {<<t, p>>}
+        ELSE late_expected
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [h \in Tracks |-> IF h = t THEN NoOne ELSE holder[h]]
-    /\ UNCHANGED <<seen, banned, due, now, paused, pauseBegan, expiredWhilePaused>>
+    /\ UNCHANGED <<seen, banned, due, now, paused, pauseBegan, expiredWhilePaused, autoSkipOn, skipped>>
 
 \* A participant file after the deadline (R1 M6, S12). The engine accepts it
 \* while the claimed turn is past due and no host decision has closed it:
@@ -154,10 +173,11 @@ SubmitLate(t, p) ==
     /\ phase[t][p] \in {"claimed", "overdue"}
     /\ Clock > due[t][p]
     /\ late' = late \cup {<<t, p>>}
+    /\ late_expected' = late_expected \cup {<<t, p>>}
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
     /\ UNCHANGED <<seen, banned, due, now, paused, pauseBegan,
-                   expiredWhilePaused>>
+                   expiredWhilePaused, autoSkipOn, skipped>>
 
 \* The host closes the overdue decision as missed. The pair stays seen, the
 \* holder is released, and a later file is refused: the turn is done.
@@ -166,14 +186,14 @@ HostMiss(t, p) ==
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
     /\ UNCHANGED <<seen, banned, due, now, late, paused, pauseBegan,
-                   expiredWhilePaused>>
+                   expiredWhilePaused, autoSkipOn, skipped, late_expected>>
 
 SkipAfter(t, p) ==
     /\ phase[t][p] = "claimed"
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
     /\ UNCHANGED <<seen, banned, due, now, late, paused, pauseBegan,
-                   expiredWhilePaused>>
+                   expiredWhilePaused, autoSkipOn, skipped, late_expected>>
 
 \* D-117: the one host-chosen exception to "no silent auto-advance". Only
 \* when the host set a grace, the worker skips a missed claimed or overdue
@@ -181,13 +201,15 @@ SkipAfter(t, p) ==
 \* after a claim. A paused event skips nothing: its clock waits.
 AutoSkip(t, p) ==
     /\ AutoSkipGrace > 0
+    /\ autoSkipOn
     /\ ~paused
     /\ phase[t][p] \in {"claimed", "overdue"}
     /\ now >= due[t][p] + AutoSkipGrace
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
+    /\ skipped' = skipped \cup {<<t, p>>}
     /\ UNCHANGED <<seen, banned, due, now, late, paused, pauseBegan,
-                   expiredWhilePaused>>
+                   expiredWhilePaused, autoSkipOn, late_expected>>
 
 \* The host pauses the event. Every deadline waits (MSW-113).
 Pause ==
@@ -195,7 +217,7 @@ Pause ==
     /\ paused' = TRUE
     /\ pauseBegan' = now
     /\ UNCHANGED <<phase, seen, banned, holder, due, now, late,
-                   expiredWhilePaused>>
+                   expiredWhilePaused, autoSkipOn, skipped, late_expected>>
 
 \* The host resumes the event. Every open deadline moves by the pause length.
 Resume ==
@@ -205,13 +227,13 @@ Resume ==
         /\ due' = [t \in Tracks |->
                       [p \in Participants |-> due[t][p] + shift]]
         /\ UNCHANGED <<phase, seen, banned, holder, now, late, pauseBegan,
-                       expiredWhilePaused>>
+                       expiredWhilePaused, autoSkipOn, skipped, late_expected>>
 
 Tick ==
     /\ now < MaxTime
     /\ now' = now + 1
     /\ UNCHANGED <<phase, seen, banned, holder, due, late, paused, pauseBegan,
-                   expiredWhilePaused>>
+                   expiredWhilePaused, autoSkipOn, skipped, late_expected>>
 
 Next ==
     \/ \E t \in Tracks, p \in Participants : Offer(t, p)
@@ -243,6 +265,9 @@ TypeOK ==
     /\ pauseBegan \in Nat
     /\ pauseBegan <= now
     /\ expiredWhilePaused \subseteq Tracks \X Participants
+    /\ autoSkipOn \in BOOLEAN
+    /\ skipped \subseteq Tracks \X Participants
+    /\ late_expected \subseteq Tracks \X Participants
 
 NoRepeat ==
     \A t \in Tracks, p \in Participants :
@@ -297,6 +322,14 @@ LateWasDone ==
 NoExpiryWhilePaused ==
     expiredWhilePaused = {}
 
+\* D-117: only the host's opt-in lets the auto-skip resolve a turn.
+NoAutoSkipWithoutOptIn ==
+    autoSkipOn \/ skipped = {}
+
+\* R1 M6/S12: every late file is marked in `late`, including a host add.
+EveryLateFileMarked ==
+    late_expected \subseteq late
+
 Inv ==
     /\ TypeOK
     /\ NoRepeat
@@ -310,4 +343,6 @@ Inv ==
     /\ HolderHasTurn
     /\ LateWasDone
     /\ NoExpiryWhilePaused
+    /\ NoAutoSkipWithoutOptIn
+    /\ EveryLateFileMarked
 =============================================================================

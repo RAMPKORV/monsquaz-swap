@@ -491,6 +491,11 @@
         "tone": "attention"
       },
       "passedTurns": [],
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko"
+      ],
       "queueOverview": null,
       "rounds": [
         {
@@ -657,10 +662,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -689,10 +690,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -721,10 +718,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1038,6 +1031,11 @@
       "albumBytes": null,
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko"
+      ],
       "posts": [
         "Night Shift Vol. 2 — reveal\n**Untitled · Noor's track**\nStarted by Noor · 1 skipped turn\n**Untitled · Mateus' track**\nStarted by Mateus\n**Untitled · Aiko's track**\nStarted by Aiko · 1 skipped turn"
       ],

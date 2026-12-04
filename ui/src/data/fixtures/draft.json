@@ -216,6 +216,7 @@
         "tone": "attention"
       },
       "passedTurns": [],
+      "people": [],
       "queueOverview": null,
       "rounds": [],
       "seedReviews": [],
@@ -364,6 +365,7 @@
       "albumBytes": 611,
       "eventName": "Night Shift Vol. 2",
       "eventState": "Draft",
+      "people": [],
       "posts": [
         "Night Shift Vol. 2 — reveal"
       ],

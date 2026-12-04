@@ -853,6 +853,15 @@ pub fn keepsakes(
     }
     // Titles and names only leave the database after the reveal. Before it,
     // the package must stand alone without help from the reveal package.
+    let labels: HashMap<String, String> = tracks
+        .iter()
+        .map(|track| {
+            (
+                track.code.clone(),
+                crate::copy::track_label(db.conn(), event_id, &track.code),
+            )
+        })
+        .collect();
     let credits = if revealed {
         let package = crate::engine::reveal_package(db, event_id)?;
         let mut map = HashMap::new();
@@ -1000,6 +1009,8 @@ pub fn keepsakes(
             now,
             &plan.turns,
             credits.as_ref(),
+            revealed,
+            &labels,
         );
         entries.push(ZipEntry {
             name: format!("{}/README.md", plan.folder),
@@ -1008,10 +1019,12 @@ pub fn keepsakes(
         for (index, turn) in plan.turns.iter().enumerate() {
             let position = index + 1;
             let code = &turn.assignment.track_code;
+            let label = entry_label(revealed, position, code, &labels);
+            let part = crate::copy::file_part(&label, "track");
             let round = turn_label(settings.mode, turn.assignment.round);
             let final_name = format!(
                 "{}/finals/{:02}_{}.{}",
-                plan.folder, position, code, turn.final_file.extension
+                plan.folder, position, part, turn.final_file.extension
             );
             entries.push(ZipEntry {
                 name: final_name,
@@ -1021,7 +1034,7 @@ pub fn keepsakes(
                 entries.push(ZipEntry {
                     name: format!(
                         "{}/turns/{:02}_{}_R{}_you.{}",
-                        plan.folder, position, code, round, turn.own.extension
+                        plan.folder, position, part, round, turn.own.extension
                     ),
                     bytes: store.read(&turn.own.sha256)?,
                 });
@@ -1076,6 +1089,8 @@ fn keepsake_markdown(
     now: i64,
     turns: &[PersonTurn],
     credits: Option<&HashMap<String, TrackCredit>>,
+    revealed: bool,
+    labels: &HashMap<String, String>,
 ) -> String {
     let mut text = format!("# Keepsake — {event_name}\n\n");
     text.push_str("This folder is your personal copy of the event. It contains your own turns.\n");
@@ -1093,29 +1108,32 @@ fn keepsake_markdown(
     for (index, turn) in turns.iter().enumerate() {
         let position = index + 1;
         let code = &turn.assignment.track_code;
+        let label = entry_label(revealed, position, code, labels);
+        let part = crate::copy::file_part(&label, "track");
         let round = turn_label(mode, turn.assignment.round);
         let your_file = if turn.own.sha256 == turn.final_file.sha256 {
-            format!("finals/{position:02}_{code}.{}", turn.final_file.extension)
+            format!("finals/{position:02}_{part}.{}", turn.final_file.extension)
         } else {
             format!(
-                "turns/{position:02}_{code}_R{round}_you.{}",
+                "turns/{position:02}_{part}_R{round}_you.{}",
                 turn.own.extension
             )
         };
         text.push_str(&format!(
             "| {} | {} | {} | {} |\n",
-            round, code, your_file, turn.own.version
+            round, label, your_file, turn.own.version
         ));
         final_lines.push(format!(
-            "- `finals/{position:02}_{code}.{}` — the final version of {code}.",
+            "- `finals/{position:02}_{part}.{}` — the final version of {label}.",
             turn.final_file.extension
         ));
     }
     // MSW-118: the keepsake says when the host imported the person's file.
-    let imported: Vec<&str> = turns
+    let imported: Vec<String> = turns
         .iter()
-        .filter(|turn| turn.own.source == "host_import")
-        .map(|turn| turn.assignment.track_code.as_str())
+        .enumerate()
+        .filter(|(_, turn)| turn.own.source == "host_import")
+        .map(|(index, turn)| entry_label(revealed, index + 1, &turn.assignment.track_code, labels))
         .collect();
     if !imported.is_empty() {
         text.push_str(&format!(
@@ -1131,14 +1149,15 @@ fn keepsake_markdown(
             "Names, titles, and credits unlock at the reveal. Until then, this page names nobody and no title.\n",
         ),
         Some(credits) => {
-            for turn in turns {
+            for (index, turn) in turns.iter().enumerate() {
                 let code = &turn.assignment.track_code;
                 if let Some(credit) = credits.get(code) {
+                    let label = entry_label(revealed, index + 1, code, labels);
                     let title = credit
                         .title
                         .clone()
                         .unwrap_or_else(|| "Untitled".to_string());
-                    text.push_str(&format!("### {code} — {title}\n\n"));
+                    text.push_str(&format!("### {label} — {title}\n\n"));
                     text.push_str(&format!("Started by {}.", credit.seed_owner));
                     if credit.editors.is_empty() {
                         text.push('\n');
@@ -1207,6 +1226,25 @@ fn plural(value: i64) -> &'static str {
 
 fn markdown_cell(value: &str) -> String {
     value.replace('|', "\\|").replace('\n', " ")
+}
+
+/// A participant-facing label for one position. Before the reveal it is the
+/// neutral position; after it, the owner's track label (D-113: no track code
+/// leaves a participant-facing export).
+fn entry_label(
+    revealed: bool,
+    position: usize,
+    code: &str,
+    labels: &HashMap<String, String>,
+) -> String {
+    if revealed {
+        labels
+            .get(code)
+            .cloned()
+            .unwrap_or_else(|| format!("Track {position}"))
+    } else {
+        format!("Track {position}")
+    }
 }
 
 fn file_slug(name: &str) -> String {

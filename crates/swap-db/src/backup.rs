@@ -763,15 +763,19 @@ pub fn delete_event_from_recovery_copies(
     Ok(cleaned)
 }
 
-/// Remove the temporary database of an interrupted restore. It is a copy of
-/// the event data and must not outlive the event.
+/// Remove the temporary database of an interrupted restore, with its WAL and
+/// shared-memory files. A copy of the event data must not outlive the event,
+/// and a stale WAL must never apply to a later staged copy (D-127).
 pub fn remove_staged_restore(data_dir: &Path, db_name: &str) -> Result<(), BackupError> {
-    let staged = data_dir.join(format!("{db_name}.restore-tmp"));
-    match fs::remove_file(staged) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
+    for suffix in ["", "-wal", "-shm"] {
+        let path = data_dir.join(format!("{db_name}.restore-tmp{suffix}"));
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
     }
+    Ok(())
 }
 
 pub fn restore_backup(
@@ -790,7 +794,7 @@ pub fn restore_backup(
     let source = snapshot_dir(root, id)?.join(DB_FILE);
     fs::create_dir_all(data_dir)?;
     let staged = data_dir.join(format!("{db_name}.restore-tmp"));
-    let _ = fs::remove_file(&staged);
+    remove_staged_restore(data_dir, db_name)?;
     let staged_result = (|| -> Result<(), BackupError> {
         fs::copy(&source, &staged)?;
         sync_file(&staged)?;
@@ -833,11 +837,17 @@ pub fn restore_backup(
             .conn()
             .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
         drop(staged_db);
+        // The checkpoint wrote everything to the main file. Remove the staged
+        // WAL and shared-memory files so a later restore cannot apply them to
+        // a different staged copy.
+        for suffix in ["-wal", "-shm"] {
+            let _ = fs::remove_file(data_dir.join(format!("{db_name}.restore-tmp{suffix}")));
+        }
         sync_file(&staged)?;
         Ok(())
     })();
     if let Err(error) = staged_result {
-        let _ = fs::remove_file(&staged);
+        let _ = remove_staged_restore(data_dir, db_name);
         return Err(error);
     }
 
@@ -865,6 +875,15 @@ pub fn restore_backup(
         }
         Some(dir)
     } else {
+        // No target main file exists. A `-wal` or `-shm` left by an earlier
+        // interrupted restore would apply to the staged copy after the
+        // rename, so remove it now (D-127).
+        for suffix in ["-wal", "-shm"] {
+            let path = data_dir.join(format!("{db_name}{suffix}"));
+            if path.exists() {
+                fs::remove_file(path)?;
+            }
+        }
         None
     };
     if let Err(error) = fs::rename(&staged, &target) {

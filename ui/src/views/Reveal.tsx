@@ -286,15 +286,17 @@ export function RevealView({
   const albumOwners = Object.fromEntries(
     data.album.map((track) => [track.trackCode, track.seedOwnerName]),
   );
-  // D-124: an editor name in a blocker line is a person name too.
+  // D-124/D-127: an editor or holder name in a blocker line is a person name
+  // too, including a fill-in who never seeded and never submitted.
   const albumPeople = [
-    ...new Set(
-      data.album.flatMap((track) => [
+    ...new Set([
+      ...(data.people ?? []),
+      ...data.album.flatMap((track) => [
         track.seedOwnerName,
         ...track.credits.map((credit) => credit.displayName),
         ...track.comments.map((comment) => comment.authorName),
       ]),
-    ),
+    ]),
   ].filter(Boolean);
   const maskBlocker = (text: string) => {
     if (!streamSafe) {
@@ -1058,7 +1060,7 @@ export function RevealView({
             .filter((blocked) => !blocked.trackCode)
             .map((blocked) => (
               <p key={blocked.message} className="reveal-blockers__round">
-                {blocked.message}{" "}
+                {maskBlocker(shortBlocker(blocked.message))}{" "}
                 <Button variant="secondary" onClick={() => onGoToMission(blocked)}>
                   Go to mission control
                 </Button>
@@ -1103,7 +1105,8 @@ export function RevealView({
           }
         >
           <p>
-            Missed turn: {missTarget.holderName ?? "this person"} never gets this track again;{" "}
+            Missed turn: {streamSafe ? "this person" : (missTarget.holderName ?? "this person")}{" "}
+            never gets this track again;{" "}
             {mode === "Queue"
               ? "it goes back to the queue."
               : "it moves on unchanged or to a fill-in."}{" "}

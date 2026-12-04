@@ -298,6 +298,20 @@
       "lateSeeds": [],
       "nextAction": null,
       "passedTurns": [],
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana"
+      ],
       "queueOverview": null,
       "rounds": [],
       "seedReviews": [],
@@ -402,7 +416,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -431,7 +444,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -460,7 +472,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -489,7 +500,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -518,7 +528,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -547,7 +556,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -576,7 +584,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -605,7 +612,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -634,7 +640,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -663,7 +668,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -692,7 +696,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -721,7 +724,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -795,6 +797,20 @@
       "albumBytes": 611,
       "eventName": "Night Shift Vol. 2",
       "eventState": "Signup",
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana"
+      ],
       "posts": [
         "Night Shift Vol. 2 — reveal"
       ],

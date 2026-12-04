@@ -91,6 +91,12 @@ enum LinkHost {
     Address(IpAddr),
 }
 
+/// A trailing dot in any form that a name resolver may drop. The URL parser
+/// accepts the Unicode full stops in a name, so the check normalizes them too.
+fn trim_trailing_dots(name: &str) -> &str {
+    name.trim_end_matches(['.', '\u{3002}', '\u{ff0e}', '\u{ff61}', '\u{fe52}'])
+}
+
 fn parse_link(url: &str) -> Option<LinkHost> {
     if url.len() > MAX_LINK_CHARS {
         return None;
@@ -101,8 +107,18 @@ fn parse_link(url: &str) -> Option<LinkHost> {
     }
     match parsed.host()? {
         url::Host::Domain(name) => {
-            let name = name.trim_end_matches('.').to_ascii_lowercase();
-            (!name.is_empty()).then_some(LinkHost::Name(name))
+            let name = trim_trailing_dots(name).to_ascii_lowercase();
+            if name.is_empty() {
+                return None;
+            }
+            // A name with extra dots or a Unicode full stop still reads as
+            // an address. Re-parse the trimmed name so the caller sees the
+            // address form, never the raw text.
+            match url::Host::parse(&name).ok()? {
+                url::Host::Ipv4(ip) => Some(LinkHost::Address(IpAddr::V4(ip))),
+                url::Host::Ipv6(ip) => Some(LinkHost::Address(IpAddr::V6(ip))),
+                url::Host::Domain(_) => Some(LinkHost::Name(name)),
+            }
         }
         url::Host::Ipv4(ip) => Some(LinkHost::Address(IpAddr::V4(ip))),
         url::Host::Ipv6(ip) => Some(LinkHost::Address(IpAddr::V6(ip))),
@@ -188,6 +204,13 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
     if segments[0] == 0x2002 {
         return is_public_v4(v4_from(segments[1], segments[2]));
     }
+    // ISATAP places an IPv4 address in the interface identifier, after a
+    // `0000` or `0200` marker. A host with an ISATAP interface routes the
+    // address to the embedded IPv4, so judge it by that address.
+    let isatap = (segments[4] == 0 || segments[4] == 0x0200) && segments[5] == 0x5efe;
+    if isatap && !is_public_v4(v4_from(segments[6], segments[7])) {
+        return false;
+    }
     let global_unicast = (segments[0] & 0xe000) == 0x2000;
     // 2001::/23 holds Teredo (2001::/32) and other IETF special blocks.
     let ietf_special = segments[0] == 0x2001 && segments[1] < 0x0200;
@@ -218,9 +241,8 @@ pub fn link_filename(url: &str) -> String {
             }
         })
         .collect();
-    let clean = clean.trim_start_matches('.');
     let start = clean.len().saturating_sub(80);
-    let clean = &clean[start..];
+    let clean = clean[start..].trim_start_matches('.');
     if clean.is_empty() {
         "link.bin".to_string()
     } else {
@@ -306,6 +328,11 @@ mod tests {
             "https://10.1/a.it",
             "https://0xa.1.2.3/a.it",
             "https://127.0.0.1./a.it",
+            "https://127.0.0.1../a.it",
+            "https://10.1../a.it",
+            "https://2130706433../a.it",
+            "https://0x7f000001../a.it",
+            "https://127.0.0.1\u{3002}\u{3002}/a.it",
             "https://[::7f00:1]/a.it",
             "https://[2002:7f00:1::]/a.it",
             "https://[2001::1]/a.it",
@@ -330,6 +357,10 @@ mod tests {
             link_host("https://Files.Example.COM./a").as_deref(),
             Some("files.example.com")
         );
+        assert_eq!(
+            link_host("https://127.0.0.1../a").as_deref(),
+            Some("127.0.0.1")
+        );
     }
 
     #[test]
@@ -339,6 +370,8 @@ mod tests {
             "2606:4700::1111",
             "2002:5db8:d822::1",
             "64:ff9b::5db8:d822",
+            "2001:4860:1:1:0:5efe:5db8:d822",
+            "2001:4860:1:1:200:5efe:5db8:d822",
         ] {
             assert!(is_public_ip(public.parse().unwrap()), "{public}");
         }
@@ -350,6 +383,10 @@ mod tests {
             "::7f00:1",
             "::5db8:d822",
             "::ffff:10.0.0.1",
+            "2001:4860:1:1:0:5efe:a00:1",
+            "2001:4860:1:1:200:5efe:a9fe:a9fe",
+            "fe80::5efe:a00:1",
+            "fe80::200:5efe:a00:1",
             "2002:c0a8:1::1",
             "2002:7f00:1::",
             "2001::1",
@@ -392,6 +429,7 @@ mod tests {
     fn a_dm_without_an_attachment_carries_one_link_file() {
         use crate::{DmAttachment, InboundDm, MessageId};
         let link = InboundDm {
+            author_id: None,
             message_id: MessageId::new("m-1"),
             content: " <https://files.example.com/a.it>\n".to_string(),
             attachments: Vec::new(),
@@ -414,6 +452,7 @@ mod tests {
         assert_eq!(both.files(), vec![attached], "an attachment wins");
 
         let chat = InboundDm {
+            author_id: None,
             message_id: MessageId::new("m-2"),
             content: "inspired by https://files.example.com/a.it".to_string(),
             attachments: Vec::new(),
@@ -431,5 +470,10 @@ mod tests {
         assert_eq!(link_filename("https://files.example.com"), "link.bin");
         assert_eq!(link_filename("https://e.example/../..%2f.it"), "_2f.it");
         assert!(link_filename(&format!("https://e.example/{}.it", "a".repeat(200))).len() <= 80);
+        // A dot before the 80-character cut must not survive as a leading dot.
+        let boundary = format!("https://e.example/{}.{}", "a".repeat(100), "b".repeat(79));
+        let name = link_filename(&boundary);
+        assert!(!name.starts_with('.'), "{name}");
+        assert!(name.len() <= 80, "{name}");
     }
 }

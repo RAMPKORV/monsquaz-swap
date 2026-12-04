@@ -263,7 +263,7 @@ export function CompareDialog({
                   <dd>{summary.length}</dd>
                 </div>
               ) : null}
-              {summary && summary.newNames.length > 0 ? (
+              {!hidden && summary && summary.newNames.length > 0 ? (
                 <div>
                   <dt>New names</dt>
                   <dd>{summary.newNames.join(", ")}</dd>

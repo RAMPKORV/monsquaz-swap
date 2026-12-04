@@ -170,5 +170,8 @@ describe("the A/B compare player (D-123)", () => {
     open(true);
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).not.toMatch(/Noor|Mira/);
+    // D-127: the new pattern names can give a person away, so they hide too.
+    expect(dialog.textContent).not.toContain("New names");
+    expect(dialog.textContent).not.toContain("Riser");
   });
 });

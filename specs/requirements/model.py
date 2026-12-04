@@ -361,6 +361,12 @@ class World:
         self.active_assignments_count = z3.Int("active_assignments_count")
         self.no_active_assignments = z3.Bool("no_active_assignments")
         self.pending_late_seeds = z3.Bool("pending_late_seeds")
+        # D-124/D-125: a queue publishes when it is stopped or every track
+        # is settled. Rounds mode publishes when the plan is complete.
+        self.queue_stopped = z3.Bool("queue_stopped")
+        self.every_track_settled = z3.Bool("every_track_settled")
+        self.queue_done = z3.Bool("queue_done")
+        self.plan_complete = z3.Bool("plan_complete")
 
         # Leave and restore.
         self.current_round = z3.Int("current_round")
@@ -579,6 +585,8 @@ class World:
             [
                 self.active_assignments_count == _sum_bools(self.turn_active),
                 self.no_active_assignments == (self.active_assignments_count == 0),
+                self.queue_done
+                == z3.Or(self.queue_stopped, self.every_track_settled),
                 self.open_round_count == _sum_bools(self.round_open),
             ]
         )
@@ -1301,7 +1309,9 @@ def build_rules(world: World) -> list[Rule]:
             ),
             paraphrase=(
                 "The app must publish the reveal when the host acts after the release stream. "
-                "The event must have no active assignment and no pending late seed."
+                "The event must have no active assignment, no pending late seed, and the "
+                "mode's finish condition: a complete plan in rounds mode, or a stopped or "
+                "settled queue in queue mode."
             ),
             formula=z3.Implies(
                 z3.And(
@@ -1309,10 +1319,40 @@ def build_rules(world: World) -> list[Rule]:
                     world.release_stream_finished,
                     world.no_active_assignments,
                     z3.Not(world.pending_late_seeds),
+                    z3.Or(
+                        z3.And(
+                            world.mode == Mode.CLASSIC,
+                            world.plan_complete,
+                        ),
+                        z3.And(
+                            world.mode == Mode.QUEUE,
+                            world.queue_done,
+                        ),
+                    ),
                 ),
                 world.reveal_published,
             ),
             tags=("reveal",),
+        )
+    )
+    rules.append(
+        Rule(
+            id="R-REVEAL-QUEUE-DONE",
+            sources=(
+                _decision("D-124"),
+                _decision("D-125"),
+                _scenario("The queue reveal waits for the queue", "queue.feature"),
+            ),
+            paraphrase=(
+                "In queue mode the app must not publish the reveal before the queue is "
+                "stopped or every track is settled."
+            ),
+            formula=z3.Implies(
+                z3.And(world.reveal_published, world.mode == Mode.QUEUE),
+                world.queue_done,
+            ),
+            kind="invariant",
+            tags=("reveal", "invariant"),
         )
     )
     rules.append(
@@ -2261,6 +2301,8 @@ def build_scenarios(world: World) -> list[Scenario]:
             precondition=z3.And(
                 [z3.Not(world.turn_active[turn]) for turn in range(TURNS)]
                 + [
+                    world.mode == Mode.CLASSIC,
+                    world.plan_complete,
                     world.host_reveal_action,
                     world.release_stream_finished,
                     z3.Not(world.pending_late_seeds),
@@ -2269,6 +2311,70 @@ def build_scenarios(world: World) -> list[Scenario]:
             action=world.host_reveal_action,
             postcondition=z3.And(world.reveal_published, world.host_reveal_action),
             rules=("R-REVEAL-HOST-TRIGGER",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-REVEAL-QUEUE",
+            name="The host triggers a finished queue reveal",
+            feature="specs/features/queue.feature",
+            precondition=z3.And(
+                [z3.Not(world.turn_active[turn]) for turn in range(TURNS)]
+                + [
+                    world.mode == Mode.QUEUE,
+                    world.every_track_settled,
+                    world.queue_done,
+                    world.host_reveal_action,
+                    world.release_stream_finished,
+                    z3.Not(world.pending_late_seeds),
+                ]
+            ),
+            action=world.host_reveal_action,
+            postcondition=z3.And(world.reveal_published, world.host_reveal_action),
+            rules=("R-REVEAL-HOST-TRIGGER", "R-REVEAL-QUEUE-DONE"),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-REVEAL-QUEUE-STOPPED",
+            name="The host triggers a stopped queue reveal",
+            feature="specs/features/queue.feature",
+            precondition=z3.And(
+                [z3.Not(world.turn_active[turn]) for turn in range(TURNS)]
+                + [
+                    world.mode == Mode.QUEUE,
+                    world.queue_stopped,
+                    world.queue_done,
+                    world.host_reveal_action,
+                    world.release_stream_finished,
+                    z3.Not(world.pending_late_seeds),
+                ]
+            ),
+            action=world.host_reveal_action,
+            postcondition=z3.And(world.reveal_published, world.host_reveal_action),
+            rules=("R-REVEAL-HOST-TRIGGER", "R-REVEAL-QUEUE-DONE"),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-REVEAL-QUEUE-NOT-DONE",
+            name="A queue reveal waits for the queue",
+            feature="specs/features/queue.feature",
+            precondition=z3.And(
+                [z3.Not(world.turn_active[turn]) for turn in range(TURNS)]
+                + [
+                    world.mode == Mode.QUEUE,
+                    z3.Not(world.queue_done),
+                    world.host_reveal_action,
+                    world.release_stream_finished,
+                ]
+            ),
+            action=world.host_reveal_action,
+            postcondition=z3.Not(world.reveal_published),
+            rules=("R-REVEAL-QUEUE-DONE",),
             pending=False,
         )
     )

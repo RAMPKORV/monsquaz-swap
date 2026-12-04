@@ -898,6 +898,20 @@
       "lateSeeds": [],
       "nextAction": null,
       "passedTurns": [],
+      "people": [
+        "Maximiliana Fernández-Oyelaran",
+        "Bartholomew \"Bassline\" Kristiansen",
+        "Anastasiya Volodymyrivna Shevchenko",
+        "Oluwaseun Adebayo-Lindqvist",
+        "Guðmundur Sigurðsson-Haraldsdóttir",
+        "Precious Thandiwe Ndlovu-Okonkwo",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana"
+      ],
       "queueOverview": null,
       "rounds": [
         {
@@ -1447,19 +1461,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1495,19 +1496,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1543,19 +1531,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1598,19 +1573,6 @@
             "reason": null
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1646,19 +1608,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1694,19 +1643,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1742,19 +1678,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1790,19 +1713,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1845,19 +1755,6 @@
             "reason": null
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1893,19 +1790,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1941,19 +1825,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1989,19 +1860,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -4453,6 +4311,20 @@
       "albumBytes": null,
       "eventName": "Night Shift Vol. 2: The Extended Director's Cut With Bonus Patterns",
       "eventState": "Active",
+      "people": [
+        "Maximiliana Fernández-Oyelaran",
+        "Bartholomew \"Bassline\" Kristiansen",
+        "Anastasiya Volodymyrivna Shevchenko",
+        "Oluwaseun Adebayo-Lindqvist",
+        "Guðmundur Sigurðsson-Haraldsdóttir",
+        "Precious Thandiwe Ndlovu-Okonkwo",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana"
+      ],
       "posts": [
         "Night Shift Vol. 2: The Extended Director's Cut With Bonus Patterns — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep · edited by R2 Priya\n**Sawtooth Sunrise**\nStarted by Precious Thandiwe Ndlovu-Okonkwo · edited by R2 Tomáš · 1 skipped turn\n**Chip Lullaby**\nStarted by Oluwaseun Adebayo-Lindqvist · edited by R2 Zeynep · R3 Priya\n**Untitled · Hana's track**\nStarted by Hana · edited by R2 Maximiliana Fernández-Oyelaran · R3 Bartholomew \"Bassline\" Kristiansen\n**Midnight Draft**\nStarted by Tomáš · edited by R2 Oluwaseun Adebayo-Lindqvist · R3 Precious Thandiwe Ndlovu-Okonkwo\n**Untitled · Ilya's track**\nStarted by Ilya · edited by R2 Guðmundur Sigurðsson-Haraldsdóttir · R3 Hana\n**Vector Rain**\nStarted by Guðmundur Sigurðsson-Haraldsdóttir · edited by R2 Bartholomew \"Bassline\" Kristiansen\n**Low Tide Loader**\nStarted by Maximiliana Fernández-Oyelaran · edited by R2 Ilya · 1 skipped turn\n**Static Bloom**\nStarted by Priya · edited by R2 Precious Thandiwe Ndlovu-Okonkwo · R3 Tomáš\n**Tracker Ghosts**\nStarted by Bartholomew \"Bassline\" Kristiansen · edited by R2 Anastasiya Volodymyrivna Shevchenko · R3 Maximiliana Fernández-Oyelaran\n**Untitled · Jonas' track**\nStarted by Jonas · edited by R3 Guðmundur Sigurðsson-Haraldsdóttir · 1 skipped turn\n**Glass Elevator**\nStarted by Anastasiya Volodymyrivna Shevchenko · edited by R2 Jonas · R3 Ilya"
       ],

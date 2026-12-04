@@ -3,9 +3,13 @@
 v1 ships both classic and queue events on Windows and Linux. Each milestone has
 an exit criterion. Do not start a milestone before its dependencies pass.
 
-## M0 — Spec and scaffold (current)
+**Current release:** v0.3.1 (D-127). M0–M7 are in the shipped app; M8 continues
+with the focused review rounds before each tag.
 
-**Status:** in progress.
+## M0 — Spec and scaffold (done, v0.3.0)
+
+**Status:** done. The scaffold, specs, tracker, worktrees, and CI shipped before
+the first release.
 
 - Tauri 2 + Rust + React/TS shell.
 - `swap-core` with the `SeenLedger` invariant and tests.
@@ -80,8 +84,8 @@ complete the main journey without help.
 
 ## M5 — Classic end-to-end
 
-**Status:** in progress. Seed-by-DM, roster lock, round opening, claim, submit,
-skip, and reveal credits are wired.
+**Status:** done in v0.3.0. Seed-by-DM, roster lock, round opening, claim,
+submit, skip, and reveal credits are wired and tested.
 
 - Seed phase, roster lock, schedule generation/lock/commit.
 - Claim-first delivery, deadlines, reminders, extensions.
@@ -93,6 +97,9 @@ skip, and reveal credits are wired.
 The invariant suite is green.
 
 ## M6 — Queue, groups, and fill-ins
+
+**Status:** done in v0.3.0. Queue mode, the paused clock, the two-tier fill-in
+flow, and the host deadline decision cards are wired.
 
 - Queue mode: one global queue with the social-diversity objective.
 - 24h claim window, 12h reminder, two daily waves.
@@ -108,6 +115,9 @@ classic grouped event completes with a mid-event swap.
 
 ## M7 — Reveal, presenter, export
 
+**Status:** done in v0.3.0. The reveal, stream-safe presenter, album ZIP, runbook,
+personal keepsake, and commit-reveal sheet ship.
+
 - Host-triggered Discord reveal, whole-server audience.
 - Credits matrix, comments, anonymous gaps, fun stats.
 - Presenter window with lineage and R1/final playback.
@@ -119,6 +129,9 @@ classic grouped event completes with a mid-event swap.
 package. No owner/title leaks before the reveal.
 
 ## M8 — Hardening
+
+**Status:** in progress. v0.3.1 ships the R8 review fixes; the rest of M8
+continues before v1.
 
 - Full simulation suite (churn, groups, queue, outages, restore, adversarial).
 - Anonymity leak audit.
@@ -158,7 +171,7 @@ no hard fail; a clean-machine restore drill passes.
 | In-app chat/ratings | Not planned |
 | Public archive page | Not planned; Discord + ZIP only |
 
-## After v0.3.0 (D-120)
+## After v0.3.1 (D-120)
 
 These features are not built. Their scenarios are deleted until work starts.
 

@@ -9,11 +9,11 @@ use swap_db::{
     AssignmentRepo, AuditRepo, Db, DeliveryRepo, MetaRepo, PackRecord, PackRepo, RoundRepo,
 };
 use swap_engine::{
-    EventSettings, JoinRequest, Mode, PassthroughPreparer, SubmitRequest, claim,
-    create_event_with_secret, dispatch_queue_release, generate_schedule, join_with_seed,
-    lock_roster, next_queue_release, open_round, open_seed_round, pause_event, paused_since,
-    post_join_message, resume_event, start_event, start_queue_event, status_post::status_post_text,
-    submit, tick_deadlines,
+    Effect, EventSettings, JoinRequest, Mode, PassthroughPreparer, SubmitRequest,
+    add_seeded_person_as, claim, create_event_with_secret, dispatch_queue_release,
+    generate_schedule, join_with_seed, lock_roster, next_queue_release, open_round,
+    open_seed_round, pause_event, paused_since, post_join_message, resume_event, start_event,
+    start_queue_event, status_post::status_post_text, submit, tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -323,27 +323,130 @@ fn the_status_post_says_paused() {
     assert!(!text.contains("Paused"), "the post leaves Paused: {text}");
 }
 
-// MSW-113: Pause and resume send no DM
+// D-126: a pause outlasts the stored deadline but the post does not say it
+// passed. The shown time carries the pause shift.
 #[test]
-fn pause_and_resume_send_no_dm() {
+fn the_status_post_keeps_the_deadline_while_paused() {
     let fixture = Fixture::classic(window(100));
     fixture.open_first_round(T4);
+    let deadline = RoundRepo::get(fixture.db.conn(), EVENT, 2)
+        .unwrap()
+        .unwrap()
+        .deadline_at
+        .unwrap();
+    pause_event(&fixture.db, EVENT, T4 + 10).unwrap();
+    let now = deadline + 500;
+    let text = status_post_text(&fixture.db, EVENT, now)
+        .unwrap()
+        .expect("the status post renders");
+    assert!(!text.contains("The deadline passed"), "{text}");
+    assert!(
+        text.contains(&format!("<t:{}:R>", deadline + (now - (T4 + 10)))),
+        "the post names the shifted deadline: {text}"
+    );
+}
+
+// D-114: the open schedule is not anonymous, so the post must not promise
+// that names stay out.
+#[test]
+fn the_open_schedule_status_post_does_not_promise_name_secrecy() {
+    let settings = EventSettings {
+        schedule_visibility: Some("Open".to_string()),
+        ..window(100)
+    };
+    let fixture = Fixture::classic(settings);
+    fixture.open_first_round(T4);
+    let text = status_post_text(&fixture.db, EVENT, T4 + 10)
+        .unwrap()
+        .expect("the status post renders");
+    assert!(!text.contains("Names stay out"), "{text}");
+    assert!(
+        text.contains("The open schedule shows who edits each track"),
+        "{text}"
+    );
+}
+
+// MSW-113: a pause is silent; resume tells each holder once with the new
+// deadline.
+#[test]
+fn a_pause_is_silent_and_the_resume_tells_each_holder_once() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    let offered = fixture.active()[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &offered.id,
+        &offered.participant_id,
+        T4,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &offered.id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .expect("the claim sets the edit deadline");
     let before = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap().len();
     pause_event(&fixture.db, EVENT, T4 + 10).unwrap();
-    resume_event(&fixture.db, EVENT, T4 + 20).unwrap();
-    let pending = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap();
-    let new_kinds: Vec<&str> = pending[before.min(pending.len())..]
-        .iter()
-        .map(|row| row.kind.as_str())
-        .collect();
+    let after_pause = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap();
+    let pause_new = &after_pause[before.min(after_pause.len())..];
     assert!(
-        new_kinds.iter().all(|kind| *kind == "status_post"),
-        "only the status post is sent: {new_kinds:?}"
+        pause_new.iter().all(|row| row.kind == "status_post"),
+        "a pause sends no DM: {pause_new:?}"
     );
+    resume_event(&fixture.db, EVENT, T4 + 110).unwrap();
+    let pending = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap();
+    let resume_new: Vec<&swap_db::DeliveryRecord> = pending
+        .iter()
+        .filter(|row| row.kind == "dm")
+        .filter(|row| row.created_at >= T4 + 110)
+        .filter(|row| row.recipient_id.as_deref() == Some(offered.participant_id.as_str()))
+        .collect();
+    assert_eq!(resume_new.len(), 1, "one resume DM: {resume_new:?}");
+    let text = String::from_utf8_lossy(&resume_new[0].payload);
     assert!(
-        pending
-            .iter()
-            .all(|row| row.recipient_id.is_some() || row.kind != "dm")
+        text.contains(&format!("<t:{}:f>", due + 100)),
+        "the resume names the shifted deadline: {text}"
+    );
+}
+
+// D-126: a manual nudge during a pause names the deadline that the resume
+// stores.
+#[test]
+fn a_nudge_during_a_pause_names_the_shifted_deadline() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    let offered = fixture.active()[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &offered.id,
+        &offered.participant_id,
+        T4,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &offered.id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .expect("the claim sets the edit deadline");
+    let pause_at = due - 100;
+    let nudge_at = due + 500;
+    pause_event(&fixture.db, EVENT, pause_at).unwrap();
+    swap_engine::mid_event::nudge(&fixture.db, EVENT, &offered.participant_id, nudge_at).unwrap();
+    let pending = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap();
+    let dm = pending
+        .iter()
+        .filter(|row| row.kind == "dm")
+        .filter(|row| row.recipient_id.as_deref() == Some(offered.participant_id.as_str()))
+        .map(|row| String::from_utf8_lossy(&row.payload).into_owned())
+        .find(|payload| payload.contains("A nudge for"))
+        .expect("the nudge is queued");
+    assert!(
+        dm.contains(&format!("<t:{}:f>", due + (nudge_at - pause_at))),
+        "{dm}"
     );
 }
 
@@ -487,6 +590,91 @@ fn a_seed_during_a_paused_signup_is_on_time() {
             .is_some(),
         "the person is in the event"
     );
+    // D-127: the receipt names the pause-shifted seed deadline, not the raw
+    // stored time.
+    let receipt = late
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Dm { content, .. } => Some(content.clone()),
+            _ => None,
+        })
+        .expect("the seed receipt");
+    let due = T0 + 1_000_000;
+    let shift = (T0 + 2_000_000) - (T0 + 100);
+    assert!(
+        receipt.contains(&format!("<t:{}:f>", due + shift)),
+        "{receipt}"
+    );
+    assert!(!receipt.contains(&format!("<t:{due}:f>")), "{receipt}");
+}
+
+// D-127: a host-added seeded person in a paused signup gets the pack with the
+// pause-shifted deadline.
+#[test]
+fn a_host_added_seed_during_a_paused_signup_names_the_shifted_deadline() {
+    let fixture = Fixture::new(1, window(100));
+    pause_event(&fixture.db, EVENT, T0 + 100).unwrap();
+    let now = T0 + 2_000_000;
+    add_seeded_person_as(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user(8),
+            display_name: "User 8",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(8),
+        },
+        now,
+    )
+    .unwrap();
+    let pending = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap();
+    let pack = pending
+        .iter()
+        .find(|row| row.kind == "pack")
+        .expect("the pack row");
+    let swap_engine::PendingDelivery::Pack { caption, .. } =
+        swap_engine::PendingDelivery::decode(&pack.payload).unwrap()
+    else {
+        panic!("expected a pack");
+    };
+    let due = T0 + 1_000_000;
+    let shift = now - (T0 + 100);
+    assert!(
+        caption.contains(&format!("<t:{}:f>", due + shift)),
+        "{caption}"
+    );
+    assert!(!caption.contains(&format!("<t:{due}:f>")), "{caption}");
+}
+
+// D-127: a late seed that arrives during a paused signup is held for the
+// host, the same as in an open signup.
+#[test]
+fn a_late_seed_during_a_paused_signup_is_held_for_the_host() {
+    let fixture = Fixture::new(1, window(100));
+    pause_event(&fixture.db, EVENT, T0 + 1_000_001).unwrap();
+    let late = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user(9),
+            display_name: "User 9",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(9),
+        },
+        T0 + 2_000_000,
+    )
+    .expect("the paused signup holds the late seed");
+    assert!(late.held);
+    assert!(late.late_seed_id.is_some());
 }
 
 // D-126: a file that arrives while the event is paused is judged at the

@@ -515,6 +515,14 @@ where
     report
 }
 
+/// The pending deliveries that a person who left may still receive: the
+/// leave receipt (D-127), the host restore invitation, the one answer to a
+/// restore ask (D-127), and the reveal DM (D-107). Every other kind breaks
+/// the no-DM rule.
+fn leaver_delivery_allowed(kind: &str) -> bool {
+    matches!(kind, "left" | "restore" | "restore_answer" | "reveal_dm")
+}
+
 /// Compare the outcome fields that the case controls. `duration_ms` is the
 /// only field that may differ. `determinism` is set after this comparison.
 fn same_outcome(left: &CaseReport, right: &CaseReport) -> bool {
@@ -2360,7 +2368,7 @@ impl<'a> CaseRunner<'a> {
                 .collect::<Result<Vec<_>, _>>()?
         };
         for kind in kinds {
-            if kind != "restore" {
+            if !leaver_delivery_allowed(&kind) {
                 self.push(
                     "delivery.no_dm_to_leaver",
                     phase,
@@ -3327,6 +3335,26 @@ fn start_matrix_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_leaver_receives_the_leave_receipt_and_nothing_off_the_list() {
+        for kind in ["left", "restore", "restore_answer", "reveal_dm"] {
+            assert!(leaver_delivery_allowed(kind), "{kind} must reach a leaver");
+        }
+        for kind in [
+            "dm",
+            "offer",
+            "prompt",
+            "track_card",
+            "claim_reminder",
+            "turn_card",
+        ] {
+            assert!(
+                !leaver_delivery_allowed(kind),
+                "{kind} must stay forbidden for a leaver"
+            );
+        }
+    }
 
     #[test]
     fn one_seed_per_cell_is_stable_and_distinct() {

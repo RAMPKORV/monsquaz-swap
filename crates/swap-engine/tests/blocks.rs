@@ -318,7 +318,9 @@ fn a_blocked_person_cannot_join_seed_or_be_restored() {
     ));
     assert!(unblock(&fixture.db, Some(EVENT), None, &user(0), T0 + 60).unwrap());
     restore_removed(&fixture.db, EVENT, &user(0), T0 + 70).unwrap();
-    assert_eq!(fixture.membership(&user(0)), Membership::Active);
+    // D-117/D-127: the event is still in signup, so the restored person
+    // returns as a seeded signup, not as an active roster member.
+    assert_eq!(fixture.membership(&user(0)), Membership::Seeded);
 }
 
 // scenario: A block for one event does not touch another event
@@ -656,6 +658,45 @@ fn a_moved_seed_deadline_is_announced_to_everyone_who_joined() {
     let added = text_for(&user(1));
     assert!(added.contains("Your seed is in."), "{added}");
     assert!(!added.contains("send a new file"), "{added}");
+}
+
+// A block for one event must not keep the person out of another Draft event
+// that they could join. The Draft target has no signup event row yet.
+#[tokio::test]
+async fn a_block_in_one_event_does_not_answer_a_draft_join() {
+    let fixture = Fixture::running();
+    let banned = user(1);
+    fixture.ban(&banned, false, false);
+    create_event_with_secret(
+        &fixture.db,
+        OTHER,
+        "Draft Swap",
+        42,
+        &EventSettings::default(),
+        Some(SECRET),
+        T0,
+    )
+    .unwrap();
+    MetaRepo::set(fixture.db.conn(), "host.current_event", OTHER).unwrap();
+    let (service, discord) = service(&fixture);
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-draft", "token"),
+            user_id: DiscordUserId::new(&banned),
+            guild_id: None,
+            author_name: Some("Name".to_string()),
+            command: SlashCommand::Join,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    let answers = discord.ephemeral_replies();
+    assert!(
+        answers
+            .iter()
+            .all(|answer| answer.reply.content != BLOCKED_TEXT),
+        "a block in the running event must not refuse a Draft join: {answers:?}"
+    );
 }
 
 // A block for one event must not keep the person out of another event: the

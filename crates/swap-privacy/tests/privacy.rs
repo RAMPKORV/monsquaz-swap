@@ -1,9 +1,9 @@
 use std::io::{Cursor, Read};
 
 use swap_db::{
-    AssignmentRepo, AuditRepo, Connection, Db, DeliveryRepo, DmCursorRepo, FileRepo, PackRecord,
-    PackRepo, ParticipantRepo, PlanRepo, ProcessedAttachmentRepo, RestoreRepo, SeenRepo, TrackRepo,
-    migrations,
+    AssignmentRepo, AuditRepo, Connection, Db, DeliveryRepo, DmCursorRepo, FallbackThreadRepo,
+    FileRepo, MetaRepo, PackRecord, PackRepo, ParticipantRepo, PlanRepo, ProcessedAttachmentRepo,
+    RestoreRepo, SeenRepo, TrackRepo, migrations,
 };
 use swap_engine::{
     Effect, EventSettings, JoinRequest, PassthroughPreparer, SubmitRequest, claim,
@@ -478,6 +478,25 @@ fn deletion_removes_both_pending_and_answered_restore_requests() {
             &user(0)
         ),
         0
+    );
+}
+
+// D-127: the private fallback thread and its hint are participant data.
+#[test]
+fn deletion_removes_the_private_fallback_thread() {
+    let fixture = Fixture::new(2);
+    FallbackThreadRepo::insert(fixture.db.conn(), EVENT, &user(0), "thread-7", T4).unwrap();
+    MetaRepo::set(fixture.db.conn(), "thread_hint:thread-7", "1").unwrap();
+
+    delete_participant(&fixture.db, EVENT, &user(0), T7).unwrap();
+
+    assert_eq!(
+        FallbackThreadRepo::participant_for_thread(fixture.db.conn(), "thread-7").unwrap(),
+        None
+    );
+    assert_eq!(
+        MetaRepo::get(fixture.db.conn(), "thread_hint:thread-7").unwrap(),
+        None
     );
 }
 

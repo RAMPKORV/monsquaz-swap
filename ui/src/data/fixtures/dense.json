@@ -576,6 +576,28 @@
       "lateSeeds": [],
       "nextAction": null,
       "passedTurns": [],
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana",
+        "Remy",
+        "Ada",
+        "Bruno",
+        "Chiara",
+        "Dmitri",
+        "Elif",
+        "Farah",
+        "Gustav"
+      ],
       "queueOverview": null,
       "rounds": [
         {
@@ -1314,18 +1336,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1361,18 +1371,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1408,18 +1406,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1462,18 +1448,6 @@
             "reason": null
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1509,18 +1483,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1563,18 +1525,6 @@
             "reason": null
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1617,18 +1567,6 @@
             "state": "offered",
             "trackCode": "SBXSS7"
           },
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1664,18 +1602,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1711,18 +1637,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1765,18 +1679,6 @@
             "reason": null
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1812,18 +1714,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1866,18 +1756,6 @@
             "state": "offered",
             "trackCode": "SZLTRR"
           },
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1913,18 +1791,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1960,18 +1826,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2007,18 +1861,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2061,18 +1903,6 @@
             "state": "offered",
             "trackCode": "SG9DBL"
           },
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2115,18 +1945,6 @@
             "reason": null
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2169,18 +1987,6 @@
             "reason": null
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2223,18 +2029,6 @@
             "state": "offered",
             "trackCode": "SUENNZ"
           },
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2277,18 +2071,6 @@
             "reason": null
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -7752,6 +7534,28 @@
       "albumBytes": null,
       "eventName": "Winter Tracker Marathon",
       "eventState": "Active",
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana",
+        "Remy",
+        "Ada",
+        "Bruno",
+        "Chiara",
+        "Dmitri",
+        "Elif",
+        "Farah",
+        "Gustav"
+      ],
       "posts": [
         "Winter Tracker Marathon — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep · edited by R2 Sofía · R3 Remy · R4 Priya · R5 Ada\n**Untitled · Sofía's track**\nStarted by Sofía · edited by R2 Remy · R3 Priya · R4 Noor · R5 Elif · R6 Bruno\n**Untitled · Remy's track**\nStarted by Remy · edited by R2 Priya · R3 Noor · R4 Tomáš · R5 Zeynep · R6 Jonas\n**Untitled · Lena K's track**\nStarted by Lena K · edited by R2 Jonas · R3 Mateus · R4 Ilya · R5 Hana · R6 Tomáš\n**Untitled · Hana's track**\nStarted by Hana · edited by R2 Kwame · R3 Ilya · R4 Jonas · R5 Lena K\n**Untitled · Elif's track**\nStarted by Elif · edited by R2 Aiko · R3 Farah · R4 Ada · R5 Jonas · R6 Priya\n**Untitled · Gustav's track**\nStarted by Gustav · edited by R2 Hana · R3 Lena K · R4 Kwame · R5 Priya · R6 Noor\n**Untitled · Tomáš's track**\nStarted by Tomáš · edited by R2 Noor · R3 Sofía · R4 Zeynep · R5 Ilya\n**Untitled · Ilya's track**\nStarted by Ilya · edited by R2 Mateus · R3 Jonas · R4 Gustav · R5 Sofía\n**Untitled · Kwame's track**\nStarted by Kwame · edited by R2 Lena K · R3 Hana · R4 Mateus · R5 Gustav\n**Untitled · Noor's track**\nStarted by Noor · edited by R2 Tomáš · R3 Zeynep · R4 Remy · 1 skipped turn\n**Untitled · Ada's track**\nStarted by Ada · edited by R2 Chiara · R4 Dmitri · R5 Remy · 1 skipped turn\n**Untitled · Priya's track**\nStarted by Priya · edited by R2 Zeynep · R3 Tomáš · R4 Sofía · R5 Bruno\n**Untitled · Bruno's track**\nStarted by Bruno · edited by R2 Ada · R3 Chiara · R4 Aiko · R5 Mateus · R6 Kwame\n**Untitled · Dmitri's track**\nStarted by Dmitri · edited by R2 Bruno · R3 Ada · R4 Farah · R5 Chiara\n**Untitled · Chiara's track**\nStarted by Chiara · edited by R2 Farah · R3 Bruno · R4 Elif · R5 Tomáš · R6 Ada",
         "Winter Tracker Marathon — reveal (continued)\n**Untitled · Farah's track**\nStarted by Farah · edited by R2 Dmitri · R3 Aiko · R4 Chiara · R5 Noor\n**Untitled · Mateus' track**\nStarted by Mateus · edited by R2 Gustav · R3 Kwame · R4 Lena K · R5 Farah · R6 Aiko\n**Untitled · Jonas' track**\nStarted by Jonas · edited by R2 Ilya · R3 Gustav · R4 Hana · R5 Aiko · R6 Mateus\n**Untitled · Aiko's track**\nStarted by Aiko · edited by R2 Elif · R3 Dmitri · R4 Bruno · R5 Kwame · R6 Remy"

@@ -1939,6 +1939,7 @@ async fn backfill_recovers_a_dm_attachment_after_an_outage() {
     discord.push_inbound(
         DiscordUserId::new(user_id.clone()),
         InboundDm {
+            author_id: None,
             message_id: MessageId::new("m-backfill"),
             content: String::new(),
             attachments: vec![DmAttachment {
@@ -1969,6 +1970,134 @@ async fn backfill_recovers_a_dm_attachment_after_an_outage() {
         DmCursorRepo::get(db.conn(), &user_id).unwrap().unwrap()
     };
     assert_eq!(cursor.last_seen_message_id.as_deref(), Some("m-backfill"));
+}
+
+#[tokio::test]
+async fn backfill_rereads_a_multi_file_message_at_the_cursor() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_db::DmCursorRepo;
+    use swap_discord::{DiscordUserId, DmAttachment, FakeAttachmentFetcher, InboundDm, MessageId};
+    use swap_engine::{FixedClock, InboundService};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    open_test_event(&db, &store, EventSettings::default());
+    for index in 0..3 {
+        join(&db, &store, index);
+    }
+    lock_roster(&db, EVENT, T1).unwrap();
+    generate_schedule(&db, EVENT, T2).unwrap();
+    start_event(&db, EVENT, T3).unwrap();
+    let offers = open_round(&db, EVENT, 0, T4).unwrap();
+    let (user_id, assignment_id, track_code) = match &offers.effects[0] {
+        Effect::Offer {
+            user_id,
+            assignment_id,
+            track_code,
+            ..
+        } => (user_id.clone(), assignment_id.clone(), track_code.clone()),
+        other => panic!("expected an offer, got {other:?}"),
+    };
+    claim(&db, &store, EVENT, &assignment_id, &user_id, T4).unwrap();
+    // The first file of the message was stored, then the app stopped. The
+    // cursor names the message, so the next backfill must read it again.
+    swap_db::ProcessedAttachmentRepo::mark(db.conn(), &user_id, "4200", "a-1", T4).unwrap();
+    DmCursorRepo::upsert(db.conn(), &user_id, "dm-1", Some("4200"), T4).unwrap();
+
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let edit = seed_bytes(79);
+    let url = "https://cdn.discordapp.com/attachments/1/2/second.it";
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    fetcher.add(url, &edit);
+    discord.push_inbound(
+        DiscordUserId::new(user_id.clone()),
+        InboundDm {
+            author_id: None,
+            message_id: MessageId::new("4200"),
+            content: String::new(),
+            attachments: vec![
+                DmAttachment {
+                    id: "a-1".to_string(),
+                    filename: "first.it".to_string(),
+                    size: 64,
+                    url: "https://cdn.discordapp.com/attachments/1/2/first.it".to_string(),
+                },
+                DmAttachment {
+                    id: "a-2".to_string(),
+                    filename: "second.it".to_string(),
+                    size: edit.len() as u64,
+                    url: url.to_string(),
+                },
+            ],
+        },
+    );
+    let db = Arc::new(Mutex::new(db));
+    let service = InboundService::new(
+        db.clone(),
+        store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord,
+        fetcher,
+        Arc::new(FixedClock(T5)),
+    );
+    service.backfill().await.unwrap();
+    let versions = {
+        let db = db.lock().unwrap();
+        FileRepo::list_for_track(db.conn(), EVENT, &track_code).unwrap()
+    };
+    assert_eq!(
+        versions.len(),
+        2,
+        "the second file of the message is stored"
+    );
+}
+
+#[tokio::test]
+async fn a_permanent_thread_backfill_error_does_not_retry_forever() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_db::FallbackThreadRepo;
+    use swap_discord::{
+        DiscordChannelId, DiscordUserId, FakeAttachmentFetcher, InboundDm, MessageId,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    open_test_event(&db, &store, EventSettings::default());
+    for index in 0..2 {
+        join(&db, &store, index);
+    }
+    lock_roster(&db, EVENT, T1).unwrap();
+    generate_schedule(&db, EVENT, T2).unwrap();
+    start_event(&db, EVENT, T3).unwrap();
+    let user_id = user(0);
+    FallbackThreadRepo::insert(db.conn(), EVENT, &user_id, "thread-gone", T4).unwrap();
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    discord.push_thread_inbound(
+        DiscordChannelId::new("thread-gone"),
+        InboundDm {
+            author_id: Some(DiscordUserId::new(user_id.clone())),
+            message_id: MessageId::new("m-gone"),
+            content: String::new(),
+            attachments: Vec::new(),
+        },
+    );
+    discord.fail_next_fetch(swap_discord::DiscordError::MissingAccess);
+    let db = Arc::new(Mutex::new(db));
+    let service = InboundService::new(
+        db,
+        store,
+        Arc::new(PassthroughPreparer),
+        discord,
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5)),
+    );
+    let report = service.backfill().await.unwrap();
+    assert_eq!(report.failed, 0, "a deleted thread is not retried forever");
 }
 
 #[tokio::test]
@@ -2017,6 +2146,7 @@ async fn backfill_reads_a_thread_file_without_a_dm_cursor() {
     discord.push_thread_inbound(
         DiscordChannelId::new(thread.to_string()),
         InboundDm {
+            author_id: Some(DiscordUserId::new(user_id.clone())),
             message_id: MessageId::new("m-thread-backfill"),
             content: String::new(),
             attachments: vec![DmAttachment {
@@ -2024,6 +2154,24 @@ async fn backfill_reads_a_thread_file_without_a_dm_cursor() {
                 filename: "thread-backfill.it".to_string(),
                 size: edit.len() as u64,
                 url: url.to_string(),
+            }],
+        },
+    );
+    // A host can post in the thread too, but only the participant's file is
+    // stored as the participant's edit.
+    let foreign_url = "https://cdn.discordapp.com/attachments/1/2/host.it";
+    fetcher.add(foreign_url, &seed_bytes(99));
+    discord.push_thread_inbound(
+        DiscordChannelId::new(thread.to_string()),
+        InboundDm {
+            author_id: Some(DiscordUserId::new("host-1")),
+            message_id: MessageId::new("m-thread-host"),
+            content: String::new(),
+            attachments: vec![DmAttachment {
+                id: "a-thread-host".to_string(),
+                filename: "host.it".to_string(),
+                size: 64,
+                url: foreign_url.to_string(),
             }],
         },
     );
@@ -2097,6 +2245,7 @@ async fn backfill_reads_a_thread_link_without_a_dm_cursor() {
     discord.push_thread_inbound(
         DiscordChannelId::new(thread.to_string()),
         InboundDm {
+            author_id: None,
             message_id: MessageId::new("m-thread-link"),
             content: format!("<@99> {url}"),
             attachments: Vec::new(),
@@ -2166,6 +2315,7 @@ async fn backfill_ignores_an_attachment_from_before_the_claim() {
     discord.push_inbound(
         DiscordUserId::new(user_id.clone()),
         InboundDm {
+            author_id: None,
             message_id: MessageId::new(old_message.to_string()),
             content: String::new(),
             attachments: vec![DmAttachment {
@@ -2234,6 +2384,7 @@ async fn a_failed_backfill_is_retried_for_the_same_participant() {
     discord.push_inbound(
         DiscordUserId::new(user_id.clone()),
         InboundDm {
+            author_id: None,
             message_id: MessageId::new("m-retry"),
             content: String::new(),
             attachments: vec![DmAttachment {
@@ -2395,6 +2546,7 @@ async fn a_refused_seed_names_the_reason_and_alerts_the_host_once() {
     service.process(refused("m-1", "a-big")).await.unwrap();
     // A retry of the same bad file is new to the person, one card to the host.
     service.process(refused("m-2", "a-big-2")).await.unwrap();
+    service.drain_pending().await.unwrap();
 
     let sent: Vec<String> = discord
         .sent_dms()
@@ -2512,10 +2664,20 @@ async fn a_seed_cancels_the_queued_seed_ask() {
         let db = db.lock().unwrap();
         DeliveryRepo::pending(db.conn(), 10).unwrap()
     };
-    assert!(
-        !pending.iter().any(|row| row.kind == "pack"),
-        "the seed cancels the pack ask"
-    );
+    // D-127: the seed replaces the pack ask, but the person still gets the
+    // starter pack once. The cancelled row is re-queued with the after-file
+    // caption instead of swallowing the new pack under the same key.
+    let pack = pending
+        .iter()
+        .find(|row| row.kind == "pack")
+        .expect("the after-file pack");
+    match swap_engine::PendingDelivery::decode(&pack.payload).unwrap() {
+        swap_engine::PendingDelivery::Pack { caption, .. } => assert!(
+            caption.contains("Send the file here, not the zip"),
+            "{caption}"
+        ),
+        other => panic!("expected a pack, got {other:?}"),
+    }
 
     service.drain_pending().await.unwrap();
     assert!(
@@ -5030,7 +5192,10 @@ async fn a_join_command_creates_a_signed_up_participant() {
         let db = db.lock().unwrap();
         DmCursorRepo::get(db.conn(), "user-join").unwrap().unwrap()
     };
-    assert!(cursor.last_seen_message_id.is_some());
+    // D-127: the join DM must not seed the inbound cursor. A seed that the
+    // person sent before it stays unread and is found by the backfill.
+    assert!(cursor.last_seen_message_id.is_none());
+    assert!(cursor.last_sent_message_id.is_some());
     service
         .process(InboundEvent::SlashCommand {
             interaction: InteractionRef::new("i-join-2", "token"),
@@ -5057,6 +5222,76 @@ async fn a_join_command_creates_a_signed_up_participant() {
                 .content
                 .contains("Your starter pack arrives in this chat")
     }));
+}
+
+#[tokio::test]
+async fn a_seed_sent_before_the_join_dm_is_read_at_backfill() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        DiscordUserId, DmAttachment, FakeAttachmentFetcher, InboundDm, InboundEvent,
+        InteractionRef, MessageId, SlashCommand,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let fixture = Fixture::new(0, 0);
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher.clone(),
+        Arc::new(FixedClock(T5)),
+    );
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-join", "token"),
+            user_id: DiscordUserId::new("user-join"),
+            guild_id: None,
+            author_name: None,
+            command: SlashCommand::Join,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    // The app was off when the person sent the seed. It arrived before the
+    // join DM that the outbox sends now.
+    let bytes = seed_bytes(7);
+    let url = "https://cdn.discordapp.com/attachments/1/2/seed.it";
+    fetcher.add(url, &bytes);
+    discord.push_inbound(
+        DiscordUserId::new("user-join"),
+        InboundDm {
+            author_id: None,
+            message_id: MessageId::new("m-seed"),
+            content: String::new(),
+            attachments: vec![DmAttachment {
+                id: "a-seed".to_string(),
+                filename: "seed.it".to_string(),
+                size: bytes.len() as u64,
+                url: url.to_string(),
+            }],
+        },
+    );
+    // The join DM sends after the seed. It must not move the seen cursor.
+    swap_engine::DeliveryWorker::new(db.clone(), fixture.store.clone())
+        .drain(discord.as_ref(), T5 + 1, 100)
+        .await
+        .unwrap();
+    let report = service.backfill().await.unwrap();
+    assert_eq!(report.handled, 1, "the seed is read once");
+    let db = db.lock().unwrap();
+    let cursor = DmCursorRepo::get(db.conn(), "user-join").unwrap().unwrap();
+    assert_eq!(cursor.last_seen_message_id.as_deref(), Some("m-seed"));
+    assert!(
+        TrackRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .iter()
+            .any(|track| track.owner_id == "user-join")
+    );
 }
 
 #[tokio::test]
@@ -5457,6 +5692,46 @@ fn a_late_seed_is_held_and_the_host_can_accept_it() {
     assert!(pending_late_seeds(&fixture.db, EVENT).unwrap().is_empty());
     let locked = lock_roster(&fixture.db, EVENT, T1).unwrap();
     assert_eq!(locked.active, 3);
+}
+
+// D-126: a paused signup keeps taking seeds, so its held seeds stay
+// reviewable. R8-1 finding 9.
+#[test]
+fn a_held_late_seed_is_accepted_while_the_signup_is_paused() {
+    let fixture = Fixture::new(2, 0);
+    let user_id = user(2);
+    let outcome = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            display_name: "Late Person",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(24),
+        },
+        T0 + 2_000_000,
+    )
+    .unwrap();
+    assert!(outcome.held);
+    let held = pending_late_seeds(&fixture.db, EVENT).unwrap();
+    assert_eq!(held.len(), 1);
+
+    swap_engine::pause_event(&fixture.db, EVENT, T0 + 2_000_001).unwrap();
+
+    let feasibility =
+        swap_engine::late_seed_feasibility(&fixture.db, EVENT, &held[0].id, T0 + 2_000_002)
+            .unwrap();
+    assert!(feasibility.allowed, "{feasibility:?}");
+    accept_late_seed(&fixture.db, EVENT, &held[0].id, T0 + 2_000_003).unwrap();
+    assert!(pending_late_seeds(&fixture.db, EVENT).unwrap().is_empty());
+    let participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &user_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(participant.membership, Membership::Seeded);
 }
 
 // R5 participant S1: a queue has no rounds, so a rejected late seed says
@@ -8000,13 +8275,18 @@ fn a_rewind_keeps_the_discarded_version_as_credited_extra_material() {
         version.version == 4 && version.final_version && !version.extra_material
     }));
     let zip = reveal_zip(&fixture.db, &fixture.store, EVENT).unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&zip)).unwrap();
+    let names: Vec<String> = (0..archive.len())
+        .filter_map(|index| {
+            let entry = archive.by_index(index).ok()?;
+            Some(entry.name().unwrap_or_default().to_string())
+        })
+        .collect();
     assert!(
-        zip_entry(
-            &zip,
-            &format!("{:02}_{}_bside_v3.it", track.position, target_track)
-        )
-        .is_some(),
-        "the ZIP keeps the discarded version as a credited B-side"
+        names
+            .iter()
+            .any(|name| name.ends_with("_bside_v3.it") && !name.contains(&target_track)),
+        "the ZIP keeps the discarded version as a credited B-side: {names:?}"
     );
 }
 
@@ -10106,6 +10386,25 @@ fn the_album_package_has_the_files_the_credits_the_runbook_and_the_keepsakes() {
         .filter(|name| name.ends_with(".it") && !name.contains("bside"))
         .count();
     assert_eq!(finals, 2, "one final file per track: {names:?}");
+    // D-113: the public album hides every internal track code.
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    for track in &package.album {
+        for name in &names {
+            assert!(
+                !name.contains(&track.track_code),
+                "the album file name hides {}: {name}",
+                track.track_code
+            );
+        }
+    }
+    let credits = String::from_utf8(zip_entry(&zip, "credits.json").unwrap()).unwrap();
+    for track in &package.album {
+        assert!(
+            !credits.contains(&track.track_code),
+            "the credits hide the code {}: {credits}",
+            track.track_code
+        );
+    }
     for required in ["credits.json", "cover.svg", "README.txt"] {
         assert!(
             names.iter().any(|name| name == required),

@@ -73,6 +73,7 @@ import {
   demoMissionControl,
   demoPeople,
   demoRemoveParticipant,
+  demoRestoreRemoved,
   demoBlockPerson,
   demoListBlocks,
   demoUnblockPerson,
@@ -747,6 +748,15 @@ export async function restoreParticipant(userId: string): Promise<PeopleData> {
     return demoPeople("default");
   }
   return invoke<PeopleData>("host_restore_participant", { userId });
+}
+
+/** D-127: the host undoes a removal. A blocked person is refused. */
+export async function restoreRemovedParticipant(userId: string): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoRestoreRemoved(userId);
+  }
+  return invoke<PeopleData>("host_restore_removed", { userId });
 }
 
 /** D-058, MSW-116: the host removes a person. The reason is host-only. */

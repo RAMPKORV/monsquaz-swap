@@ -561,6 +561,10 @@ shot mission-queue-title-ended-dark-1280 "view=mission&state=queue&queueStopped=
 shot queue-page-dark-1280 "view=plan&state=queue" 1280 800
 shot queue-page-light-1280 "view=plan&state=queue&theme=light" 1280 800
 shot queue-page-stopped-dark-1280 "view=plan&state=queue&queueStopped=1" 1280 800
+# D-127: a stopped queue that is paused keeps Stop on the banner and the
+# title window on hold.
+shot mission-queue-paused-dark-1280 "view=mission&state=queue&paused=1" 1280 800
+shot queue-page-stopped-paused-dark-1280 "view=plan&state=queue&queueStopped=1&queuePaused=1" 1280 800
 shot mission-paused-dark-1280 "view=mission&paused=1" 1280 800
 shot mission-paused-dark-1024 "view=mission&paused=1" 1024 700
 shot mission-paused-light-1280 "view=mission&paused=1&theme=light" 1280 800
@@ -593,8 +597,8 @@ shot people-error-dark-1280 "view=people&state=error" 1280 800
 shot people-long-dark-1280 "view=people&state=long" 1280 800
 shot people-dense-dark-1280 "view=people&state=dense" 1280 800
 shot people-populated-light-1280 "view=people&theme=light" 1280 800
-shot people-away-dialog-dark-1280 "view=people&state=not-started&dialog=away" 1280 800
-shot people-away-dialog-dark-1024 "view=people&state=not-started&dialog=away" 1024 700
+shot people-away-dialog-dark-1280 "view=people&state=join-phase&dialog=away" 1280 800
+shot people-away-dialog-dark-1024 "view=people&state=join-phase&dialog=away" 1024 700
 # R7 host: the queue banner names the history, and a paused due time waits.
 shot people-queue-open-schedule-dark-1280 "view=people&state=queue&openSchedule=1" 1280 800
 shot people-queue-open-schedule-light-1280 "view=people&state=queue&openSchedule=1&theme=light" 1280 800
@@ -1134,7 +1138,7 @@ assert_text() {
 
 # D-117: an expiry opens no card; it is one gap reason on the Queue card.
 assert_text mission-expiry "view=mission&state=expiry" "Expired: 10"
-assert_text people-menu "view=people&state=not-started&menu=first" "Away dates (auto-resume)"
+assert_text people-menu "view=people&state=not-started&menu=first" "Away dates (before the lock)"
 assert_text people-away-closed-menu "view=people&menu=first" "Away dates (before the lock)"
 assert_text mission-queue-stop "view=mission&state=queue&dialog=stop-queue" "Stop the queue?"
 assert_text mission-queue-stopped "view=mission&state=queue&queueStopped=1" "final editors have until"
@@ -1143,6 +1147,8 @@ assert_text reveal-queue-stopped "view=reveal&state=queue&queueStopped=1&stream=
 assert_text mission-queue-title-ended "view=mission&state=queue&queueStopped=1&titleWindow=passed" "the title window ended"
 assert_text reveal-queue-title-ended "view=reveal&state=queue&queueStopped=1&titleWindow=passed&stream=0" "The title window ended"
 assert_text queue-page-stopped "view=plan&state=queue&queueStopped=1" "Final editors have until"
+assert_text mission-queue-paused "view=mission&state=queue&paused=1" "Stop the queue"
+assert_text queue-page-stopped-paused "view=plan&state=queue&queueStopped=1&queuePaused=1" "The title window waits until you resume"
 assert_text people-queue-open-schedule "view=people&state=queue&openSchedule=1" "who edited what so far"
 assert_text people-paused-due "view=people&state=default&paused=1&turn=holding" "Due time on hold until you resume"
 assert_text mission-queue-publish-hide-names "view=mission&state=queue&dialog=reveal&hideNames=1" "Track 10 still needs a turn."

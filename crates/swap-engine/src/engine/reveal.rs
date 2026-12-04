@@ -965,10 +965,14 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
         let file = FileRepo::get(db.conn(), &version.file_id)?
             .ok_or_else(|| EngineError::NoFile(track.track_code.clone()))?;
         let bytes = store.read(&file.sha256)?;
-        let name = format!(
-            "{:02}_{}.{}",
-            track.position, track.track_code, version.extension
-        );
+        // D-113: the album is participant-facing, so it names a track by the
+        // final editor's title or the owner's track, never by its code.
+        let label = track
+            .title
+            .clone()
+            .unwrap_or_else(|| crate::copy::possessive_track(&track.seed_owner_name));
+        let part = crate::copy::file_part(&label, "track");
+        let name = format!("{:02}_{}.{}", track.position, part, version.extension);
         writer
             .start_file(&name, options)
             .map_err(|error| EngineError::RevealZip(error.to_string()))?;
@@ -987,7 +991,7 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
             let extra_bytes = store.read(&extra_file.sha256)?;
             let extra_name = format!(
                 "{:02}_{}_bside_v{}.{}",
-                track.position, track.track_code, extra.version, extra.extension
+                track.position, part, extra.version, extra.extension
             );
             writer
                 .start_file(&extra_name, options)
@@ -1002,7 +1006,7 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
         }
         manifest.push(serde_json::json!({
             "position": track.position,
-            "trackCode": track.track_code,
+            "trackLabel": label,
             "title": track.title,
             "seedOwner": track.seed_owner_name,
             "file": name,

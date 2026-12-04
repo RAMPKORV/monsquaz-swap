@@ -1123,3 +1123,11 @@ entry has no link.
 **Status:** accepted. **Decided by:** owner.
 
 **Decision:** While an event is paused every time judgement uses the pause start: claim, seed, submit, late marks and reminders behave as if the clock stopped, and deadlines resume with the pause shift. The host can stop the queue while paused. After a queue stop, final editors get 24 hours; Mission control keeps a line naming that time, after which the host may publish and can still name remaining tracks in the preview. Deleting event data requires typing the event name. After the lock, away dates are refused by the engine too (D-125). Round 9 and later reviews focus only on high-risk areas and the latest diff (owner direction), not the whole product again.
+
+## D-127 — R8 focused review must-fixes and v0.3.1
+
+**Status:** accepted. **Decided by:** owner.
+
+**Context:** Ten focused reviews after D-126 found remaining must-fix wrong states. The stale v0.3.0 tag points 44 commits behind and its release runs failed.
+
+**Decision:** Fix every must-fix from the ten focused reviews before release. Release v0.3.1 from HEAD instead of moving the stale v0.3.0 tag. After these fixes, one must-fix-only review round runs; release when it returns zero must-fix (owner's convergence rule). Should-fix items are fixed when cheap or recorded as accepted. Pause freezes fill-in offers, queued offers and reminders. A block beats a pending restore. A removed person gets a host restore route.

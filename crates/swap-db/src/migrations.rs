@@ -865,6 +865,17 @@ CREATE TABLE fallback_threads (
 ALTER TABLE assignments ADD COLUMN arrived_late INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE participants ADD COLUMN step_in INTEGER NOT NULL DEFAULT 0;
 "#,
+    r#"
+-- Migration 031: D-127. Before `fallback_threads`, the private thread id
+-- lived only on a delivery row. Backfill the durable table so an upgraded or
+-- restored participant can still send a file from the thread.
+INSERT OR IGNORE INTO fallback_threads (event_id, user_id, thread_id, created_at)
+SELECT d.event_id, d.recipient_id, d.fallback_thread_id, MAX(d.updated_at)
+FROM deliveries d
+WHERE d.fallback_thread_id IS NOT NULL AND d.fallback_thread_id <> ''
+  AND d.recipient_id IS NOT NULL
+GROUP BY d.event_id, d.recipient_id;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

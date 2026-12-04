@@ -16,7 +16,7 @@ use swap_engine::claim;
 use swap_engine::cohost::{accept_cohost_invite, invite_cohost, revoke_cohost};
 use swap_engine::cohost_card::{CardDecision, PressAnswer, open_cards, press, summary};
 use swap_engine::{
-    EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer,
+    DeliveryWorker, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer,
     create_event_with_secret, dispatch_pending, generate_schedule, join_with_seed, lock_roster,
     open_round, start_event,
 };
@@ -610,6 +610,38 @@ async fn a_cohost_can_ask_for_the_list_and_gets_one_dm() {
     assert_eq!(summaries[0].user_id.0, "co-1");
     assert_eq!(summaries[0].message.buttons.len(), 2);
     assert_eq!(discord.edits().len(), 2, "each later ask edits the DM");
+}
+
+#[tokio::test]
+async fn a_closed_dm_sends_the_card_to_the_cohost_thread() {
+    let fixture = Fixture::new(2);
+    fixture.started();
+    fixture.cohost("co-1", T4);
+    let (decision_id, card) = fixture.extension_decision("assignment-1", T4);
+    // Drop the join DMs that the fixture queued; this test counts one card.
+    for row in DeliveryRepo::pending(fixture.db.conn(), 1_000).unwrap() {
+        DeliveryRepo::cancel(fixture.db.conn(), &row.id, T4, "test setup").unwrap();
+    }
+    assert_eq!(
+        open_cards(fixture.db.conn(), EVENT, &decision_id, &card, T4).unwrap(),
+        1
+    );
+
+    let discord = FakeDiscord::new();
+    discord.close_dms(DiscordUserId::new("co-1"));
+    let db = Arc::new(Mutex::new(fixture.db));
+    let worker = DeliveryWorker::new(db, fixture.store).with_fallback_channel("fallback");
+    let report = worker.drain(&discord, T4 + 1, 10).await.unwrap();
+
+    assert_eq!(report.sent, 1);
+    assert_eq!(discord.created_threads().len(), 1);
+    assert!(
+        discord
+            .channel_messages()
+            .iter()
+            .any(|message| message.message.content.contains("Co-host decision")),
+        "the card reaches the private thread"
+    );
 }
 
 #[test]

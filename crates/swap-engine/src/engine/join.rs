@@ -125,6 +125,11 @@ pub fn open_seed_round(
         [only] => format!("Use {}.", format_phrase(only)),
         _ => String::new(),
     };
+    // D-126: a paused signup never reaches this path, but the caption uses
+    // the judgement clock like every other deadline line.
+    let clock = deadline_clock(&transaction, event_id, now)?;
+    let shift = (now - clock).max(0);
+    let pack_due = deadline_at + shift;
     let queue = settings.mode == crate::settings::Mode::Queue;
     for participant in ParticipantRepo::list_for_event(&transaction, event_id)? {
         let delivery = match (participant.membership, &pack) {
@@ -146,7 +151,7 @@ pub fn open_seed_round(
                     caption: format!(
                         "{} {}",
                         crate::copy::round_one_started_pack(queue),
-                        pack_caption(&filename, deadline_at, now, &settings.track_extensions(),)
+                        pack_caption(&filename, pack_due, clock, &settings.track_extensions(),)
                     ),
                     filename,
                 }
@@ -584,9 +589,8 @@ pub fn add_seeded_person_as(
         now,
     )?;
     if let Some(pack) = event_pack(&transaction, request.event_id)? {
-        let deadline = RoundRepo::get(&transaction, request.event_id, 1)?
-            .and_then(|round| round.deadline_at)
-            .unwrap_or(now);
+        let deadline =
+            RoundRepo::get(&transaction, request.event_id, 1)?.and_then(|round| round.deadline_at);
         let event = EventRepo::get(&transaction, request.event_id)?
             .ok_or_else(|| EngineError::EventNotFound(request.event_id.to_string()))?;
         let filename = crate::engine::delivered_pack_name(
@@ -595,12 +599,18 @@ pub fn add_seeded_person_as(
             request.user_id,
             &pack.filename,
         )?;
-        let caption = if deadline > now {
-            pack_caption(&filename, deadline, now, &settings.track_extensions())
-        } else if settings.mode == crate::settings::Mode::Queue {
-            format!("Starter pack {filename}. The host opens joining later.")
-        } else {
-            format!("Starter pack {filename}. The host opens Round 1 later.")
+        // D-126: a paused signup still takes a host-added person, and the
+        // pack names the deadline at the pause clock.
+        let clock = deadline_clock(&transaction, request.event_id, now)?;
+        let shift = (now - clock).max(0);
+        let caption = match deadline {
+            Some(at) if at + shift > clock => {
+                pack_caption(&filename, at + shift, clock, &settings.track_extensions())
+            }
+            _ if settings.mode == crate::settings::Mode::Queue => {
+                format!("Starter pack {filename}. The host opens joining later.")
+            }
+            _ => format!("Starter pack {filename}. The host opens Round 1 later."),
         };
         enqueue_pending(
             &transaction,
@@ -667,6 +677,7 @@ pub fn join_with_seed_from(
         .file_policy()
         .validate(request.filename, request.bytes)?;
     let seed_deadline;
+    let seed_clock;
     let late = {
         let round =
             RoundRepo::get(db.conn(), request.event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
@@ -675,8 +686,8 @@ pub fn join_with_seed_from(
         }
         seed_deadline = round.deadline_at;
         // D-126: a pause freezes the seed deadline too.
-        let clock = deadline_clock(db.conn(), request.event_id, now)?;
-        clock > round.deadline_at.ok_or(EngineError::SeedRoundNotOpen)?
+        seed_clock = deadline_clock(db.conn(), request.event_id, now)?;
+        seed_clock > round.deadline_at.ok_or(EngineError::SeedRoundNotOpen)?
     };
     let secret_hex = EventRepo::secret_hex(db.conn(), request.event_id)?;
 
@@ -837,7 +848,11 @@ pub fn join_with_seed_from(
         let transaction = begin(db)?;
         let current = EventRepo::get(&transaction, request.event_id)?
             .ok_or_else(|| EngineError::EventNotFound(request.event_id.to_string()))?;
-        if current.state != EventState::Signup {
+        // D-126: a paused signup keeps taking seeds, so a late seed there is
+        // held for the host like a late seed in an open signup.
+        if current.state != EventState::Signup
+            && !paused_signup_in(&transaction, request.event_id, current.state)?
+        {
             return Err(EngineError::WrongEventState {
                 action: "late seed",
                 state: current.state,
@@ -942,8 +957,11 @@ pub fn join_with_seed_from(
     } else {
         crate::delivery::change_limit_line(request.max_handoffs, can_change)
     };
+    // D-126: a receipt sent during a pause names the deadline as the person
+    // will see it after the resume, not the raw stored time.
+    let shift = (now - seed_clock).max(0);
     let replace_due = seed_deadline
-        .map(|at| format!(" before <t:{at}:f>"))
+        .map(|at| format!(" before <t:{}:f>", at + shift))
         .unwrap_or_else(|| " before the deadline".to_string());
     let open_schedule = settings.schedule_visibility.as_deref() == Some("Open");
     let receipt = Effect::Dm {
@@ -1052,8 +1070,10 @@ fn late_seed_feasibility_on(
         track_min_editors: None,
     };
     // D-117: in both modes a late Round 1 track waits for the host until the
-    // host closes Round 1. After that no late seed is taken.
-    Ok(if event.state == EventState::Signup {
+    // host closes Round 1. After that no late seed is taken. D-126: a paused
+    // signup keeps taking seeds, so its held seeds stay reviewable.
+    let open = event.state == EventState::Signup || paused_signup_in(conn, event_id, event.state)?;
+    Ok(if open {
         LateSeedFeasibility {
             allowed: true,
             reason_code: None,
@@ -1095,7 +1115,16 @@ pub fn accept_late_seed_as(
     let event = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     let settings = parse_settings(&event)?;
-    require_state(&event, EventState::Signup, "late seed accept", "signup")?;
+    // D-126: a paused signup keeps taking seeds, so a seed held in that
+    // signup stays reviewable.
+    if event.state != EventState::Signup && !paused_signup_in(&transaction, event_id, event.state)?
+    {
+        return Err(EngineError::WrongEventState {
+            action: "late seed accept",
+            state: event.state,
+            expected: "signup",
+        });
+    }
     let round = RoundRepo::get(&transaction, event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
     if round.status != RoundStatus::Open {
         return Err(EngineError::SeedRoundClosed);
@@ -1235,9 +1264,19 @@ pub fn reject_late_seed_as(
     now: i64,
     actor: &crate::cohost::Actor,
 ) -> Result<(), EngineError> {
-    let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Signup, "late seed reject", "signup")?;
     let transaction = begin(db)?;
+    let event = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    // D-126: a paused signup keeps taking seeds, so its held seed can still
+    // be rejected.
+    if event.state != EventState::Signup && !paused_signup_in(&transaction, event_id, event.state)?
+    {
+        return Err(EngineError::WrongEventState {
+            action: "late seed reject",
+            state: event.state,
+            expected: "signup",
+        });
+    }
     require_actor(&transaction, event_id, actor, now)?;
     let seed = LateSeedRepo::get(&transaction, event_id, late_seed_id)?
         .ok_or_else(|| EngineError::LateSeedNotFound(late_seed_id.to_string()))?;

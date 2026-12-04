@@ -15,6 +15,7 @@ use thiserror::Error;
 
 use crate::db::{Db, DbError};
 use crate::repos::{AuditRepo, EventRecord, EventRepo, RoundRepo};
+use crate::{Transaction, TransactionBehavior};
 
 /// What the delete removed, in the words the host UI shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,17 +46,6 @@ impl From<rusqlite::Error> for EventDeleteError {
     }
 }
 
-/// Refuse a delete that would destroy live work, then remove one event and
-/// append the audit entry. The caller passes the transaction-free connection.
-pub fn delete_event(
-    db: &Db,
-    event_id: &str,
-    now: i64,
-) -> Result<EventDeleteReport, EventDeleteError> {
-    let event = EventRepo::get(db.conn(), event_id)?.ok_or(EventDeleteError::NotFound)?;
-    delete_loaded(db, event, now)
-}
-
 /// Delete one event after the host typed its name (D-126). The name check is
 /// part of the destructive call, so no caller can delete by one click. The
 /// host maps the string to its own dialog error.
@@ -65,27 +55,32 @@ pub fn delete_event_confirmed(
     typed_name: &str,
     now: i64,
 ) -> Result<EventDeleteReport, String> {
-    let event = EventRepo::get(db.conn(), event_id)
+    let transaction = Transaction::new_unchecked(db.conn(), TransactionBehavior::Immediate)
+        .map_err(|error| DbError::from(error).to_string())?;
+    let event = EventRepo::get(&transaction, event_id)
         .map_err(|error| EventDeleteError::from(error).to_string())?
         .ok_or_else(|| EventDeleteError::NotFound.to_string())?;
     if event.name.trim() != typed_name.trim() {
         return Err("Type the event name to delete this event.".to_string());
     }
-    delete_loaded(db, event, now).map_err(|error| error.to_string())
+    let report = delete_loaded(&transaction, event, now).map_err(|error| error.to_string())?;
+    transaction
+        .commit()
+        .map_err(|error| EventDeleteError::from(error).to_string())?;
+    Ok(report)
 }
 
 fn delete_loaded(
-    db: &Db,
+    conn: &Connection,
     event: EventRecord,
     now: i64,
 ) -> Result<EventDeleteReport, EventDeleteError> {
-    refuse_live_work(db.conn(), &event)?;
+    refuse_live_work(conn, &event)?;
 
-    let hashes = event_blobs(db.conn(), &event.id)?;
-    let transaction = db.conn().unchecked_transaction()?;
-    purge_event(&transaction, &event.id)?;
+    let hashes = event_blobs(conn, &event.id)?;
+    purge_event(conn, &event.id)?;
     let audit_hash = AuditRepo::insert(
-        &transaction,
+        conn,
         &event.id,
         now,
         "Host",
@@ -95,11 +90,10 @@ fn delete_loaded(
     )?;
     let mut removable_blobs = Vec::new();
     for hash in hashes {
-        if ok_to_remove(&transaction, &hash)? {
+        if ok_to_remove(conn, &hash)? {
             removable_blobs.push(hash);
         }
     }
-    transaction.commit()?;
 
     Ok(EventDeleteReport {
         event_id: event.id,
@@ -149,9 +143,18 @@ pub fn purge_event(conn: &Connection, event_id: &str) -> Result<(), DbError> {
             OR key LIKE 'participant.card.' || ?1 || '.%'
             OR key LIKE 'claim-cap-dm:' || ?1 || ':%'
             OR key LIKE 'async-release:' || ?1 || ':%'
-            OR key = 'queue-batches:' || ?1",
+            OR key = 'queue-batches:' || ?1
+            OR key LIKE 'status_post.%.' || ?1
+            OR key = 'event-pause:' || ?1
+            OR key = 'event-pause-release:' || ?1
+            OR key = 'event.' || ?1 || '.auto_skip_since'
+            OR key = 'async-stop:' || ?1
+            OR key = 'queue_titles:' || ?1",
         params![event_id],
     )?;
+    // The restore state names the events and the people of the replaced
+    // data. An event that is gone must not stay in it.
+    crate::restore_recovery::forget_event(conn, event_id)?;
     // Every child table references the event row with ON DELETE CASCADE.
     conn.execute("DELETE FROM events WHERE id = ?1", params![event_id])?;
     Ok(())

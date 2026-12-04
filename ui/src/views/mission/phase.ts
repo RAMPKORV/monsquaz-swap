@@ -237,6 +237,11 @@ export function missionPhaseLine(
         : `Joining is open · closes ${relative(event.seedDeadlineAt)}`;
     }
     if (overview) {
+      // D-127: the reveal ends the queue. No host page advertises a batch
+      // after the package is published.
+      if (event.stage === "Reveal") {
+        return "Queue done · the reveal is published";
+      }
       // D-126: a stopped queue is not done while a turn is still open, and
       // the line keeps the title deadline on screen after the stop.
       const passed =
@@ -245,7 +250,9 @@ export function missionPhaseLine(
       const titles = overview.titlesDueAt
         ? passed
           ? `final editors had until ${formatInstant(overview.titlesDueAt, timezone)}`
-          : `final editors have until ${formatInstant(overview.titlesDueAt, timezone)}`
+          : event.stage === "Paused"
+            ? "the title window waits until you resume"
+            : `final editors have until ${formatInstant(overview.titlesDueAt, timezone)}`
         : null;
       if (overview.stopped) {
         if (overview.done) {

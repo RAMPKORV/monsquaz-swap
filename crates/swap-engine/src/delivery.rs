@@ -9,7 +9,7 @@
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
-use swap_core::{AssignmentStatus, Membership};
+use swap_core::{AssignmentStatus, EventState, Membership};
 use swap_db::{
     AssignmentRepo, AuditRepo, Connection, Db, DbError, DeliveryRecord, DeliveryRepo, DmCursorRepo,
     EventRepo, FallbackThreadRepo, HostDecisionRepo, MetaRepo, ParticipantRepo, Transaction,
@@ -192,11 +192,20 @@ pub enum PendingDelivery {
     },
     /// The starter pack in the announcement channel (D-125), so anyone can
     /// download it. The worker reads the bytes from the store at send time.
-    /// It is last, because the payload encodes the variant index.
     ChannelPack {
         channel_id: String,
         filename: String,
         sha256: String,
+        content: String,
+    },
+    /// The one answer to a restore ask or invite (R8 delivery, D-127). A
+    /// decline goes to a person who stays `Left`, so the leaver block must
+    /// let it through. The row is keyed by the restore request, so a second
+    /// cycle sends a second answer. It is last, because the payload encodes
+    /// the variant index.
+    RestoreAnswer {
+        user_id: String,
+        event_id: String,
         content: String,
     },
 }
@@ -516,7 +525,8 @@ impl PendingDelivery {
             | Self::Removed { user_id, .. }
             | Self::CoHostInvite { user_id, .. }
             | Self::TurnCard { user_id, .. }
-            | Self::CoHostCard { user_id, .. } => Some(user_id),
+            | Self::CoHostCard { user_id, .. }
+            | Self::RestoreAnswer { user_id, .. } => Some(user_id),
             Self::Channel { .. }
             | Self::ChannelFile { .. }
             | Self::ChannelPack { .. }
@@ -545,6 +555,7 @@ impl PendingDelivery {
             Self::RevealDm { .. } => "reveal_dm",
             Self::TrackCard { .. } | Self::TurnCard { .. } => "track_card",
             Self::StatusPost { .. } => "status_post",
+            Self::RestoreAnswer { .. } => "restore_answer",
         }
     }
 
@@ -659,6 +670,16 @@ impl PendingDelivery {
                 "status_post:{event_id}:{now}:{}",
                 sha256_hex(content.as_bytes())
             ),
+            // Callers use `enqueue_pending_once` with the restore request as
+            // the intent. The fallback key still separates two cycles.
+            Self::RestoreAnswer {
+                user_id,
+                event_id,
+                content,
+            } => format!(
+                "restore_answer:{event_id}:{user_id}:{now}:{}",
+                sha256_hex(content.as_bytes())
+            ),
         }
     }
 
@@ -714,7 +735,23 @@ pub(crate) fn enqueue_effect(
     effect: &Effect,
     now: i64,
 ) -> Result<bool, DeliveryError> {
-    enqueue_pending(conn, event_id, &PendingDelivery::from_effect(effect), now)
+    let delivery = PendingDelivery::from_effect(effect);
+    // D-127: an expired offer is a static text, and the same person can let
+    // two offers expire. The expiry is the occurrence, so the second notice
+    // is not deduped by the text.
+    if matches!(
+        effect,
+        Effect::Dm { content, .. } if content == &crate::engine::expired_offer_text()
+    ) {
+        return enqueue_pending_once(
+            conn,
+            event_id,
+            &delivery,
+            &format!("expired-offer:{now}"),
+            now,
+        );
+    }
+    enqueue_pending(conn, event_id, &delivery, now)
 }
 
 /// Drop the unsent copies of one file (MSW-127). A version that left the
@@ -849,6 +886,7 @@ fn blocked_for_leaver(
             | PendingDelivery::Left { .. }
             | PendingDelivery::Removed { .. }
             | PendingDelivery::RevealDm { .. }
+            | PendingDelivery::RestoreAnswer { .. }
     ) {
         return Ok(false);
     }
@@ -1354,14 +1392,17 @@ impl DeliveryWorker {
         self
     }
 
-    /// The private-thread fallback for a closed DM. The thread id is stored on
-    /// the row before the post, so a retry after a crash reuses the thread.
+    /// The private-thread fallback for a closed DM. A new thread is stored on
+    /// the row only after the member add and the first send both succeed
+    /// (D-127). A transient failure therefore retries the member add and the
+    /// notice, and never records a thread that the person cannot open.
     async fn fallback(
         &self,
         discord: &dyn DiscordPort,
         row: &DeliveryRecord,
         delivery: &PendingDelivery,
         error: &DiscordError,
+        now: i64,
     ) -> Result<bool, DiscordError> {
         if !matches!(error, DiscordError::DmClosed) {
             return Ok(false);
@@ -1381,14 +1422,27 @@ impl DeliveryWorker {
                 .map(|participant| participant.display_name)
                 .unwrap_or_default();
             let stored = FallbackThreadRepo::get(db.conn(), &row.event_id, user_id)
-                .map_err(|error| DiscordError::Other(error.to_string()))?
-                .map(|record| record.thread_id)
-                .or_else(|| {
-                    DeliveryRepo::fallback_thread_for(db.conn(), &row.event_id, user_id)
-                        .ok()
-                        .flatten()
-                });
-            (name, display, stored)
+                .map_err(|error| DiscordError::Other(error.to_string()))?;
+            let mut thread = stored.as_ref().map(|record| record.thread_id.clone());
+            if thread.is_none() {
+                // D-127: a legacy delivery row can still name the thread. The
+                // migration backfills the table; this covers a row written
+                // after it.
+                thread = DeliveryRepo::fallback_thread_for(db.conn(), &row.event_id, user_id)
+                    .ok()
+                    .flatten();
+                if let Some(thread_id) = &thread {
+                    FallbackThreadRepo::insert(
+                        db.conn(),
+                        &row.event_id,
+                        user_id,
+                        thread_id,
+                        row.created_at,
+                    )
+                    .map_err(|error| DiscordError::Other(error.to_string()))?;
+                }
+            }
+            (name, display, thread)
         };
         let (thread, created) = match stored {
             Some(thread) => (DiscordChannelId::new(thread), false),
@@ -1403,19 +1457,13 @@ impl DeliveryWorker {
                 let thread = discord
                     .create_private_thread(&DiscordChannelId::new(channel.clone()), &label)
                     .await?;
-                {
-                    let db = db_guard(self);
-                    FallbackThreadRepo::insert(
-                        db.conn(),
-                        &row.event_id,
-                        user_id,
-                        &thread.0,
-                        row.created_at,
-                    )
-                    .map_err(|error| DiscordError::Other(error.to_string()))?;
-                    DeliveryRepo::set_fallback_thread(db.conn(), &row.id, &thread.0)
-                        .map_err(|error| DiscordError::Other(error.to_string()))?;
-                }
+                // D-127: add the person before the first message. A thread
+                // that the person cannot open must never become the stored
+                // channel, so a transient failure stops here and the retry
+                // creates a thread and adds the person again.
+                discord
+                    .add_thread_member(&thread, &DiscordUserId::new(user_id.to_string()))
+                    .await?;
                 (thread, true)
             }
         };
@@ -1467,14 +1515,6 @@ impl DeliveryWorker {
                 crate::copy::name_event(&event_name, content)
             )
         };
-        // Add the person only when the thread is new. A later send
-        // unarchives the thread; Discord rejects a member add on an archived
-        // thread, which used to stop every message after a 24-hour gap.
-        if created {
-            discord
-                .add_thread_member(&thread, &DiscordUserId::new(user_id.to_string()))
-                .await?;
-        }
         let nonce = Some(delivery_nonce(&row.id));
         let mut buttons = Vec::new();
         let content = match delivery {
@@ -1534,6 +1574,9 @@ impl DeliveryWorker {
                         },
                     )
                     .await?;
+                if created {
+                    self.remember_thread(row, user_id, &thread)?;
+                }
                 return Ok(true);
             }
             PendingDelivery::ClaimReminder {
@@ -1547,9 +1590,9 @@ impl DeliveryWorker {
                 buttons = offer_buttons(event_id, assignment_id);
                 named(content)
             }
-            PendingDelivery::Prompt { content, .. } | PendingDelivery::RevealDm { content, .. } => {
-                named(content)
-            }
+            PendingDelivery::Prompt { content, .. }
+            | PendingDelivery::RevealDm { content, .. }
+            | PendingDelivery::RestoreAnswer { content, .. } => named(content),
             PendingDelivery::Left { event_id, .. } => {
                 buttons = restore_ask_button(event_id);
                 named(crate::restore_recovery::LEFT_TEXT)
@@ -1598,11 +1641,29 @@ impl DeliveryWorker {
                 };
                 named(text)
             }
+            // R8 thread: a co-host with closed DMs gets the decision card in
+            // the private thread. The buttons work in any channel.
+            PendingDelivery::CoHostCard {
+                user_id,
+                event_id,
+                decision_id,
+            } => {
+                let prepared = {
+                    let db = db_guard(self);
+                    cohost_card_message(db.conn(), event_id, decision_id, user_id, now)
+                }
+                .map_err(|error| DiscordError::Other(error.to_string()))?;
+                let Some((content, stored)) = prepared else {
+                    // The decision closed before its turn. The row clears.
+                    return Ok(true);
+                };
+                buttons = stored;
+                named(&content)
+            }
             PendingDelivery::Channel { .. }
             | PendingDelivery::ChannelFile { .. }
             | PendingDelivery::ChannelPack { .. }
             | PendingDelivery::StatusPost { .. }
-            | PendingDelivery::CoHostCard { .. }
             | PendingDelivery::HostAlert { .. } => {
                 return Ok(false);
             }
@@ -1618,6 +1679,9 @@ impl DeliveryWorker {
                 },
             )
             .await?;
+        if created {
+            self.remember_thread(row, user_id, &thread)?;
+        }
         if let PendingDelivery::TrackCard {
             user_id, event_id, ..
         } = delivery
@@ -1647,6 +1711,22 @@ impl DeliveryWorker {
             .map_err(|error| DiscordError::Other(error.to_string()))?;
         }
         Ok(true)
+    }
+
+    /// Store a private thread that added the person and delivered the first
+    /// message. A crash after this point reuses the thread.
+    fn remember_thread(
+        &self,
+        row: &DeliveryRecord,
+        user_id: &str,
+        thread: &DiscordChannelId,
+    ) -> Result<(), DiscordError> {
+        let db = db_guard(self);
+        FallbackThreadRepo::insert(db.conn(), &row.event_id, user_id, &thread.0, row.created_at)
+            .map_err(|error| DiscordError::Other(error.to_string()))?;
+        DeliveryRepo::set_fallback_thread(db.conn(), &row.id, &thread.0)
+            .map_err(|error| DiscordError::Other(error.to_string()))?;
+        Ok(())
     }
 
     pub async fn drain(
@@ -1948,19 +2028,12 @@ impl DeliveryWorker {
                 if let Some(user_id) = user_of(delivery)
                     && let Some(message_id) = message_id
                 {
-                    // The first message that the bot sends seeds the inbound
-                    // cursor, so backfill never reads history from before the
-                    // join. An offer always seeds it (MSW-105).
-                    let first = DmCursorRepo::get(db.conn(), user_id)?
-                        .is_none_or(|cursor| cursor.last_sent_message_id.is_none());
-                    DmCursorRepo::set_sent(
-                        db.conn(),
-                        user_id,
-                        "dm",
-                        &message_id.0,
-                        first || matches!(delivery, PendingDelivery::Offer { .. }),
-                        now,
-                    )?;
+                    // D-127: an outbound message never seeds the inbound
+                    // cursor past an unread DM. The row is created with no
+                    // seen id, so the startup and reconnect backfill read the
+                    // whole DM history and find a seed that arrived while the
+                    // app was off. Only an inbound read moves the seen mark.
+                    DmCursorRepo::set_sent(db.conn(), user_id, "dm", &message_id.0, false, now)?;
                 }
                 DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
                 report.sent += 1;
@@ -1996,7 +2069,7 @@ impl DeliveryWorker {
                 }
             }
             Err(error) if permanent(&error) => {
-                let fallback = self.fallback(discord, row, delivery, &error).await;
+                let fallback = self.fallback(discord, row, delivery, &error, now).await;
                 let db = db_guard(self);
                 match fallback {
                     Ok(true) => {
@@ -2733,6 +2806,20 @@ async fn deliver(
             )
             .await
             .map(Some),
+        PendingDelivery::RestoreAnswer {
+            user_id, content, ..
+        } => discord
+            .send_dm(
+                &DiscordUserId::new(user_id.clone()),
+                OutboundMessage {
+                    selects: Vec::new(),
+                    nonce: nonce.clone(),
+                    content: named(content),
+                    buttons: Vec::new(),
+                },
+            )
+            .await
+            .map(Some),
         PendingDelivery::HostAlert { .. } => Err(DiscordError::Other(
             "host alerts must use the delivery worker".to_string(),
         )),
@@ -2863,21 +2950,52 @@ fn due_rows(
     limit: usize,
 ) -> Result<Vec<DeliveryRecord>, DeliveryError> {
     let Some(pending) = swap_db::restore_recovery::pending(conn)? else {
-        return Ok(DeliveryRepo::due(conn, now, limit)?);
+        return without_paused(conn, DeliveryRepo::due(conn, now, usize::MAX >> 1)?, limit);
     };
     if !pending.send_to_others {
         return Ok(Vec::new());
     }
     // Held rows stay due; read past them, so they cannot block the others.
-    Ok(DeliveryRepo::due(conn, now, usize::MAX >> 1)?
+    let rows = DeliveryRepo::due(conn, now, usize::MAX >> 1)?
         .into_iter()
         .filter(|row| {
             row.recipient_id
                 .as_deref()
                 .is_none_or(|user| !pending.holds(user))
         })
-        .take(limit)
-        .collect())
+        .collect();
+    without_paused(conn, rows, limit)
+}
+
+/// D-127: a pause freezes fill-in offers, queued offers, and reminders. The
+/// rows stay pending and due; the first drain after the resume sends them.
+fn without_paused(
+    conn: &Connection,
+    rows: Vec<DeliveryRecord>,
+    limit: usize,
+) -> Result<Vec<DeliveryRecord>, DeliveryError> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for row in rows {
+        if pause_holds(conn, &row)? {
+            continue;
+        }
+        out.push(row);
+        if out.len() >= limit {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+/// True when a pause holds this row until the event resumes.
+fn pause_holds(conn: &Connection, row: &DeliveryRecord) -> Result<bool, DeliveryError> {
+    if !matches!(row.kind.as_str(), "offer" | "claim_reminder" | "prompt") {
+        return Ok(false);
+    }
+    Ok(EventRepo::get(conn, &row.event_id)?.is_some_and(|event| event.state == EventState::Paused))
 }
 
 /// Cancel one row that a leave raced with. The audit keeps the reason.
@@ -2928,7 +3046,8 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::Left { user_id, .. }
         | PendingDelivery::Removed { user_id, .. }
         | PendingDelivery::CoHostInvite { user_id, .. }
-        | PendingDelivery::CoHostCard { user_id, .. } => Some(user_id),
+        | PendingDelivery::CoHostCard { user_id, .. }
+        | PendingDelivery::RestoreAnswer { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. }
         | PendingDelivery::ChannelFile { .. }
         | PendingDelivery::ChannelPack { .. }
@@ -3011,6 +3130,93 @@ mod tests {
 
     fn enqueue(db: &Db, delivery: &PendingDelivery, now: i64) {
         enqueue_pending(db.conn(), "evt-1", delivery, now).unwrap();
+    }
+
+    // scenario: Each expired offer sends its own notice
+    #[test]
+    fn a_second_expired_offer_is_not_deduped() {
+        let db = database();
+        let effect = Effect::Dm {
+            user_id: "u1".to_string(),
+            content: crate::engine::expired_offer_text(),
+            file_ask: false,
+        };
+        assert!(enqueue_effect(db.conn(), "evt-1", &effect, 10).unwrap());
+        assert!(enqueue_effect(db.conn(), "evt-1", &effect, 40).unwrap());
+        assert_eq!(DeliveryRepo::pending(db.conn(), 10).unwrap().len(), 2);
+        // The same expiry replayed in the same second is one notice.
+        assert!(!enqueue_effect(db.conn(), "evt-1", &effect, 40).unwrap());
+    }
+
+    #[test]
+    fn a_failed_pack_can_be_enqueued_again() {
+        use swap_db::DeliveryRepo;
+
+        let db = database();
+        let pack = PendingDelivery::Pack {
+            user_id: "u1".to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: "aa".to_string(),
+            caption: "The pack is here.".to_string(),
+        };
+        assert!(enqueue_pending(db.conn(), "evt-1", &pack, 10).unwrap());
+        // A second copy while the first waits is the same row.
+        assert!(!enqueue_pending(db.conn(), "evt-1", &pack, 11).unwrap());
+        let id = format!("evt-1:{}", pack.dedupe_key(10));
+        DeliveryRepo::mark_failed(db.conn(), &id, 12, "the DM is closed").unwrap();
+        // D-127: a failed pack is not a permanent hole. A later join or round
+        // can send the pack again under the same key.
+        assert!(enqueue_pending(db.conn(), "evt-1", &pack, 13).unwrap());
+        let row = DeliveryRepo::get(db.conn(), &id).unwrap().unwrap();
+        assert_eq!(row.status, "pending");
+        assert_eq!(row.attempts, 0);
+    }
+
+    // scenario: A declined restore keeps the participant out
+    #[test]
+    fn a_restore_answer_reaches_a_person_who_left() {
+        use swap_core::{Readiness, Role};
+        use swap_db::ParticipantRecord;
+
+        let db = database();
+        ParticipantRepo::upsert(
+            db.conn(),
+            &ParticipantRecord {
+                event_id: "evt-1".to_string(),
+                user_id: "u1".to_string(),
+                display_name: "Mira".to_string(),
+                role: Role::Participant,
+                membership: Membership::Left,
+                readiness: Readiness::Ready,
+                timezone: "UTC".to_string(),
+                max_handoffs: 20,
+                created_at: 1,
+                updated_at: 1,
+            },
+        )
+        .unwrap();
+        // The leaver block still stops every ordinary DM.
+        let ordinary = PendingDelivery::Dm {
+            user_id: "u1".to_string(),
+            content: "hello".to_string(),
+            file_ask: false,
+        };
+        assert!(!enqueue_pending(db.conn(), "evt-1", &ordinary, 10).unwrap());
+        // The one restore answer goes through.
+        assert!(
+            enqueue_pending(
+                db.conn(),
+                "evt-1",
+                &PendingDelivery::RestoreAnswer {
+                    user_id: "u1".to_string(),
+                    event_id: "evt-1".to_string(),
+                    content: "The host declined your request. You stay out of the event."
+                        .to_string(),
+                },
+                10,
+            )
+            .unwrap()
+        );
     }
 
     #[test]
@@ -4236,6 +4442,120 @@ mod worker_alerts {
         (Arc::new(Mutex::new(db)), store, directory)
     }
 
+    #[tokio::test]
+    async fn a_pause_holds_offers_and_reminders_until_the_resume() {
+        let (db, store, _directory) = {
+            let directory = tempdir().unwrap();
+            let store = BlobStore::new(directory.path().join("blobs"));
+            (Arc::new(Mutex::new(database())), store, directory)
+        };
+        {
+            let db = db.lock().unwrap();
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Paused, 5).unwrap();
+            enqueue_pending(db.conn(), "evt-1", &dm("u1", "a plain line"), 10).unwrap();
+            enqueue_pending(
+                db.conn(),
+                "evt-1",
+                &PendingDelivery::Prompt {
+                    user_id: "u1".to_string(),
+                    event_id: "evt-1".to_string(),
+                    content: "A reminder.".to_string(),
+                    file_ask: false,
+                },
+                10,
+            )
+            .unwrap();
+            enqueue_pending(
+                db.conn(),
+                "evt-1",
+                &PendingDelivery::Offer {
+                    user_id: "u1".to_string(),
+                    event_id: "evt-1".to_string(),
+                    assignment_id: "a1".to_string(),
+                    track_code: "SAAAA".to_string(),
+                    due_at: 2_000,
+                    claim_window_secs: 86_400,
+                },
+                10,
+            )
+            .unwrap();
+        }
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        let report = worker.drain(&discord, 20, 10).await.unwrap();
+        assert_eq!(report.sent, 1, "the plain line goes out during the pause");
+        {
+            let db = db.lock().unwrap();
+            let pending = DeliveryRepo::pending(db.conn(), 10).unwrap();
+            let kinds: Vec<&str> = pending.iter().map(|row| row.kind.as_str()).collect();
+            assert_eq!(kinds.len(), 2, "{kinds:?}");
+            assert!(kinds.contains(&"offer"), "{kinds:?}");
+            assert!(kinds.contains(&"prompt"), "{kinds:?}");
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Active, 30).unwrap();
+        }
+        let report = worker.drain(&discord, 40, 10).await.unwrap();
+        assert_eq!(report.sent, 2, "the resume sends the held rows");
+        assert_eq!(
+            DeliveryRepo::count_pending(db.lock().unwrap().conn()).unwrap(),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn a_thread_retry_adds_the_member_and_repeats_the_notice() {
+        use swap_db::FallbackThreadRepo;
+
+        let first = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&first);
+        let discord = FakeDiscord::new();
+        discord.close_dms(DiscordUserId::new("u1"));
+        // The thread is created and the member is added, then the first send
+        // fails. D-127: the thread must not be stored and the retry must add
+        // the person and carry the notice again.
+        discord.fail_next_channel_message(DiscordError::Transport("offline".to_string()));
+        let worker = DeliveryWorker::new(db.clone(), store).with_fallback_channel("announcements");
+        let report = worker.drain(&discord, 20, 10).await.unwrap();
+        assert_eq!(report.retried, 1);
+        {
+            let db = db.lock().unwrap();
+            assert!(!FallbackThreadRepo::exists(db.conn(), "evt-1", "u1").unwrap());
+        }
+        let report = worker.drain(&discord, 20 + 3_600, 10).await.unwrap();
+        assert_eq!(report.sent, 1);
+        assert_eq!(discord.created_threads().len(), 2);
+        assert_eq!(discord.thread_members().len(), 2);
+        let messages = discord.channel_messages();
+        assert_eq!(messages.len(), 1);
+        assert!(
+            messages[0]
+                .message
+                .content
+                .contains("direct messages are closed"),
+            "{}",
+            messages[0].message.content
+        );
+        let db = db.lock().unwrap();
+        assert!(FallbackThreadRepo::exists(db.conn(), "evt-1", "u1").unwrap());
+    }
+
+    #[tokio::test]
+    async fn the_first_dm_leaves_the_inbound_cursor_unseeded() {
+        use swap_db::DmCursorRepo;
+
+        let delivery = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&delivery);
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        worker.drain(&discord, 20, 10).await.unwrap();
+        let db = db.lock().unwrap();
+        let cursor = DmCursorRepo::get(db.conn(), "u1").unwrap().unwrap();
+        assert!(
+            cursor.last_seen_message_id.is_none(),
+            "the first outbound DM must not skip an unread seed"
+        );
+        assert!(cursor.last_sent_message_id.is_some());
+    }
+
     // scenario: A crash before a send does not lose the effect
     #[tokio::test]
     async fn a_transport_outage_longer_than_ten_minutes_does_not_fail_rows() {
@@ -4351,18 +4671,24 @@ mod worker_alerts {
         let delivery = dm("u1", "hello");
         let (db, store, _directory) = worker_with(&delivery);
         let discord = FakeDiscord::new();
-        let worker = DeliveryWorker::new(db.clone(), store).with_fallback_channel("announcements");
-        discord.fail_next_dm(DiscordError::DmClosed);
-        discord.fail_next_channel_message(DiscordError::Transport("timeout".to_string()));
+        discord.close_dms(DiscordUserId::new("u1"));
+        let worker =
+            DeliveryWorker::new(db.clone(), store.clone()).with_fallback_channel("announcements");
         let report = worker.drain(&discord, 20, 10).await.unwrap();
-        assert_eq!(report.retried, 1);
-        assert_eq!(row(&db, &delivery, 10).status, "pending");
-        discord.fail_next_dm(DiscordError::DmClosed);
-        let next = row(&db, &delivery, 10).next_attempt_at;
-        let report = worker.drain(&discord, next, 10).await.unwrap();
         assert_eq!(report.sent, 1);
         assert_eq!(discord.created_threads().len(), 1);
         assert_eq!(discord.channel_messages().len(), 1);
+        // The thread was stored after the successful first send, so a new
+        // worker after a crash reuses it.
+        {
+            let db = db.lock().unwrap();
+            enqueue_pending(db.conn(), "evt-1", &dm("u1", "again"), 21).unwrap();
+        }
+        let second = DeliveryWorker::new(db.clone(), store).with_fallback_channel("announcements");
+        let report = second.drain(&discord, 30, 10).await.unwrap();
+        assert_eq!(report.sent, 1);
+        assert_eq!(discord.created_threads().len(), 1);
+        assert_eq!(discord.channel_messages().len(), 2);
     }
 
     // scenario: A claim cancels the claim reminder

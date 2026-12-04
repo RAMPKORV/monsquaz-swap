@@ -697,17 +697,19 @@ Feature: Host interface
     And the menu names the away dates as a step before the lock
     And the menu points to Pause offers for the running event
 
-  Scenario: The away dialog names the planned rounds that hold a turn
-    Given a rounds event in the schedule review with a draft schedule
-    When the host adds away dates for a person
-    Then the dialog names the planned rounds that already give the person a turn
-    And the dialog says that the host can move one in the schedule
+  Scenario: Away dates are not offered in Schedule review
+    Given a rounds event in the schedule review
+    When the host opens the participant menu
+    Then the menu offers no away dates
+    And the menu says that away dates close at the roster lock
+    And the menu points to Pause offers for the paused event
 
-  Scenario: Away dates keep the plan and the toast says so
-    Given a rounds event in the schedule review with a draft schedule
-    When the host adds away dates
-    Then the toast says that the planned turns stay
-    And the toast does not tell the host to regenerate the draft schedule
+  Scenario: The host restores a removed person
+    Given a removed person who is not blocked
+    When the host restores the person from their row
+    Then the person is active again
+    And the audit log records the restore
+    And a blocked removed person must be unblocked in Settings first
 
   Scenario: Hide names masks the Publish dialog blockers
     Given a queue event whose publish is blocked by tracks that are still out

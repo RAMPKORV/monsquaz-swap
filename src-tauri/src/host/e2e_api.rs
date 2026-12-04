@@ -428,6 +428,12 @@ impl E2eHost {
                     to_value(restore_participant(db, &user_id)?)
                 }
             })(),
+            "host_restore_removed" => (|| -> Result<Value, String> {
+                {
+                    let user_id = string(args, "userId")?;
+                    to_value(restore_removed_participant(db, &user_id)?)
+                }
+            })(),
             "host_list_blocks" => (|| -> Result<Value, String> { to_value(block_list(db)?) })(),
             "host_block_person" => (|| -> Result<Value, String> {
                 let request: BlockRequestDto =

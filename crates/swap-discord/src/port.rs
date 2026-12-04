@@ -109,6 +109,10 @@ pub struct InboundDm {
     pub message_id: MessageId,
     pub content: String,
     pub attachments: Vec<DmAttachment>,
+    /// The author of a channel or thread message. A DM has the person's own id
+    /// and leaves this `None`; the thread backfill uses it to drop a message
+    /// by a host or another member (D-123).
+    pub author_id: Option<DiscordUserId>,
 }
 
 impl InboundDm {
@@ -1289,6 +1293,7 @@ mod tests {
             discord.push_inbound(
                 user.clone(),
                 InboundDm {
+                    author_id: None,
                     message_id: MessageId::new(format!("m{index}")),
                     content: format!("message {index}"),
                     attachments: vec![],

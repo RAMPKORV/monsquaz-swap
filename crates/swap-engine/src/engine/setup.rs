@@ -1000,6 +1000,10 @@ pub fn stop_queue_event(
         });
     }
     MetaRepo::set(&transaction, &queue_release_stop_key(event_id), "1")?;
+    // D-126: a paused stop names the deadline that the resume stores, and
+    // never a time that already passed at the judgement clock.
+    let clock = super::deadline_clock(&transaction, event_id, now)?;
+    let shift = (now - clock).max(0);
     let mut effects = Vec::new();
     for assignment in &open {
         let turn = crate::copy::turn_name(&transaction, assignment);
@@ -1012,8 +1016,15 @@ pub fn stop_queue_event(
         .unwrap_or(now);
         let effect = Effect::Dm {
             user_id: assignment.participant_id.clone(),
-            content: crate::copy::queue_stopped_turn(turn, assignment.status, deadline),
-            file_ask: false,
+            content: crate::copy::queue_stopped_turn(
+                turn,
+                assignment.status,
+                deadline + shift,
+                deadline <= clock,
+            ),
+            // A claimed or overdue turn still asks for the file. An offer
+            // asks for a claim, not a file.
+            file_ask: !matches!(assignment.status, AssignmentStatus::Offered),
         };
         enqueue_effect(&transaction, event_id, &effect, now)?;
         effects.push(effect);

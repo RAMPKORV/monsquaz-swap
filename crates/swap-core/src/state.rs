@@ -90,9 +90,15 @@ impl Membership {
                 | (Self::Active, Self::Left)
                 | (Self::Active, Self::Removed)
                 | (Self::Left, Self::Active)
+                // D-127: a restore before the roster lock returns the person
+                // through the normal signup path.
+                | (Self::Left, Self::SignedUp)
+                | (Self::Left, Self::Seeded)
                 // MSW-284: the host can undo a mistaken removal. Only the
                 // host path starts this transition, and it is audited.
                 | (Self::Removed, Self::Active)
+                | (Self::Removed, Self::SignedUp)
+                | (Self::Removed, Self::Seeded)
         )
     }
 
@@ -450,23 +456,34 @@ mod tests {
     }
 
     /// D-051: only a host restore with the person's consent returns a leaver.
-    /// MSW-284: a removal is reversible too, but never back to a seeded state —
-    /// the seed they made is history.
+    /// MSW-284: a removal is reversible too. D-127: before the roster lock the
+    /// engine returns the person as a signup, so the D-117 drop rule still
+    /// applies; the transition itself is legal.
     #[test]
-    fn a_leaver_or_removed_person_returns_to_active_but_never_to_seeded() {
+    fn a_leaver_or_removed_person_returns_through_a_restore() {
         assert_eq!(
             Membership::Left.transition_to(Membership::Active),
             Ok(Membership::Active)
         );
-        assert!(Membership::Left.transition_to(Membership::Seeded).is_err());
+        assert_eq!(
+            Membership::Left.transition_to(Membership::Seeded),
+            Ok(Membership::Seeded)
+        );
+        assert_eq!(
+            Membership::Left.transition_to(Membership::SignedUp),
+            Ok(Membership::SignedUp)
+        );
         assert_eq!(
             Membership::Removed.transition_to(Membership::Active),
             Ok(Membership::Active)
         );
-        assert!(
-            Membership::Removed
-                .transition_to(Membership::Seeded)
-                .is_err()
+        assert_eq!(
+            Membership::Removed.transition_to(Membership::Seeded),
+            Ok(Membership::Seeded)
+        );
+        assert_eq!(
+            Membership::Removed.transition_to(Membership::SignedUp),
+            Ok(Membership::SignedUp)
         );
     }
 
@@ -612,8 +629,11 @@ mod tests {
         assert!(!Membership::SignedUp.can_transition_to(Membership::Active));
         assert!(Membership::Left.can_transition_to(Membership::Active));
         // MSW-284: a mistaken removal is undone by an audited host restore.
+        // D-127: before the roster lock the person returns as a signup.
         assert!(Membership::Removed.can_transition_to(Membership::Active));
-        assert!(!Membership::Removed.can_transition_to(Membership::SignedUp));
+        assert!(Membership::Removed.can_transition_to(Membership::SignedUp));
+        assert!(Membership::Removed.can_transition_to(Membership::Seeded));
+        assert!(!Membership::Active.can_transition_to(Membership::SignedUp));
 
         let track_states = [
             TrackState::Seeded,

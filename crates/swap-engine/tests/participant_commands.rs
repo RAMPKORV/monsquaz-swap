@@ -211,6 +211,7 @@ async fn a_deleted_track_card_is_sent_again() {
     let before = discord.sent_dms().len();
     discord.fail_next_edit(swap_discord::DiscordError::UnknownMessage);
     service.refresh_track_card(EVENT, &user_id).await;
+    service.drain_pending().await.unwrap();
     assert_eq!(
         discord.sent_dms().len(),
         before + 1,
@@ -224,6 +225,7 @@ async fn a_thread_card_is_edited_in_its_thread() {
     let fixture = started();
     let (user_id, _, _) = open(&fixture.db, 0)[0].clone();
     let (service, discord, db, _directory) = service(fixture);
+    let service = service.with_fallback_channel(Some("announcements".to_string()));
     command(&service, &user_id, SlashCommand::Claim).await;
     {
         let db = db.lock().unwrap();
@@ -234,7 +236,10 @@ async fn a_thread_card_is_edited_in_its_thread() {
         )
         .unwrap();
     }
+    FallbackThreadRepo::insert(db.lock().unwrap().conn(), EVENT, &user_id, "thread-1", T0).unwrap();
+    discord.close_dms(DiscordUserId::new(user_id.clone()));
     service.refresh_track_card(EVENT, &user_id).await;
+    service.drain_pending().await.unwrap();
     assert!(
         discord
             .channel_messages()
@@ -3333,6 +3338,66 @@ async fn the_pack_tells_an_early_signup_that_round_one_started() {
         packs[0].file.caption.contains(&format!("<t:{due}:f>")),
         "{}",
         packs[0].file.caption
+    );
+}
+
+// D-126: a paused signup keeps taking people, and the pack names the
+// pause-shifted seed deadline.
+#[tokio::test]
+async fn a_paused_signup_pack_names_the_shifted_seed_deadline() {
+    let fixture = draft_event(true);
+    open_seed_round(&fixture.db, EVENT, T0 + 1_000_000, None, T0).unwrap();
+    pause_event(&fixture.db, EVENT, T0 + 100).unwrap();
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, "user-09", SlashCommand::Join).await;
+    let packs: Vec<_> = discord
+        .sent_files()
+        .into_iter()
+        .filter(|sent| sent.user_id.0 == "user-09")
+        .collect();
+    assert_eq!(packs.len(), 1);
+    let caption = &packs[0].file.caption;
+    let due = T0 + 1_000_000;
+    let shift = T5 - (T0 + 100);
+    assert!(
+        caption.contains(&format!("<t:{}:f>", due + shift)),
+        "{caption}"
+    );
+    assert!(!caption.contains(&format!("<t:{due}:f>")), "{caption}");
+}
+
+// D-126/R8: a file in the private thread during Draft gets the same answer
+// as the DM path, not silence.
+#[tokio::test]
+async fn a_thread_file_in_draft_gets_the_dm_answer() {
+    let fixture = draft_event(false);
+    FallbackThreadRepo::insert(fixture.db.conn(), EVENT, "user-09", "thread-09", T0).unwrap();
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, "user-09", SlashCommand::Join).await;
+    service
+        .process(InboundEvent::ThreadAttachment {
+            user_id: DiscordUserId::new("user-09"),
+            channel_id: DiscordChannelId::new("thread-09"),
+            message_id: MessageId::new("m-thread-draft"),
+            author_name: None,
+            author_handle: None,
+            attachment: DmAttachment {
+                id: "a-thread-draft".to_string(),
+                filename: "seed.it".to_string(),
+                size: 64,
+                url: "https://cdn.example/seed.it".to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+    let dms = discord.sent_dms();
+    assert!(
+        dms.iter().any(|sent| sent
+            .message
+            .content
+            .contains("Round 1 has not started yet, so the bot did not keep this file")),
+        "{dms:?}"
     );
 }
 

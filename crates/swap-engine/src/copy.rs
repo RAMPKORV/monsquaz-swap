@@ -404,13 +404,20 @@ pub fn queue_title_ask(turn: TurnName, due_at: i64, stopped: bool, passed: bool)
 }
 
 /// The DM to a person with an open turn when the host stops the queue
-/// (D-125). The turn still finishes; the stop only ends new offers.
+/// (D-125). The turn still finishes; the stop only ends new offers. `passed`
+/// means the pause-shifted deadline is at or before the judgement clock, so
+/// the message must not name it as a future time.
 pub fn queue_stopped_turn(
     turn: TurnName,
     status: swap_core::AssignmentStatus,
     deadline: i64,
+    passed: bool,
 ) -> String {
     match status {
+        swap_core::AssignmentStatus::Offered if passed => format!(
+            "The host stopped the queue. Your offer for {} stays open. The claim window has passed; press Claim or Skip when you can.",
+            turn.your()
+        ),
         swap_core::AssignmentStatus::Offered => format!(
             "The host stopped the queue. Your offer for {} stays open. Claim it before <t:{deadline}:f>, or press Skip.",
             turn.your()
@@ -418,6 +425,10 @@ pub fn queue_stopped_turn(
         swap_core::AssignmentStatus::Overdue => format!(
             "The host stopped the queue. {} is overdue; send the file as soon as you can. The host publishes after the open turns end.",
             turn.your_start()
+        ),
+        _ if passed => format!(
+            "The host stopped the queue. Finish {} as soon as you can. The host publishes after the open turns end.",
+            turn.your()
         ),
         _ => format!(
             "The host stopped the queue. Finish {} before <t:{deadline}:f>. The host publishes after the open turns end.",
@@ -470,11 +481,17 @@ pub fn extension_ask(turn: TurnName, left: i64, approved_at_once: bool) -> Strin
 }
 
 /// The answer when a turn has no extension left. A deadline that has already
-/// passed is not a future action.
-pub(crate) fn no_more_extensions(turn: TurnName, due_at: i64, now: i64) -> String {
+/// passed at the judgement clock is not a future action. `now` is the real
+/// time and `clock` the pause start, so a paused event names the shifted
+/// deadline that the resume will keep.
+pub(crate) fn no_more_extensions(turn: TurnName, due_at: i64, now: i64, clock: i64) -> String {
     let track = turn.your();
-    if due_at > now {
-        format!("No more extensions for {track}. Send what you have before <t:{due_at}:f>.")
+    let shift = (now - clock).max(0);
+    if due_at > clock {
+        format!(
+            "No more extensions for {track}. Send what you have before <t:{}:f>.",
+            due_at + shift
+        )
     } else {
         format!(
             "No more extensions for {track}. The edit deadline has passed. Send what you have here."
@@ -567,7 +584,11 @@ pub struct JoinPhase<'a> {
     pub replaceable: bool,
     /// A fill-in never sends a seed.
     pub may_seed: bool,
+    /// The judgement clock: the pause start while the event is paused,
+    /// otherwise `now`.
     pub now: i64,
+    /// How far the pause has moved the stored deadlines. Zero when active.
+    pub shift: i64,
 }
 
 /// The answer to `/swap join` from a person who is already in the event
@@ -583,8 +604,10 @@ pub fn joined_phase(phase: JoinPhase<'_>) -> String {
         replaceable,
         may_seed,
         now,
+        shift,
     } = phase;
     let paused = state == swap_core::EventState::Paused;
+    let shown = |due: i64| due + shift;
     let phase = match open_round {
         Some(round) if round.kind == swap_core::RoundKind::Seed => {
             let step = if queue { "Joining" } else { "Round 1" };
@@ -593,7 +616,7 @@ pub fn joined_phase(phase: JoinPhase<'_>) -> String {
                     .deadline_at
                     .filter(|_| replaceable)
                     .filter(|due| *due > now)
-                    .map(|due| format!(" A new file before <t:{due}:f> replaces it."))
+                    .map(|due| format!(" A new file before <t:{}:f> replaces it.", shown(due)))
                     .unwrap_or_default();
                 format!("{step} is open. Your seed is in.{replace}")
             } else if !may_seed {
@@ -606,7 +629,8 @@ pub fn joined_phase(phase: JoinPhase<'_>) -> String {
                     ),
                     Some(due) => {
                         format!(
-                            "{step} is open. Send one track file in this chat before <t:{due}:f>."
+                            "{step} is open. Send one track file in this chat before <t:{}:f>.",
+                            shown(due)
                         )
                     }
                     None => format!("{step} is open. Send one track file in this chat."),
@@ -874,6 +898,10 @@ pub fn skip_confirm(turn: TurnName) -> String {
 pub const LEFT_RESTORE: &str =
     "You left this swap. Ask the host to restore you with the button below.";
 
+/// The restore route for a path that cannot attach the button, such as the
+/// join message (D-107, R7 participant S8).
+pub const LEFT_RESTORE_NO_BUTTON: &str = "You left this swap. Ask the host to restore you.";
+
 /// The answer when a person asks the host to restore them, twice (D-107).
 pub fn restore_asked() -> &'static str {
     "You asked the host to restore you. You get a message here when the host decides."
@@ -1077,8 +1105,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_restore_route_without_a_button_does_not_name_one() {
+        assert!(LEFT_RESTORE.contains("button below"));
+        assert!(!LEFT_RESTORE_NO_BUTTON.contains("button"));
+    }
+
+    #[test]
     fn a_future_deadline_names_one_time() {
-        let text = no_more_extensions(TurnName::Round(3), 1_764_412_800, 1_764_400_000);
+        let text = no_more_extensions(
+            TurnName::Round(3),
+            1_764_412_800,
+            1_764_400_000,
+            1_764_400_000,
+        );
         assert_eq!(
             text,
             "No more extensions for your Round 3 track. Send what you have before <t:1764412800:f>."
@@ -1087,8 +1126,28 @@ mod tests {
     }
 
     #[test]
+    fn a_paused_deadline_names_the_shifted_time() {
+        let text = no_more_extensions(
+            TurnName::Round(3),
+            1_764_412_800,
+            1_764_413_000,
+            1_764_400_000,
+        );
+        assert!(
+            text.contains("<t:1764425800:f>"),
+            "the displayed time moves with the pause: {text}"
+        );
+        assert!(!text.contains("deadline has passed"), "{text}");
+    }
+
+    #[test]
     fn a_past_deadline_says_it_passed() {
-        let text = no_more_extensions(TurnName::Round(3), 1_764_400_000, 1_764_412_800);
+        let text = no_more_extensions(
+            TurnName::Round(3),
+            1_764_400_000,
+            1_764_412_800,
+            1_764_412_800,
+        );
         assert_eq!(
             text,
             "No more extensions for your Round 3 track. The edit deadline has passed. Send what you have here."
@@ -1548,6 +1607,7 @@ mod tests {
             replaceable: false,
             may_seed: true,
             now: 10,
+            shift: 0,
         });
         assert!(stopped.contains("The host stopped the queue"), "{stopped}");
         assert!(!stopped.contains("queue is running"), "{stopped}");
@@ -1560,6 +1620,7 @@ mod tests {
             replaceable: false,
             may_seed: true,
             now: 10,
+            shift: 0,
         });
         assert!(done.contains("The queue is finished"), "{done}");
     }

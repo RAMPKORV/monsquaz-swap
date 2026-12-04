@@ -592,3 +592,209 @@ async fn a_slow_link_does_not_hold_the_persons_buttons() {
     assert_eq!(harness.versions(&track), 2, "the link file is stored");
     service.stop_queues().await;
 }
+
+/// A Discord snowflake id for a send time, so the order check sees a real
+/// message time.
+fn snowflake(seconds: i64) -> String {
+    const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
+    let millis = seconds * 1_000 - DISCORD_EPOCH_MS;
+    ((millis as u64) << 22).to_string()
+}
+
+/// A fetcher that serves one attachment and holds the link until the test
+/// opens the gate, so the link finishes after the attachment.
+struct RaceFetcher {
+    gate: tokio::sync::Semaphore,
+    link_bytes: Vec<u8>,
+    attachment_bytes: Vec<u8>,
+}
+
+#[async_trait::async_trait]
+impl swap_discord::AttachmentFetcher for RaceFetcher {
+    async fn fetch(&self, _url: &str, _max: u64) -> Result<Vec<u8>, AttachmentError> {
+        Ok(self.attachment_bytes.clone())
+    }
+
+    async fn fetch_link(&self, _url: &str, _max: u64) -> Result<Vec<u8>, AttachmentError> {
+        let _permit = self.gate.acquire().await.unwrap();
+        Ok(self.link_bytes.clone())
+    }
+}
+
+// R8 link order: an older link that finishes after a newer attachment must
+// not replace it. The file order follows the message send time.
+// scenario: An older link cannot replace a newer attachment
+#[tokio::test]
+async fn an_older_link_cannot_replace_a_newer_attachment() {
+    use swap_discord::InboundHandler;
+    let (harness, track) = Harness::claimed();
+    let older = snowflake(1_764_400_000);
+    let newer = snowflake(1_764_401_000);
+    let link_bytes = seed_bytes(81);
+    let attachment_bytes = seed_bytes(82);
+    let fetcher = Arc::new(RaceFetcher {
+        gate: tokio::sync::Semaphore::new(0),
+        link_bytes: link_bytes.clone(),
+        attachment_bytes: attachment_bytes.clone(),
+    });
+    let service = InboundService::new(
+        harness.db.clone(),
+        harness.store.clone(),
+        Arc::new(PassthroughPreparer),
+        harness.discord.clone(),
+        fetcher.clone(),
+        Arc::new(FixedClock(T5)),
+    );
+    service
+        .handle(link_event(
+            &user(0),
+            &older,
+            "https://files.example.com/older.it",
+        ))
+        .await
+        .unwrap();
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new(user(0)),
+            channel_id: DiscordChannelId::new("dm-1"),
+            message_id: MessageId::new(&newer),
+            author_name: None,
+            author_handle: None,
+            attachment: DmAttachment {
+                id: "a-newer".to_string(),
+                filename: "newer.it".to_string(),
+                url: "https://cdn.example/newer.it".to_string(),
+                size: attachment_bytes.len() as u64,
+            },
+        })
+        .await
+        .unwrap();
+    let mut stored = 0;
+    for _ in 0..200 {
+        stored = harness.versions(&track);
+        if stored == 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(stored, 2, "the newer attachment is stored first");
+    fetcher.gate.add_permits(1);
+    let mut answered = false;
+    for _ in 0..200 {
+        service.drain_pending().await.unwrap();
+        if harness
+            .dms_to(&user(0))
+            .iter()
+            .any(|dm| dm.contains("older than the latest file"))
+        {
+            answered = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(answered, "the older link gets one answer");
+    assert_eq!(harness.versions(&track), 2, "the newer file stays");
+    let files = FileRepo::list_for_track(harness.db.lock().unwrap().conn(), EVENT, &track).unwrap();
+    let stored_bytes = harness.store.read(&files.last().unwrap().sha256).unwrap();
+    assert_eq!(stored_bytes, attachment_bytes, "the newer bytes stay");
+    service.stop_queues().await;
+}
+
+// D-121: a submitted link after the deadline is not downloaded, and the
+// answer matches the attachment path.
+// scenario: A submitted link after the deadline is not downloaded
+#[tokio::test]
+async fn a_submitted_link_after_the_deadline_is_not_downloaded() {
+    let (harness, track) = Harness::claimed();
+    let assignment = {
+        let db = harness.db.lock().unwrap();
+        swap_db::AssignmentRepo::latest_for_participant(db.conn(), EVENT, &user(0))
+            .unwrap()
+            .unwrap()
+    };
+    let bytes = seed_bytes(83);
+    swap_engine::submit(
+        &harness.db.lock().unwrap(),
+        &harness.store,
+        &PassthroughPreparer,
+        &swap_engine::SubmitRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            filename: "edit.it",
+            bytes: &bytes,
+        },
+        T4 + 10,
+    )
+    .unwrap();
+    {
+        let db = harness.db.lock().unwrap();
+        db.conn()
+            .execute(
+                "UPDATE assignments SET due_at = ?2 WHERE id = ?1",
+                rusqlite::params![&assignment.id, T4 - 10_000],
+            )
+            .unwrap();
+    }
+    let url = "https://files.example.com/late.it";
+    harness.fetcher.add(url, &seed_bytes(84));
+    harness
+        .send_link(&user(0), &snowflake(1_764_402_000), url)
+        .await;
+    let mut answered = false;
+    for _ in 0..200 {
+        if harness
+            .dms_to(&user(0))
+            .iter()
+            .any(|dm| dm.contains("The deadline for this track passed"))
+        {
+            answered = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(answered, "the participant gets the attachment answer");
+    assert!(harness.link_audit().is_empty(), "no download");
+    assert_eq!(harness.versions(&track), 2, "no version is added");
+    let dms = harness.dms_to(&user(0));
+    assert!(
+        dms.iter()
+            .any(|dm| dm
+                .contains("The deadline for this track passed, so this file was not stored.")),
+        "{dms:?}"
+    );
+}
+
+// D-121: a submitted link before the deadline stores a newer version.
+// scenario: A submitted link before the deadline stores a newer version
+#[tokio::test]
+async fn a_submitted_link_before_the_deadline_stores_a_newer_version() {
+    let (harness, track) = Harness::claimed();
+    let bytes = seed_bytes(85);
+    swap_engine::submit(
+        &harness.db.lock().unwrap(),
+        &harness.store,
+        &PassthroughPreparer,
+        &swap_engine::SubmitRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            filename: "edit.it",
+            bytes: &bytes,
+        },
+        T4 + 10,
+    )
+    .unwrap();
+    let url = "https://files.example.com/newer.it";
+    harness.fetcher.add(url, &seed_bytes(86));
+    harness
+        .send_link(&user(0), &snowflake(1_764_403_000), url)
+        .await;
+    let mut stored = 2;
+    for _ in 0..200 {
+        stored = harness.versions(&track);
+        if stored == 3 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(stored, 3, "the newer link is stored");
+}

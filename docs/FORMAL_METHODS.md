@@ -523,8 +523,8 @@ The host due time is a fixed `HostDue` value; the engine defaults to the later
 of the round deadline and the fill-in window from now and accepts a host-set due
 up to 14 days. The model submits only from a claimed record; the engine can
 resubmit a submitted turn (latest version wins) and has an overdue state. The
-default `ReofferAfterExpiry::Never` is modeled; the after-cooldown,
-last-resort, and host-decides policies are outside the bound.
+expiry re-offer rule is outside this model; `SwapQueue.tla` checks the D-118
+last-resort rule.
 The model also abstracts quiet hours, Discord, SQLite, files, delivery, the
 participant projection, and real time. It does not model plan generation, the
 seed round, deadline extension, schedule-review voiding, or delivery
@@ -549,22 +549,27 @@ The queue model checks:
   does not close an existing offer.
 - `EligibilityGate`: an offer goes only to an Active Participant. A left
   participant and a fill-in are not eligible.
-- `CooldownGate`: an offer goes only to a participant outside the expiry
-  cooldown.
 - `NoPausedWave`: a wave creates offers only while the event is Active.
-- `ClaimWithinWindow`: a claim occurs no later than the claim deadline.
-- `NoExpiredReoffer`: under `never`, an expired pair is not offered again.
-- `ExpiredPairCooldown`: under `after_cooldown`, an expired pair returns only
-  after the pair cooldown.
-- `LastResortOnlyNeeded`: under `last_resort`, an expired pair returns only
-  when no other eligible person can take the track at the moment of the offer.
+- `ClaimWithinWindow`: a claim occurs no later than the claim deadline. A
+  paused event judges the claim at the pause start.
+- `LastResortOnlyNeeded`: an expired pair returns only when no other eligible
+  person can take the track at the moment of the offer (D-118).
+- `NoExpiryPause`: an expiry never pauses the person or starts a cooldown.
+- `DecisionHoldsTrack`: an open host decision holds the track.
+- `NoSilentMove`: without the auto-skip opt-in, a deadline never moves a
+  track.
+- `NoReplaceAfterMove`: a newer file never replaces the next holder's file.
+- `NoExpiryWhilePaused`, `NoDecisionWhilePaused`: a pause freezes the clock,
+  so no offer expires and no host decision opens while the event is paused.
+- `AutoSkipAfterGrace`: the auto-skip waits for the host's grace after the
+  deadline.
 - `TypeOK`: every variable has the expected shape.
 
 The model uses finite participant and track sets. It does not prove a property
 for an unbounded roster. It does not model the edit deadline or the overdue
 state, the final or retired track states, the host deadline decisions, or the
 leave transition; a left participant is a constant. The claim window and the
-cooldown are symbolic ticks, not wall-clock durations.
+auto-skip grace are symbolic ticks, not wall-clock durations.
 
 The model counts a claim and a skip after a claim toward the claim target, as
 the engine does: `claims_by_person` counts the seen pairs for the dispatch cap
@@ -762,14 +767,14 @@ order varies with the worker count. A mutation that trips several properties
 still counts for the intended one.
 
 The queue set breaks `TypeOK`, `ReadyGate`, `ClaimWithinWindow`,
-`NoExpiredReoffer`, `CooldownGate`, `NoPausedWave`, `ClaimsWithinCap`,
-`AtMostOneOfferPerPerson`, `AtMostOneActivePerPerson`,
-`AtMostOneOfferPerTrack`, `AtMostOneClaimPerTrack`, `NoRepeat`,
-`EligibilityGate`, `ExpiredPairCooldown`, `LastResortOnlyNeeded`, and
-`NoOwnOffer`. The expiry-ban mutation runs with `PolicySet = {"never"}`, the
-pair-cooldown mutation with `PolicySet = {"after_cooldown"}`, and the
-last-resort mutation with `PolicySet = {"last_resort"}`. The single-policy
-configs make the named invariant the one that fails.
+`NoPausedWave`, `ClaimsWithinCap`, `AtMostOneOfferPerPerson`,
+`AtMostOneActivePerPerson`, `AtMostOneOfferPerTrack`,
+`AtMostOneClaimPerTrack`, `NoRepeat`, `EligibilityGate`,
+`LastResortOnlyNeeded`, `NoOwnOffer`, `NoExpiryPause`, `NoSilentMove`,
+`DecisionHoldsTrack`, `NoReplaceAfterMove`, `NoExpiryWhilePaused`,
+`NoDecisionWhilePaused`, and `AutoSkipAfterGrace`. The model has no policy
+set: D-117/D-118 fix the expiry rule to a last-resort re-offer with no
+cooldown.
 
 The inbound set breaks `CursorSafe` (the backfill moves the cursor before it
 processes the message), `OnTimeAccepted` (lateness uses the processing time),
@@ -844,27 +849,21 @@ replaces ITF replay until a pinned converter is justified.
 `SwapClaim.tla` and `SwapFillIn.tla` model the default
 `reoffer_after_expiry = never` rule. The host-decides option is not modeled in
 those models. `SwapQueue.tla` models the queue: the Ready gate, the claim
-window including the early-expiry guard `now >= due`, the expiry ban and
-cooldown, pause/resume, the re-offer policy (never, after-cooldown,
-last-resort), the per-participant claim target, one release wave, the
-fill-in exclusion, and a missed edit deadline (D-120): the host decision holds
-the track, and only the auto-skip opt-in returns it to the queue.
-`SwapDelivery.tla` owns delivery. The model uses a finite
-roster and a bounded logical clock.
+window (`Clock <= due`), the D-118 last-resort re-offer, pause/resume with a
+frozen clock and a 24-hour title-free deadline shift, the per-participant
+claim target, one release wave, the fill-in exclusion, and a missed edit
+deadline (D-120): the host decision holds the track, and only the auto-skip
+opt-in, after its grace, returns it to the queue. `SwapDelivery.tla` owns
+delivery. The model uses a finite roster and a bounded logical clock.
 
 The model includes the transitions behind these Gherkin scenarios: "An expiry
 returns the track without a seen mark", "The Ready gate prevents a loop", "The
-second expiry pauses the participant and alerts the host", "A resume resets the
-expiry strikes", "The queue skips a participant in cooldown and reports why",
-"An expired pair can return after the cooldown", "The last-resort rule uses the
-pair only when nobody else can take it", "The default re-offer rule never
-returns an expired pair", and the pause half of "The host starts and stops the
-queue explicitly". The exact behaviour of the early expiry, the second-expiry
-pause, the resume reset, and the cooldown-skip reporting is covered by the Rust
-tests; the model checks the queue safety invariants, not the audit or report
-text. It does not cover the diversity preference, the release waves, DST, the
-claim reminder, the non-default expiry presets, the host-decides re-offer, or
-the coverage report.
+last-resort rule uses the pair only when nobody else can take it", "The host
+starts and stops the queue explicitly", and the paused clock rules. The exact
+audit and report text is covered by the Rust tests; the model checks the queue
+safety invariants, not the message copy. It does not cover the diversity
+preference, the release waves, DST, the claim reminder, or the coverage
+report.
 
 The model abstracts wave selection to any injective assignment from eligible
 participants to eligible tracks. The real `choose_queue_offers` uses a
@@ -873,10 +872,9 @@ the known gaps, the hash ranking, and the diversity preference. Safety over
 every modelled wave therefore covers the real wave except for the known gaps
 below.
 
-The model fixes the expiry preset to strike-and-cooldown. `cooldown_only`,
-`host_review`, and `none` are out of scope. The host-decides re-offer path is
-out of scope. The queue admits role Participant only, so a fill-in is not
-eligible; the classic fill-in flows are out of scope. The model does not
+The model fixes the expiry rule to D-118 last-resort. The host-decides
+re-offer path is out of scope. The queue admits role Participant only, so a
+fill-in is not eligible; the classic fill-in flows are out of scope. The model does not
 require a bijection between participants and tracks; a participant can own no
 track. The PR and nightly bounds keep two eligible people. The mutation bound
 uses a fill-in and a left participant, so the last-resort case where another
@@ -887,12 +885,11 @@ participant whose seen pairs reach `queue_claims_per_participant`, with the
 reason "claim cap". The mutation "claim target ignored" removes the guard.
 
 The model treats one wave as one atomic step. The engine matches this
-(MSW-156): `dispatch_queue_wave_in` reads the roster, readiness, cooldowns,
-seen, expired, active assignments, and tracks after BEGIN IMMEDIATE, in the
+(MSW-156): `dispatch_queue_wave_in` reads the roster, readiness, seen,
+expired, active assignments, and tracks after BEGIN IMMEDIATE, in the
 transaction that inserts the offers. A pause, a leave, or an expiry that
-another writer commits first is visible to the wave. The mutations "ready
-gate removed" and "participant cooldown ignored" show the effect of a stale
-read. The engine test `a_pause_during_a_wave_stops_the_offer` checks the
+another writer commits first is visible to the wave. The mutation "ready gate
+removed" shows the effect of a stale read. The engine test `a_pause_during_a_wave_stops_the_offer` checks the
 interleaving with two connections. `dispatch_queue_release` writes the wave,
 the wave mark, and the audit entry in the same transaction.
 

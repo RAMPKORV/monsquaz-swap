@@ -60,33 +60,7 @@ export function claimCapLimit(event: PeopleData["event"]): number {
 
 /** D-125: away dates are offered only before the roster lock. */
 export function awayOffered(event: PeopleData["event"]): boolean {
-  return (
-    event?.mode !== "Queue" &&
-    ["Setup", "Join phase", "Schedule review"].includes(event?.stage ?? "")
-  );
-}
-
-/**
- * D-124: the away dialog names the planned rounds that already hold this
- * person's turn. A contiguous run reads as a range, so a strict plan does not
- * print eleven round numbers.
- */
-export function plannedRoundsLabel(rounds: number[] | undefined): string | null {
-  if (!rounds || rounds.length === 0) {
-    return null;
-  }
-  const sorted = [...new Set(rounds)].sort((left, right) => left - right);
-  if (sorted.length === 1) {
-    return `Round ${sorted[0]}`;
-  }
-  const contiguous = sorted.every(
-    (round, index) => index === 0 || round === sorted[index - 1]! + 1,
-  );
-  if (contiguous) {
-    return `Rounds ${sorted[0]} to ${sorted[sorted.length - 1]}`;
-  }
-  const last = sorted[sorted.length - 1]!;
-  return `Rounds ${sorted.slice(0, -1).join(", ")} and ${last}`;
+  return event?.mode !== "Queue" && ["Setup", "Join phase"].includes(event?.stage ?? "");
 }
 
 /** The cap the people view shows: the stored cap, never above the editing rounds. */
@@ -109,6 +83,7 @@ export function PeopleView({
   onSetPaused,
   onSetClaimCap,
   onLeaveChange,
+  onRestoreRemoved,
   onCarryFillIn,
   onAddAvailability,
   onRemoveAvailability,
@@ -127,6 +102,8 @@ export function PeopleView({
   onSetClaimCap?: (userId: string, claimCap: number) => Promise<void>;
   /** D-051: true marks the person as left; false asks them back. */
   onLeaveChange?: (userId: string, leave: boolean) => Promise<void> | void;
+  /** D-127: bring a removed person back to the active roster. */
+  onRestoreRemoved?: (userId: string) => Promise<void> | void;
   /** MSW-219: carry a stranded track into the fill-in flow. */
   onCarryFillIn?: (target: {
     trackCode: string;
@@ -188,6 +165,7 @@ export function PeopleView({
     }
     return row ? { row, leave: dialog === "leave", step: 1 } : null;
   });
+  const [restoreRemovedFor, setRestoreRemovedFor] = useState<PersonRow | null>(null);
   const [awayFor, setAwayFor] = useState<PersonRow | null>(() =>
     new URLSearchParams(window.location.search).get("dialog") === "away" && awayOffered(data.event)
       ? (data.rows[0] ?? null)
@@ -199,7 +177,6 @@ export function PeopleView({
   const [awayError, setAwayError] = useState<string | null>(null);
   const awayState: "available" | "closed" | "none" =
     data.event?.mode === "Queue" ? "none" : awayOffered(data.event) ? "available" : "closed";
-  const plannedLine = awayFor ? plannedRoundsLabel(awayFor.plannedRounds) : null;
   const canChangeClaimCap =
     Boolean(onSetClaimCap) &&
     ["Setup", "Join phase", "Schedule review"].includes(data.event?.stage ?? "");
@@ -626,6 +603,28 @@ export function PeopleView({
     }
   }
 
+  async function restoreRemoved(row: PersonRow) {
+    if (!onRestoreRemoved || personBusy) {
+      return;
+    }
+    setPersonBusy(true);
+    setPersonError(null);
+    try {
+      await onRestoreRemoved(row.id);
+      setRestoreRemovedFor(null);
+    } catch (error) {
+      setPersonError(
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "The person was not restored. Try again.",
+      );
+    } finally {
+      setPersonBusy(false);
+    }
+  }
+
   async function runPersonAction() {
     if (!personDialog || personBusy) {
       return;
@@ -743,7 +742,7 @@ export function PeopleView({
             : data.event.openSchedule
               ? data.event.mode === "Queue"
                 ? "Open schedule is on. Participants see who edited what so far."
-                : "Open schedule is on. Participants also see the full mapping."
+                : "Open schedule is on. Participants see who edits which track in each round."
               : messages.privacy
         }
         actions={
@@ -812,13 +811,13 @@ export function PeopleView({
           <div>
             {data.event.mode === "Queue" ? (
               <>
-                <strong>Open schedule is on.</strong> Participants see who edited what so far, seed
-                owners, editor names, titles, and comments.
+                <strong>Open schedule is on.</strong> Participants see the live history of who
+                edited what so far. They do not see seed owners, titles, or comments.
               </>
             ) : (
               <>
-                <strong>Open schedule is on.</strong> Participants also see the full matrix, seed
-                owners, group names, editor names, titles, and comments.
+                <strong>Open schedule is on.</strong> Participants see who edits which track in each
+                round. They do not see seed owners, titles, or comments.
               </>
             )}
           </div>
@@ -854,7 +853,7 @@ export function PeopleView({
       {counts.gone > 0 ? (
         <p className="field-help">
           {counts.gone} {counts.gone === 1 ? "person is" : "people are"} left or removed. They stay
-          in the table with no actions.
+          in the table. A person who left can be asked back, and a removed person can be restored.
         </p>
       ) : null}
 
@@ -1193,6 +1192,9 @@ export function PeopleView({
                       onPause={() => togglePause(row)}
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
+                      onRestoreRemoved={
+                        onRestoreRemoved ? () => setRestoreRemovedFor(row) : undefined
+                      }
                       onCancelRestore={() => void cancelRestoreAsk(row)}
                       trackLabel={track.name}
                       onAddSeed={
@@ -1364,6 +1366,42 @@ export function PeopleView({
         </Dialog>
       ) : null}
 
+      {restoreRemovedFor ? (
+        <Dialog
+          title={`Restore ${restoreRemovedFor.displayName}?`}
+          onClose={() => setRestoreRemovedFor(null)}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                disabled={personBusy}
+                onClick={() => setRestoreRemovedFor(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                icon="users"
+                disabled={personBusy}
+                onClick={() => void restoreRemoved(restoreRemovedFor)}
+              >
+                Restore person
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {restoreRemovedFor.displayName} returns to the event with their role, credits, and seen
+            tracks. The audit log records this.
+          </p>
+          {personError ? (
+            <p className="field-help field-help--danger" role="alert">
+              {personError}
+            </p>
+          ) : null}
+        </Dialog>
+      ) : null}
+
       {awayFor && awayOffered(data.event) ? (
         <Dialog
           title={`Away dates for ${awayFor.displayName}`}
@@ -1400,16 +1438,14 @@ export function PeopleView({
             </p>
           ) : strictAway ? (
             <p className="dialog__warning">
-              Everyone edits every round in this event, so an away date leaves empty spots.{" "}
-              {plannedLine
-                ? `The plan already gives this person a turn in ${plannedLine}. The host can move one in the schedule if the dates overlap.`
-                : "The plan keeps the turns already assigned to this person; move one in the schedule if the dates overlap."}
+              Everyone edits every round in this event, so an away date leaves empty spots. The plan
+              keeps the turns already assigned to this person; move one in the schedule if the dates
+              overlap.
             </p>
           ) : (
             <p>
-              {plannedLine
-                ? `The plan already gives this person a turn in ${plannedLine}. The host can move one in the schedule if the dates overlap. A new plan skips the rounds that overlap the dates.`
-                : "The plan keeps the turns already assigned to this person; move one in the schedule if the dates overlap. A new plan skips the rounds that overlap the dates."}
+              The plan keeps the turns already assigned to this person; move one in the schedule if
+              the dates overlap. A new plan skips the rounds that overlap the dates.
             </p>
           )}
           {awayFor.away.length > 0 ? (
@@ -1993,6 +2029,7 @@ function RowActions({
   onPause,
   onLeave,
   onRestore,
+  onRestoreRemoved,
   onCancelRestore,
   trackLabel,
   onAddSeed,
@@ -2023,6 +2060,8 @@ function RowActions({
   onPause: () => void;
   onLeave: () => void;
   onRestore: () => void;
+  /** D-127: restore an unblocked removed person. */
+  onRestoreRemoved?: () => void;
   onCancelRestore: () => void;
   /** D-113: the host label of a track, "Mira's seed" or "a track". */
   trackLabel: (code: string) => string;
@@ -2151,14 +2190,26 @@ function RowActions({
   }, [open, onToggle]);
 
   if (row.status === "Removed") {
-    return onOpenSettings ? (
+    // D-127: removal is reversible by the host. D-110 still wins: a blocked
+    // person must be unblocked in Settings before any restore.
+    const blocked = Boolean(row.blocked);
+    return (
       <span className="row-action-note">
-        <Button variant="quiet" icon="lock" onClick={onOpenSettings}>
-          Unblock in Settings
+        <Button
+          variant="quiet"
+          icon={blocked ? "lock" : "users"}
+          disabled={blocked ? !onOpenSettings : !onRestoreRemoved}
+          describedBy={blocked ? `removed-blocked-${row.id}` : undefined}
+          onClick={blocked ? onOpenSettings : onRestoreRemoved}
+        >
+          {blocked ? "Unblock in Settings" : "Restore"}
         </Button>
+        {blocked ? (
+          <span className="visually-hidden" id={`removed-blocked-${row.id}`}>
+            Unblock first in Settings
+          </span>
+        ) : null}
       </span>
-    ) : (
-      <span className="muted">No action. Unblock in Settings.</span>
     );
   }
 

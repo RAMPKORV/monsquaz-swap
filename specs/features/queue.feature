@@ -79,6 +79,56 @@ Feature: Queue mode per-person queue
     When the host stops the queue
     Then the host can publish the reveal
 
+  # D-124/D-125: a finished queue with every track settled can publish.
+  Scenario: The host triggers a finished queue reveal
+    Given a queue with every track settled and no open turn
+    When the host publishes the reveal
+    Then the app publishes the reveal
+
+  # D-124/D-125: a stopped queue with no open turn can publish.
+  Scenario: The host triggers a stopped queue reveal
+    Given a queue that the host stopped and no open turn
+    When the host publishes the reveal
+    Then the app publishes the reveal
+
+  # D-124: a queue that is not done blocks the reveal.
+  Scenario: A queue reveal waits for the queue
+    Given a queue that is not done and no open turn
+    When the host publishes the reveal
+    Then the app refuses the publish
+
+  # D-126: the queue is over after the reveal.
+  Scenario: The queue reads as done after the reveal
+    Given a queue that the host stopped and the reveal is published
+    When the host reads the queue page
+    Then the queue reads as done
+    And the queue names no next batch
+
+  # D-126: a stop during a pause names the shifted deadline.
+  Scenario: The stop DM during a pause names the shifted deadline
+    Given a started queue with a claimed turn and an offered turn
+    When the host pauses the event and stops the queue
+    Then each open turn gets a stop message
+    And each message names the deadline after the resume
+
+  Scenario: A stop after the claim window does not name a past time
+    Given a started queue with an offer whose claim window passed
+    When the host stops the queue
+    Then the stop message names no past time
+    And the message says that the claim window passed
+
+  Scenario: An expired offer after a stop stays out
+    Given a stopped queue with an open offer
+    When the claim window of the offer ends
+    Then the host hears that the track stays out
+    And the bot does not say that the track goes back to the queue
+
+  Scenario: An auto-skip after a stop stays out
+    Given a stopped queue with a claimed turn and auto-skip on
+    When the auto-skip grace ends
+    Then the person hears that the track stays out
+    And the bot does not say that the track goes to someone else
+
   # R5 participant S4: the queue has no plan.
   Scenario: The queue status names no plan
     Given a queue participant with no offer and no claimed track
@@ -218,6 +268,11 @@ Feature: Queue mode per-person queue
     And the app opens no host decision
     And the bot tells the host about the expiry
     And the participant moves down the fill-in list
+
+  Scenario: Each expired offer sends its own notice
+    Given a participant with two offers
+    When each offer expires
+    Then the bot sends one expiry notice for each offer
 
   Scenario: A resume keeps the expiry count
     Given a participant with one expired offer

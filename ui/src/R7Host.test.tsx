@@ -113,6 +113,15 @@ describe("the stopped queue keeps the title deadline and its open turns", () => 
     expect(screen.getByRole("button", { name: "Publish reveal" })).toBeEnabled();
   });
 
+  // scenario: The host can stop a paused queue
+  it("offers Stop the queue in the paused banner", async () => {
+    setUrl("?demo=1&state=queue&view=mission&paused=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
+    const banner = document.querySelector<HTMLElement>(".pause-banner")!;
+    expect(within(banner).getByRole("button", { name: "Stop the queue" })).toBeInTheDocument();
+  });
+
   // scenario: A stopped queue with open turns names them before the reveal
   it("keeps Publish off and names the open turns on the reveal page", async () => {
     setUrl("?demo=1&state=queue&view=reveal&queueStopped=1&stream=0");

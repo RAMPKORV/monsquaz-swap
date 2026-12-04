@@ -906,7 +906,7 @@ fn enqueue_receipt(
 }
 
 /// The DM when an offer expires and the participant has nothing to do.
-pub(super) fn expired_offer_text() -> String {
+pub(crate) fn expired_offer_text() -> String {
     "Your offer expired. Nothing to do. Your next offer arrives here if there is one.".to_string()
 }
 

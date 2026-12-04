@@ -2205,7 +2205,9 @@ pub struct DeliveryRepo;
 
 impl DeliveryRepo {
     /// Insert a delivery. The id is the dedupe key. Returns true when the row
-    /// is new.
+    /// is new. A row that failed or was cancelled is re-queued under the same
+    /// key, so a failed starter pack or a cancelled static notice can go out
+    /// again (D-127). A pending or sent row is unchanged.
     pub fn enqueue(
         conn: &Connection,
         id: &str,
@@ -2219,7 +2221,19 @@ impl DeliveryRepo {
             "INSERT INTO deliveries
                 (id, event_id, recipient_id, kind, payload, status, attempts, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, 'pending', 0, ?6, ?6)
-             ON CONFLICT(id) DO NOTHING",
+             ON CONFLICT(id) DO UPDATE SET
+                 recipient_id = excluded.recipient_id,
+                 kind = excluded.kind,
+                 payload = excluded.payload,
+                 status = 'pending',
+                 attempts = 0,
+                 updated_at = excluded.updated_at,
+                 sent_at = NULL,
+                 last_error = NULL,
+                 next_attempt_at = excluded.updated_at,
+                 retry_since = NULL,
+                 fallback_thread_id = NULL
+             WHERE deliveries.status IN ('failed', 'cancelled')",
             params![id, event_id, recipient_id, kind, payload, now],
         )?;
         Ok(changed > 0)
@@ -2279,6 +2293,33 @@ impl DeliveryRepo {
             "DELETE FROM deliveries WHERE recipient_id = ?1",
             params![recipient_id],
         )?)
+    }
+
+    /// Cancel the pending rows of one kind for one person in one event. The
+    /// restore answer uses it to drop the invitation without touching an
+    /// earlier answer that is still in the outbox (D-127).
+    pub fn cancel_pending_of_kind_for_recipient(
+        conn: &Connection,
+        event_id: &str,
+        recipient_id: &str,
+        kind: &str,
+        now: i64,
+        reason: &str,
+    ) -> Result<Vec<String>, DbError> {
+        let mut statement = conn.prepare(&format!(
+            "SELECT {DELIVERY_COLUMNS} FROM deliveries
+             WHERE event_id = ?1 AND recipient_id = ?2 AND kind = ?3 AND status = 'pending'"
+        ))?;
+        let rows = statement
+            .query_map(params![event_id, recipient_id, kind], row_to_delivery)?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut cancelled = Vec::new();
+        for row in rows {
+            if Self::cancel(conn, &row.id, now, reason)? {
+                cancelled.push(row.id);
+            }
+        }
+        Ok(cancelled)
     }
 
     pub fn count_pending(conn: &Connection) -> Result<i64, DbError> {
@@ -3025,6 +3066,25 @@ impl HostDecisionRepo {
                 row_to_host_decision,
             )
             .optional()?)
+    }
+
+    /// Make a closed decision open again for a new ask (D-127). The old
+    /// decision id stays, so the host card and the answer paths keep their
+    /// key. A still-open row is not touched.
+    pub fn reopen(
+        conn: &Connection,
+        id: &str,
+        event_id: &str,
+        now: i64,
+        reason: &str,
+    ) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "UPDATE host_decisions
+             SET event_id = ?2, status = 'open', created_at = ?3, decided_at = NULL,
+                 reason = ?4
+             WHERE id = ?1 AND status <> 'open'",
+            params![id, event_id, now, reason],
+        )? > 0)
     }
 
     pub fn open_for_assignment(
@@ -4642,6 +4702,21 @@ impl FallbackThreadRepo {
             )
             .optional()?
             .is_some())
+    }
+
+    /// Remove the stored thread for one person. Returns the thread id so the
+    /// caller can remove its hint meta rows (D-127).
+    pub fn delete_for_event_user(
+        conn: &Connection,
+        event_id: &str,
+        user_id: &str,
+    ) -> Result<Option<String>, DbError> {
+        let thread_id = Self::get(conn, event_id, user_id)?.map(|record| record.thread_id);
+        conn.execute(
+            "DELETE FROM fallback_threads WHERE event_id = ?1 AND user_id = ?2",
+            params![event_id, user_id],
+        )?;
+        Ok(thread_id)
     }
 
     /// Every fallback thread in an event that can still run. The startup

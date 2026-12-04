@@ -328,6 +328,17 @@ Feature: Host operations and recovery
     Then the app finds the thread by its stored id
     And the app marks the track as seen for that participant
 
+  Scenario: A restore check finishes when a stored fallback thread is gone
+    Given a restore check with a stored fallback thread that Discord no longer has
+    When the restore check runs
+    Then the restore check ends
+
+  Scenario: A late join after a restore reads the fallback thread
+    Given a restore check that knows a fallback thread for a person who joined after the backup
+    When the person joins after the restore
+    Then the app reads the stored thread
+    And the app marks the track as seen for that person
+
   Scenario: A restore check finds a turn in a round that the backup does not have
     Given a backup from before a round opens
     And a participant claims a track in that round after the backup

@@ -65,7 +65,7 @@ fn held_deadline(assignment: &AssignmentRecord) -> Option<i64> {
 
 /// The outage windows `(from, to]` of the open welcome-back cards of an
 /// event.
-pub(super) fn outage_holds(
+pub(crate) fn outage_holds(
     conn: &Connection,
     event_id: &str,
 ) -> Result<Vec<(String, i64, i64)>, EngineError> {
@@ -75,7 +75,7 @@ pub(super) fn outage_holds(
         .collect())
 }
 
-pub(super) fn is_held(holds: &[(String, i64, i64)], at: Option<i64>) -> bool {
+pub(crate) fn is_held(holds: &[(String, i64, i64)], at: Option<i64>) -> bool {
     at.is_some_and(|at| holds.iter().any(|(_, from, to)| *from < at && at <= *to))
 }
 
@@ -845,6 +845,13 @@ fn resume_event_in(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, En
     }
     MetaRepo::remove(&transaction, &pause_key(event_id))?;
     EventRepo::set_state(&transaction, event_id, next, now)?;
+    // A queue stopped during the pause opens its title round now, so the ask
+    // and the stored deadline both name resume + 24 hours.
+    if super::parse_settings(&current)?.mode == crate::settings::Mode::Queue
+        && super::queue::queue_stopped_in(&transaction, event_id)?
+    {
+        super::titles::start_queue_title_round_in(&transaction, event_id, now)?;
+    }
     AuditRepo::insert(
         &transaction,
         event_id,

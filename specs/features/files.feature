@@ -265,6 +265,23 @@ Feature: Files, packs, and metadata
     Then the bot answers the button before the download ends
     And the bot stores the file when the download ends
 
+  # R8: a file version follows the send time of its message.
+  Scenario: An older link cannot replace a newer attachment
+    Given a participant with a claimed track
+    When an older link finishes after a newer attachment
+    Then the bot keeps the newer file
+
+  Scenario: A submitted link before the deadline stores a newer version
+    Given a participant whose turn is submitted and whose track waits
+    When the participant sends a link before the deadline
+    Then the bot stores the newer file
+
+  Scenario: A submitted link after the deadline is not downloaded
+    Given a participant whose submitted turn passed its deadline
+    When the participant sends a link
+    Then the bot does not download the link
+    And the bot sends the answer that it sends for an attached file
+
   # R6 participant M4/D-125: a thread link takes the same path as a DM link.
   Scenario: A thread link downloads off the serial queue
     Given a participant with a claimed track and a private thread

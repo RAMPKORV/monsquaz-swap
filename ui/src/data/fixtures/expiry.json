@@ -1095,6 +1095,18 @@
         "tone": "info"
       },
       "passedTurns": [],
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep"
+      ],
       "queueOverview": {
         "claimedHandoffs": 0,
         "done": false,
@@ -1491,7 +1503,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1520,7 +1531,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1549,7 +1559,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1578,7 +1587,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1607,7 +1615,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1636,7 +1643,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1665,7 +1671,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1694,7 +1699,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1723,7 +1727,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1752,7 +1755,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2197,6 +2199,18 @@
       "albumBytes": null,
       "eventName": "Autumn Queue",
       "eventState": "Active",
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep"
+      ],
       "posts": [
         "Autumn Queue — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep\n**Untitled · Sofía's track**\nStarted by Sofía\n**Untitled · Lena K's track**\nStarted by Lena K\n**Untitled · Ilya's track**\nStarted by Ilya\n**Untitled · Kwame's track**\nStarted by Kwame\n**Untitled · Noor's track**\nStarted by Noor\n**Untitled · Priya's track**\nStarted by Priya\n**Untitled · Mateus' track**\nStarted by Mateus\n**Untitled · Jonas' track**\nStarted by Jonas\n**Untitled · Aiko's track**\nStarted by Aiko"
       ],

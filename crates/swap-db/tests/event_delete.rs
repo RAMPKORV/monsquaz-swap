@@ -9,13 +9,24 @@ use swap_core::{
     AssignmentStatus, EventState, Membership, Readiness, Role, RoundKind, RoundStatus, TrackState,
 };
 use swap_db::backup;
-use swap_db::delete::{EventDeleteError, delete_event};
+use swap_db::delete::delete_event_confirmed;
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, Db, EventRecord, EventRepo, EventRoundRecord,
-    FileRecord, FileRepo, ParticipantRecord, ParticipantRepo, RoundRepo, TrackRecord, TrackRepo,
+    FileRecord, FileRepo, MetaRepo, ParticipantRecord, ParticipantRepo, RoundRepo, TrackRecord,
+    TrackRepo,
 };
 
 const T0: i64 = 1_800_000_000;
+
+/// Delete through the typed-name path (D-126), the only production entry
+/// point. `two_events` names each event "Swap <id>".
+fn delete_at(
+    db: &Db,
+    event_id: &str,
+    now: i64,
+) -> Result<swap_db::delete::EventDeleteReport, String> {
+    delete_event_confirmed(db, event_id, &format!("Swap {event_id}"), now)
+}
 
 fn event(id: &str, state: EventState) -> EventRecord {
     EventRecord {
@@ -151,7 +162,7 @@ fn deleting_an_event_keeps_the_other_event_and_its_files() {
     let db = Db::open_in_memory().unwrap();
     two_events(&db, &"a".repeat(64), &"b".repeat(64));
 
-    delete_event(&db, "evt-1", T0 + 10).unwrap();
+    delete_at(&db, "evt-1", T0 + 10).unwrap();
 
     assert!(EventRepo::get(db.conn(), "evt-1").unwrap().is_none());
     assert!(EventRepo::get(db.conn(), "evt-2").unwrap().is_some());
@@ -166,7 +177,7 @@ fn deleting_an_event_keeps_the_other_event_and_its_files() {
     // A paused Round 1 is the same dead end.
     EventRepo::set_state(db.conn(), "evt-2", EventState::Paused, T0).unwrap();
     open_round(&db, "evt-2");
-    delete_event(&db, "evt-2", T0 + 20).unwrap();
+    delete_at(&db, "evt-2", T0 + 20).unwrap();
 }
 
 #[test]
@@ -186,7 +197,7 @@ fn a_file_shared_by_two_events_is_kept() {
     )
     .unwrap();
 
-    let report = delete_event(&db, "evt-1", T0 + 10).unwrap();
+    let report = delete_at(&db, "evt-1", T0 + 10).unwrap();
 
     assert!(report.removable_blobs.contains(&unique));
     assert!(!report.removable_blobs.contains(&shared));
@@ -199,12 +210,10 @@ fn an_open_round_blocks_the_delete_and_names_the_fix() {
     two_events(&db, &"e".repeat(64), &"f".repeat(64));
     open_round(&db, "evt-1");
 
-    let error = delete_event(&db, "evt-1", T0 + 10).unwrap_err();
+    let error = delete_at(&db, "evt-1", T0 + 10).unwrap_err();
 
-    assert!(matches!(error, EventDeleteError::OpenRound));
-    let text = error.to_string();
-    assert!(text.contains("open round"), "{text}");
-    assert!(text.contains("Finish the round"), "{text}");
+    assert!(error.contains("open round"), "{error}");
+    assert!(error.contains("Finish the round"), "{error}");
     assert!(EventRepo::get(db.conn(), "evt-1").unwrap().is_some());
 }
 
@@ -214,10 +223,9 @@ fn a_live_offer_blocks_the_delete_and_names_the_fix() {
     two_events(&db, &"1".repeat(64), &"2".repeat(64));
     offer(&db, "evt-1");
 
-    let error = delete_event(&db, "evt-1", T0 + 10).unwrap_err();
+    let error = delete_at(&db, "evt-1", T0 + 10).unwrap_err();
 
-    assert!(matches!(error, EventDeleteError::LiveOffer));
-    assert!(error.to_string().contains("live offer"));
+    assert!(error.contains("live offer"), "{error}");
     assert!(EventRepo::get(db.conn(), "evt-1").unwrap().is_some());
 }
 
@@ -226,8 +234,6 @@ fn a_live_offer_blocks_the_delete_and_names_the_fix() {
 // scenario: Delete event data asks for the event name
 #[test]
 fn the_delete_needs_the_exact_event_name() {
-    use swap_db::delete::delete_event_confirmed;
-
     let db = Db::open_in_memory().unwrap();
     two_events(&db, &"3".repeat(64), &"4".repeat(64));
 
@@ -252,7 +258,7 @@ fn an_event_with_joining_open_can_be_deleted() {
     EventRepo::set_state(db.conn(), "evt-1", EventState::Signup, T0).unwrap();
     open_round(&db, "evt-1");
 
-    delete_event(&db, "evt-1", T0 + 10).unwrap();
+    delete_at(&db, "evt-1", T0 + 10).unwrap();
 
     assert!(EventRepo::get(db.conn(), "evt-1").unwrap().is_none());
     assert!(EventRepo::get(db.conn(), "evt-2").unwrap().is_some());
@@ -261,7 +267,7 @@ fn an_event_with_joining_open_can_be_deleted() {
     // A paused Round 1 is the same dead end.
     EventRepo::set_state(db.conn(), "evt-2", EventState::Paused, T0).unwrap();
     open_round(&db, "evt-2");
-    delete_event(&db, "evt-2", T0 + 20).unwrap();
+    delete_at(&db, "evt-2", T0 + 20).unwrap();
 }
 
 #[test]
@@ -269,7 +275,7 @@ fn the_deletion_audit_entry_survives_the_event_and_names_no_person() {
     let db = Db::open_in_memory().unwrap();
     two_events(&db, &"3".repeat(64), &"4".repeat(64));
 
-    delete_event(&db, "evt-1", T0 + 10).unwrap();
+    delete_at(&db, "evt-1", T0 + 10).unwrap();
 
     let entries = AuditRepo::list_for_event(db.conn(), "evt-1").unwrap();
     let entry = entries
@@ -287,6 +293,78 @@ fn the_deletion_audit_entry_survives_the_event_and_names_no_person() {
         !text.contains("evt-1-owner"),
         "no participant identity: {text}"
     );
+}
+
+// D-127: the delete removes the event-scoped state that later features added,
+// and it filters the restore state instead of leaving the event name there.
+#[test]
+fn the_delete_removes_event_scoped_meta_and_restore_state() {
+    use swap_db::restore_recovery::{LAST_KEY, PENDING_KEY};
+
+    let db = Db::open_in_memory().unwrap();
+    two_events(&db, &"a".repeat(64), &"b".repeat(64));
+    for key in [
+        "status_post.channel.evt-1".to_string(),
+        "status_post.message.evt-1".to_string(),
+        "event-pause:evt-1".to_string(),
+        "event-pause-release:evt-1".to_string(),
+        "event.evt-1.auto_skip_since".to_string(),
+        "async-stop:evt-1".to_string(),
+        "queue_titles:evt-1".to_string(),
+        "event-pause:evt-2".to_string(),
+    ] {
+        MetaRepo::set(db.conn(), &key, "1").unwrap();
+    }
+    MetaRepo::set(
+        db.conn(),
+        PENDING_KEY,
+        &serde_json::json!({
+            "events": ["evt-1", "evt-2"],
+            "backupAt": 1,
+            "restoredAt": 2,
+            "loss": {
+                "entries": [{"eventId": "evt-1", "participantId": "evt-1-owner"}],
+                "tracks": [],
+                "people": [{"userId": "evt-1-owner", "displayName": "Owner"}]
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    MetaRepo::set(
+        db.conn(),
+        LAST_KEY,
+        &serde_json::json!({
+            "events": ["evt-1"],
+            "backupAt": 1,
+            "summary": {"turns": 0, "files": 0, "decisions": 0, "at": 2}
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    delete_at(&db, "evt-1", T0 + 10).unwrap();
+
+    for key in [
+        "status_post.channel.evt-1",
+        "status_post.message.evt-1",
+        "event-pause:evt-1",
+        "event-pause-release:evt-1",
+        "event.evt-1.auto_skip_since",
+        "async-stop:evt-1",
+        "queue_titles:evt-1",
+    ] {
+        assert_eq!(MetaRepo::get(db.conn(), key).unwrap(), None, "{key}");
+    }
+    assert_eq!(
+        MetaRepo::get(db.conn(), "event-pause:evt-2").unwrap(),
+        Some("1".to_string())
+    );
+    let pending = MetaRepo::get(db.conn(), PENDING_KEY).unwrap().unwrap();
+    assert!(!pending.contains("evt-1"), "{pending}");
+    assert!(!pending.contains("evt-1-owner"), "{pending}");
+    assert!(pending.contains("evt-2"), "{pending}");
+    assert_eq!(MetaRepo::get(db.conn(), LAST_KEY).unwrap(), None);
 }
 
 #[test]

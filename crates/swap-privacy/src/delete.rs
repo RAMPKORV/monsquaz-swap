@@ -1,7 +1,7 @@
 use swap_core::{AssignmentStatus, Membership, Readiness};
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DbError, DeliveryRepo, DmCursorRepo, MetaRepo,
-    ParticipantRecord, ParticipantRepo, PrivacyRepo, ProcessedAttachmentRepo, TrackRepo,
+    AssignmentRepo, AuditRepo, Db, DbError, DeliveryRepo, DmCursorRepo, FallbackThreadRepo,
+    MetaRepo, ParticipantRecord, ParticipantRepo, PrivacyRepo, ProcessedAttachmentRepo, TrackRepo,
     Transaction,
 };
 use swap_files::sha256_hex;
@@ -87,6 +87,13 @@ pub fn delete_participant(
     DmCursorRepo::delete(&transaction, user_id)?;
     ProcessedAttachmentRepo::delete_for_user(&transaction, user_id)?;
     DeliveryRepo::delete_for_recipient(&transaction, user_id)?;
+    // D-127: the private fallback thread is participant data too. Remove the
+    // row and the hint that names the thread.
+    if let Some(thread) =
+        FallbackThreadRepo::delete_for_event_user(&transaction, event_id, user_id)?
+    {
+        MetaRepo::remove(&transaction, &format!("thread_hint:{thread}"))?;
+    }
     ParticipantRepo::delete(&transaction, event_id, user_id)?;
 
     let detail = serde_json::json!({

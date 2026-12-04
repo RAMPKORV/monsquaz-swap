@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button, PageHeader } from "../components";
 import { Icon } from "../icons";
-import { formatInstant } from "../format";
+import { formatInstant, nowSecs } from "../format";
 import { countOf } from "../i18n";
 import type { EventSummary, QueueOverview } from "../types";
 import { StopQueueDialog } from "../StopQueueDialog";
@@ -32,11 +32,30 @@ export function QueueView({
   const [confirmStop, setConfirmStop] = useState(false);
   const [stopBusy, setStopBusy] = useState(false);
   const paused = event.stage === "Paused";
+  const revealed = event.stage === "Reveal";
   const stopped = overview.stopped === true;
-  const done = overview.done === true;
+  // D-127: the reveal ends the queue. An older overview that still says
+  // "running" must not advertise a next batch on this page.
+  const done = overview.done === true || revealed;
   const canStop = !stopped && !done && (event.stage === "Active" || paused);
   const canSend = !paused && !stopped && !done && event.stage === "Active";
   const line = missionPhaseLine(event, timezone, overview);
+  // D-126/D-127: a paused clock has no live title time. The same branches as
+  // Mission control, so the two host pages agree about the 24-hour window.
+  const titlesPassed =
+    overview.titlesPassed === true ||
+    (overview.titlesDueAt != null && overview.titlesDueAt <= nowSecs());
+  const titleLine =
+    stopped && !revealed && overview.titlesDueAt
+      ? titlesPassed
+        ? `The title window ended ${formatInstant(overview.titlesDueAt, timezone)}. You can publish.`
+        : paused
+          ? "The title window waits until you resume."
+          : `Final editors have until ${formatInstant(
+              overview.titlesDueAt,
+              timezone,
+            )} to name tracks. The host can still name the rest in the reveal preview.`
+      : null;
 
   async function stop() {
     setStopBusy(true);
@@ -59,9 +78,11 @@ export function QueueView({
           <div>
             <h2 id="queue-page-status">{line}</h2>
             <p className="card__subtitle">
-              {stopped || done
-                ? "The bot sends no more offers. Open turns finish, then the reveal can publish."
-                : "A batch is one group of offers the bot sends. The queue sends each batch by itself at the release time."}
+              {revealed
+                ? "The reveal is published. This queue is complete."
+                : stopped || done
+                  ? "The bot sends no more offers. Open turns finish, then the reveal can publish."
+                  : "A batch is one group of offers the bot sends. The queue sends each batch by itself at the release time."}
             </p>
           </div>
           {stopped ? (
@@ -98,11 +119,9 @@ export function QueueView({
             <dd>{countOf(overview.openTurns ?? 0, "turn")}</dd>
           </div>
         </dl>
-        {stopped && overview.titlesDueAt ? (
+        {titleLine ? (
           <p className="field-help" role="status">
-            <Icon name="clock" size={16} /> Final editors have until{" "}
-            {formatInstant(overview.titlesDueAt, timezone)} to name tracks. The host can still name
-            the rest in the reveal preview.
+            <Icon name="clock" size={16} /> {titleLine}
           </p>
         ) : null}
         <div className="header-actions">

@@ -58,6 +58,13 @@ beforeEach(() => {
 describe("Stop the queue (D-125)", () => {
   // scenario: The host stops a running queue
   it("confirms once from mission control and names what stops", async () => {
+    vi.mocked(stopQueueEvent).mockResolvedValueOnce({
+      tracksOut: 4,
+      openTurns: 2,
+      titlesAsked: 1,
+      titleDueAt: null,
+      alreadyStopped: false,
+    } as never);
     setUrl("?demo=1&static=1&state=queue");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
@@ -68,7 +75,11 @@ describe("Stop the queue (D-125)", () => {
     expect(dialog).toHaveTextContent(/tracks? (?:is|are) still out now/);
     fireEvent.click(within(dialog).getByRole("button", { name: "Stop the queue" }));
     expect(vi.mocked(stopQueueEvent)).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText(/Queue stopped\./)).toBeInTheDocument();
+    // D-127: the open-turn count is not the tracks-still-out count.
+    const toast = await screen.findByText(/Queue stopped\./);
+    expect(toast).toHaveTextContent("2 open turns finish.");
+    expect(toast).toHaveTextContent("4 tracks were not finished.");
+    expect(toast).not.toHaveTextContent("4 tracks were still out");
   });
 
   // scenario: The promoted queue blocker card offers Stop the queue
@@ -101,20 +112,19 @@ describe("away dates after the lock (D-125)", () => {
     expect(screen.queryByRole("menuitem", { name: "Away dates (auto-resume)" })).toBeNull();
   });
 
-  // scenario: Away dates keep the plan and the toast says so
-  it("keeps the plan and never tells the host to regenerate it", async () => {
+  // D-126: away dates are refused after the roster lock, so Schedule review
+  // offers no form. The review-only scenario and its plan line are gone.
+  // scenario: Away dates are not offered in Schedule review
+  it("does not offer away dates in Schedule review", async () => {
     setUrl("?demo=1&static=1&view=people&state=not-started");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Away dates (auto-resume)" }));
-    const dialog = await screen.findByRole("dialog", { name: "Away dates for Noor" });
-    // D-124: the dialog names the planned rounds; the host moves one if needed.
-    expect(dialog).toHaveTextContent(/The plan already gives this person a turn in Rounds 2 to 12/);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add away dates" }));
-    const toast = await screen.findByText(/Away range saved/);
-    expect(toast).toHaveTextContent("Planned turns stay");
-    expect(document.body.textContent ?? "").not.toMatch(/Regenerate the draft schedule/);
+    expect(
+      screen.getByRole("menuitem", { name: /^Away dates \(before the lock\)/ }),
+    ).toBeDisabled();
+    expect(screen.queryByRole("menuitem", { name: "Away dates (auto-resume)" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: /Away dates/ })).toBeNull();
   });
 });
 

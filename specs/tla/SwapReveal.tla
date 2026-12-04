@@ -6,6 +6,8 @@
 \* complete. Queue mode has no plan: it publishes when no assignment is active
 \* and the queue is done, either because every track finished or because the
 \* host stopped it (D-124, D-125).
+\* A finished queue has every track settled, and only an active event can
+\* finish it. The host can stop a queue while the event is paused (D-126).
 \* Before the gate, the participant projection never carries a seed owner,
 \* title, or comment. An open schedule can show the editor assignment.
 \* The presenter starts in stream-safe mode. The host must confirm before names
@@ -55,10 +57,12 @@ SafeProjection == IF OpenSchedule THEN AssignmentFacts ELSE {}
 FullProjection == OwnerTitleCommentFacts \cup AssignmentFacts
 
 VARIABLES eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-          confirmed, planComplete, queueDone, projection, presenter
+          confirmed, planComplete, queueDone, settled, stopped, bad_finish,
+          bad_stop, projection, presenter
 
 vars == <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-          confirmed, planComplete, queueDone, projection, presenter>>
+          confirmed, planComplete, queueDone, settled, stopped, bad_finish,
+          bad_stop, projection, presenter>>
 
 Init ==
     /\ eventState = "active"
@@ -70,6 +74,10 @@ Init ==
     /\ confirmed = FALSE
     /\ planComplete = FALSE
     /\ queueDone = FALSE
+    /\ settled = {}
+    /\ stopped = FALSE
+    /\ bad_finish = FALSE
+    /\ bad_stop = FALSE
     /\ projection = SafeProjection
     /\ presenter = {}
 
@@ -77,27 +85,42 @@ Pause ==
     /\ eventState = "active"
     /\ eventState' = "paused"
     /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
-                   planComplete, queueDone, projection, presenter>>
+                   planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
+                   projection, presenter>>
 
 Resume ==
     /\ eventState = "paused"
     /\ eventState' = "active"
     /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
-                   planComplete, queueDone, projection, presenter>>
+                   planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
+                   projection, presenter>>
 
 Claim(t, p) ==
     /\ eventState = "active"
     /\ <<t, p>> \notin active
     /\ active' = active \cup {<<t, p>>}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
-                   planComplete, queueDone, projection, presenter>>
+                   planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
+                   projection, presenter>>
 
 Resolve(t, p) ==
     /\ eventState \in {"active", "paused"}
     /\ <<t, p>> \in active
     /\ active' = active \ {<<t, p>>}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
-                   planComplete, queueDone, projection, presenter>>
+                   planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
+                   projection, presenter>>
+
+\* D-124: a track is settled when its last turn is resolved and its custody
+\* is final or retired. Claiming an unsettled track makes it a live turn.
+Settle(t) ==
+    /\ eventState = "active"
+    /\ t \notin settled
+    /\ \A p \in Participants : <<t, p>> \notin active
+    /\ settled' = settled \cup {t}
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
+                   confirmed, planComplete, queueDone, stopped, bad_finish, bad_stop,
+                   projection, presenter>>
 
 \* Rounds: the plan must have every round before the reveal (D-124 keeps this
 \* for rounds mode only).
@@ -107,27 +130,33 @@ CompletePlan ==
     /\ ~planComplete
     /\ planComplete' = TRUE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-                   confirmed, queueDone, projection, presenter>>
+                   confirmed, queueDone, settled, stopped, bad_finish, bad_stop,
+                   projection, presenter>>
 
-\* D-125: the host can stop a queue. It ends new offers, not the event.
+\* D-125, D-126: the host can stop a queue, also while the event is paused.
+\* It ends new offers, not the event.
 StopQueue ==
     /\ QueueMode
-    /\ eventState = "active"
+    /\ eventState \in {"active", "paused"}
     /\ ~queueDone
     /\ queueDone' = TRUE
+    /\ stopped' = TRUE
+    /\ bad_stop' = (bad_stop \/ eventState \notin {"active", "paused"})
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-                   confirmed, planComplete, projection, presenter>>
+                   confirmed, planComplete, settled, bad_finish, projection, presenter>>
 
-\* D-124: a queue is done when every turn is resolved and no offer is possible.
-\* The model reads "no assignment is active" as "every track finished".
+\* D-124: a queue is done when every track is settled and no offer is possible.
+\* Only an active event can finish its queue; a paused queue waits.
 FinishQueue ==
     /\ QueueMode
-    /\ eventState \in {"active", "paused"}
-    /\ active = {}
+    /\ eventState = "active"
+    /\ settled = Tracks
     /\ ~queueDone
     /\ queueDone' = TRUE
-    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
-                   planComplete, projection, presenter>>
+    /\ stopped' = FALSE
+    /\ bad_finish' = (bad_finish \/ eventState /= "active" \/ settled /= Tracks)
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
+                   confirmed, planComplete, settled, bad_stop, projection, presenter>>
 
 \* The one gate: no active assignment, and the mode's own finish condition.
 ReadyToPublish ==
@@ -142,7 +171,7 @@ HostPress ==
     /\ hostCommand' = TRUE
     /\ hostEligible' = ReadyToPublish
     /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete, queueDone,
-                   projection, presenter>>
+                   settled, stopped, bad_finish, bad_stop, projection, presenter>>
 
 \* One atomic publish. It checks the host command, the active assignments, and
 \* the mode's finish condition. The command token is consumed.
@@ -155,7 +184,8 @@ Publish ==
     /\ hostCommand' = FALSE
     /\ projection' = FullProjection
     /\ UNCHANGED <<hostAction, hostEligible, active, streamSafe, confirmed,
-                   planComplete, queueDone, presenter>>
+                   planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
+                   presenter>>
 
 \* A blocked host press is rejected. It consumes the command and the eligibility
 \* snapshot, so a later publish needs a new host press.
@@ -166,8 +196,8 @@ Reject ==
     /\ hostAction' = FALSE
     /\ hostCommand' = FALSE
     /\ hostEligible' = FALSE
-    /\ UNCHANGED <<eventState, active, streamSafe, confirmed,
-                   planComplete, queueDone, projection, presenter>>
+    /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete, queueDone,
+                   settled, stopped, bad_finish, bad_stop, projection, presenter>>
 
 \* Stream-safe can turn off before or after the publish, after a confirmation.
 ConfirmStreamSafeOff ==
@@ -175,7 +205,8 @@ ConfirmStreamSafeOff ==
     /\ ~confirmed
     /\ confirmed' = TRUE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-                   planComplete, queueDone, projection, presenter>>
+                   planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
+                   projection, presenter>>
 
 DisableStreamSafe ==
     /\ streamSafe
@@ -183,7 +214,8 @@ DisableStreamSafe ==
     /\ streamSafe' = FALSE
     /\ presenter' = FullProjection
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, confirmed,
-                   planComplete, queueDone, projection>>
+                   planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
+                   projection>>
 
 EnableStreamSafe ==
     /\ ~streamSafe
@@ -191,13 +223,15 @@ EnableStreamSafe ==
     /\ confirmed' = FALSE
     /\ presenter' = {}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active,
-                   planComplete, queueDone, projection>>
+                   planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
+                   projection>>
 
 Next ==
     \/ Pause
     \/ Resume
     \/ \E t \in Tracks, p \in Participants : Claim(t, p)
     \/ \E t \in Tracks, p \in Participants : Resolve(t, p)
+    \/ \E t \in Tracks : Settle(t)
     \/ CompletePlan
     \/ StopQueue
     \/ FinishQueue
@@ -249,6 +283,16 @@ PublishedImpliesPlanComplete ==
 PublishedImpliesQueueDone ==
     (eventState = "revealed" /\ QueueMode) => queueDone
 
+\* A finished queue has every track settled. A host stop may leave tracks out.
+QueueDoneImpliesStoppedOrSettled ==
+    queueDone => (stopped \/ settled = Tracks)
+
+\* D-124/D-126: only an active event can finish its queue, and the host can
+\* stop a queue only in an active or paused event.
+NoPausedFinish == ~bad_finish
+
+NoStopOutsidePauseOrActive == ~bad_stop
+
 TypeOK ==
     /\ eventState \in EventStates
     /\ hostAction \in BOOLEAN
@@ -259,6 +303,10 @@ TypeOK ==
     /\ confirmed \in BOOLEAN
     /\ planComplete \in BOOLEAN
     /\ queueDone \in BOOLEAN
+    /\ settled \subseteq Tracks
+    /\ stopped \in BOOLEAN
+    /\ bad_finish \in BOOLEAN
+    /\ bad_stop \in BOOLEAN
     /\ projection \subseteq AllFacts
     /\ presenter \subseteq AllFacts
 
@@ -271,4 +319,7 @@ Inv ==
     /\ StreamSafeDefault
     /\ PublishedImpliesPlanComplete
     /\ PublishedImpliesQueueDone
+    /\ QueueDoneImpliesStoppedOrSettled
+    /\ NoPausedFinish
+    /\ NoStopOutsidePauseOrActive
 =============================================================================

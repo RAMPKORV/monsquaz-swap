@@ -69,6 +69,8 @@ export type MissionControl = {
   holes?: LeftHole[];
   /** D-113: track code to seed owner name. The host UI never shows the code. */
   trackOwners?: Record<string, string>;
+  /** D-127: every participant name the snapshot can name. */
+  people?: string[];
 };
 
 /** One open starter pack review mark. The host keeps the seed or asks again. */
@@ -602,8 +604,6 @@ export type PersonRow = {
   late?: boolean;
   /** D-123: the person pressed Step in, so they rank higher for fill-ins. */
   stepIn?: boolean;
-  /** D-124: the planned exchange rounds that already hold this person's turn. */
-  plannedRounds?: number[];
   /** An open offer the person has not claimed yet. */
   offer?: {
     trackCode: string;
@@ -906,6 +906,9 @@ export type RevealPackage = {
   published: boolean;
   /** What stops a publish now, in plain words. Empty when it can publish. */
   publishBlockers?: PublishBlocker[];
+  /** D-127: every person the event names, so Hide names can mask a holder
+   * who has no seed, credit, or comment yet. */
+  people?: string[];
   album: RevealAlbumTrack[];
   /** The exact channel messages that the reveal sends, in order. */
   posts?: string[];

@@ -373,6 +373,20 @@
         "tone": "attention"
       },
       "passedTurns": [],
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana"
+      ],
       "queueOverview": null,
       "rounds": [
         {
@@ -911,19 +925,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -952,19 +953,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1000,17 +988,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1039,19 +1016,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1080,11 +1044,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1113,19 +1072,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1154,19 +1100,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1195,19 +1128,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1236,19 +1156,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1277,14 +1184,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1313,19 +1212,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1354,19 +1240,6 @@
             "reason": "No turn is due now."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -3285,6 +3158,20 @@
       "albumBytes": null,
       "eventName": "Night Shift Vol. 2",
       "eventState": "ScheduleReview",
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana"
+      ],
       "posts": [
         "Night Shift Vol. 2 — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep\n**Untitled · Sofía's track**\nStarted by Sofía\n**Untitled · Lena K's track**\nStarted by Lena K\n**Untitled · Hana's track**\nStarted by Hana\n**Untitled · Tomáš's track**\nStarted by Tomáš\n**Untitled · Ilya's track**\nStarted by Ilya\n**Untitled · Kwame's track**\nStarted by Kwame\n**Untitled · Noor's track**\nStarted by Noor\n**Untitled · Priya's track**\nStarted by Priya\n**Untitled · Mateus' track**\nStarted by Mateus\n**Untitled · Jonas' track**\nStarted by Jonas\n**Untitled · Aiko's track**\nStarted by Aiko"
       ],

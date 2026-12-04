@@ -538,6 +538,18 @@ export function MissionControlView({
               >
                 Resume
               </Button>
+              {/* D-126/D-127: a paused queue can still be stopped, and this
+                  page is where the host sees the frozen reveal gate. */}
+              {canStopQueue ? (
+                <Button
+                  variant="secondary"
+                  icon="stop"
+                  disabled={stopBusy}
+                  onClick={() => setConfirmStopQueue(true)}
+                >
+                  Stop the queue
+                </Button>
+              ) : null}
               <span className="field-help" id="pause-resume-help">
                 {event.pausedSecs != null
                   ? `Resume moves each open deadline later by ${formatDuration(event.pausedSecs)}.`

@@ -94,7 +94,7 @@ const rowMenuCases = [
     effect: /the bot sends one DM/i,
   },
   {
-    scenario: "?demo=1&state=not-started",
+    scenario: "?demo=1&state=join-phase",
     item: "Away dates (auto-resume)",
     effect: /Away dates for Noor/i,
   },
@@ -1258,7 +1258,7 @@ describe("App", () => {
   });
 
   it("does not make blocking away dates the primary action", async () => {
-    setUrl("?demo=1&view=people&state=not-started&dialog=away");
+    setUrl("?demo=1&view=people&state=join-phase&dialog=away");
     render(<App />);
     const dialog = await screen.findByRole("dialog", { name: /Away dates for/ });
     // Full coverage: adding dates blocks the schedule, so it is not primary.
@@ -1267,9 +1267,6 @@ describe("App", () => {
     expect(add).not.toHaveClass("button--primary");
     expect(
       within(dialog).getByText(/Everyone edits every round in this event, so an away date leaves/),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(/The plan already gives this person a turn in Rounds 2 to 12/),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     expect(dialog.textContent).not.toMatch(/database|UTC/);

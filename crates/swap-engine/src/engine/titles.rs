@@ -272,11 +272,12 @@ pub fn queue_title_deadline(db: &Db, event_id: &str) -> Result<Option<i64>, Engi
     queue_title_deadline_in(db.conn(), event_id)
 }
 
-/// True when the 24-hour title window has passed. The title stays advisory:
-/// the host may publish, and the final editor can still rename the track
-/// until the reveal (D-126, R7 host M6).
+/// True when the 24-hour title window has passed at the judgement clock. The
+/// title stays advisory: the host may publish, and the final editor can still
+/// rename the track until the reveal (D-126, R7 host M6).
 pub fn queue_title_window_passed(db: &Db, event_id: &str, now: i64) -> Result<bool, EngineError> {
-    Ok(queue_title_deadline_in(db.conn(), event_id)?.is_some_and(|due| now > due))
+    let clock = super::deadline_clock(db.conn(), event_id, now)?;
+    Ok(queue_title_deadline_in(db.conn(), event_id)?.is_some_and(|due| clock > due))
 }
 
 pub(crate) fn queue_title_deadline_in(
@@ -336,6 +337,11 @@ pub(crate) fn start_queue_title_round_in(
     let event = EventRepo::get(conn, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if super::parse_settings(&event)?.mode != Mode::Queue {
+        return Ok(Vec::new());
+    }
+    // A paused stop holds the title round until the resume, so the ask names
+    // the same time that the resume stores.
+    if event.state == EventState::Paused {
         return Ok(Vec::new());
     }
     if queue_title_deadline_in(conn, event_id)?.is_some() {

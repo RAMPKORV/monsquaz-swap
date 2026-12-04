@@ -10,7 +10,7 @@ use swap_db::backup::{
     Retention,
 };
 use swap_db::writer::{self, STALE_AFTER_SECS, TAKEOVER_CONFIRMATION, WriterLock, WriterState};
-use swap_db::{Db, EventRecord, EventRepo, PackRecord, PackRepo};
+use swap_db::{Connection, Db, EventRecord, EventRepo, PackRecord, PackRepo};
 
 const T0: i64 = 1_800_000_000;
 const ME: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -423,6 +423,86 @@ fn a_restore_moves_the_replaced_database_aside_and_records_an_audit_entry() {
     assert_eq!(action, "Backup restored");
     let previous = Db::open(kept.join("monsquaz.db")).unwrap();
     assert!(EventRepo::get(previous.conn(), "evt-2").unwrap().is_some());
+}
+
+// D-127: a stale staged WAL must never turn into the next staged copy. An
+// interrupted restore can leave `-wal` and `-shm` beside the temp database.
+#[test]
+fn a_stale_staged_wal_does_not_apply_to_a_later_restore() {
+    let fixture = Fixture::new();
+    fixture.add_event("evt-1", b"pack one");
+    let _first = fixture.backup(BackupKind::Manual, T0);
+    fixture.add_event("evt-2", b"pack two");
+    let second = fixture.backup(BackupKind::Manual, T0 + 10);
+
+    let stale = fixture.data.join("stale.db");
+    {
+        let holder = Connection::open(&stale).unwrap();
+        holder.pragma_update(None, "journal_mode", "WAL").unwrap();
+        holder.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
+        holder
+            .execute_batch(
+                "CREATE TABLE marker (value TEXT);
+                 INSERT INTO marker VALUES ('stale');",
+            )
+            .unwrap();
+        fs::copy(&stale, fixture.data.join("monsquaz.db.restore-tmp")).unwrap();
+        fs::copy(
+            fixture.data.join("stale.db-wal"),
+            fixture.data.join("monsquaz.db.restore-tmp-wal"),
+        )
+        .unwrap();
+    }
+
+    backup::restore_backup(
+        &fixture.root,
+        &second.id,
+        RESTORE_CONFIRMATION,
+        &fixture.data,
+        "monsquaz.db",
+        &fixture.blobs,
+        T0 + 20,
+    )
+    .unwrap();
+
+    let restored = Db::open(fixture.data.join("monsquaz.db")).unwrap();
+    assert!(EventRepo::get(restored.conn(), "evt-1").unwrap().is_some());
+    assert!(EventRepo::get(restored.conn(), "evt-2").unwrap().is_some());
+    let marker: i64 = restored
+        .conn()
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE name = 'marker'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(marker, 0, "the stale WAL must not apply");
+}
+
+#[test]
+fn removing_a_staged_restore_removes_its_wal_and_shm() {
+    let fixture = Fixture::new();
+    for suffix in ["", "-wal", "-shm"] {
+        fs::write(
+            fixture
+                .data
+                .join(format!("monsquaz.db.restore-tmp{suffix}")),
+            b"stale",
+        )
+        .unwrap();
+    }
+
+    backup::remove_staged_restore(&fixture.data, "monsquaz.db").unwrap();
+
+    for suffix in ["", "-wal", "-shm"] {
+        assert!(
+            !fixture
+                .data
+                .join(format!("monsquaz.db.restore-tmp{suffix}"))
+                .exists(),
+            "{suffix}"
+        );
+    }
 }
 
 // scenario: The host deletes every backup

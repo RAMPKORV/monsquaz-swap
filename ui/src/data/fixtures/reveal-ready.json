@@ -1113,6 +1113,20 @@
         "tone": "attention"
       },
       "passedTurns": [],
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana"
+      ],
       "queueOverview": null,
       "rounds": [
         {
@@ -1651,19 +1665,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1699,19 +1700,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1747,19 +1735,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1795,19 +1770,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1843,19 +1805,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1891,19 +1840,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1939,19 +1875,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1987,19 +1910,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2035,19 +1945,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2083,19 +1980,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2131,19 +2015,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2179,19 +2050,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -7884,6 +7742,20 @@
       "albumBytes": null,
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana"
+      ],
       "posts": [
         "Night Shift Vol. 2 — reveal\n**Ninth Order**\nStarted by Zeynep · edited by R2 Noor · R3 Priya · R4 Tomáš · R5 Lena K · R6 Hana · R7 Aiko · R8 Jonas · R9 Mateus · R10 Sofía · R11 Ilya · R12 Kwame\n**Sawtooth Sunrise**\nStarted by Sofía · edited by R2 Priya · R3 Zeynep · R4 Noor · R5 Kwame · R6 Tomáš · R7 Mateus · R8 Hana · R9 Ilya · R10 Aiko · R11 Lena K · R12 Jonas\n**Chip Lullaby**\nStarted by Lena K · edited by R2 Hana · R3 Jonas · R4 Ilya · R5 Mateus · R7 Tomáš · R8 Priya · R9 Noor · R10 Kwame · R11 Zeynep · R12 Aiko · 1 skipped turn\n**Pattern Zero**\nStarted by Hana · edited by R2 Kwame · R3 Ilya · R4 Jonas · R5 Priya · R6 Zeynep · R7 Sofía · R8 Noor · R9 Aiko · R10 Mateus · R11 Tomáš · R12 Lena K\n**Midnight Draft**\nStarted by Tomáš · edited by R2 Zeynep · R3 Noor · R4 Sofía · R5 Ilya · R6 Aiko · R7 Kwame · R8 Mateus · R9 Priya · R10 Lena K · R11 Jonas · R12 Hana\n  Zeynep: The bassline answer in the second half is the best thing I heard all week.\n**Paper Lanterns**\nStarted by Ilya · edited by R2 Mateus · R3 Aiko · R4 Lena K · R5 Noor · R6 Jonas · R7 Hana · R8 Sofía · R9 Kwame · R10 Zeynep · R11 Priya · R12 Tomáš\n**Vector Rain**\nStarted by Kwame · edited by R2 Jonas · R3 Hana · R4 Mateus · R5 Aiko · R6 Lena K · R7 Noor · R8 Zeynep · R9 Tomáš · R10 Ilya · R11 Sofía · R12 Priya\n**Low Tide Loader**\nStarted by Noor · edited by R2 Sofía · R3 Tomáš · R4 Priya · R5 Zeynep · R6 Mateus · R7 Lena K · R8 Kwame · R9 Jonas · R10 Hana · R11 Aiko · R12 Ilya\n**Static Bloom**\nStarted by Priya · edited by R2 Tomáš · R3 Sofía · R4 Zeynep · R5 Hana · R6 Noor · R7 Ilya · R8 Aiko · R9 Lena K · R10 Jonas · R11 Kwame · R12 Mateus\n**Tracker Ghosts**\nStarted by Mateus · edited by R2 Aiko · R3 Lena K · R4 Kwame · R5 Sofía · R6 Ilya · R7 Jonas · R8 Tomáš · R9 Hana · R10 Priya · R11 Noor · R12 Zeynep",
         "Night Shift Vol. 2 — reveal (continued)\n**Neon Orchard**\nStarted by Jonas · edited by R3 Mateus · R4 Aiko · R5 Tomáš · R6 Kwame · R7 Priya · R8 Lena K · R9 Zeynep · R10 Noor · R11 Hana · R12 Sofía · 1 skipped turn\n**Glass Elevator**\nStarted by Aiko · edited by R2 Lena K · R3 Kwame · R4 Hana · R5 Jonas · R6 Priya · R7 Zeynep · R8 Ilya · R9 Sofía · R10 Tomáš · R11 Mateus · R12 Noor"

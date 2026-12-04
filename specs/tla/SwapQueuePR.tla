@@ -5,11 +5,12 @@
 \* cases.
 EXTENDS Naturals, TLC
 CONSTANTS Participants, Tracks, NoTrack, ClaimWindow,
-          ClaimsPerParticipant, MaxTime, Left, FillIns
+          ClaimsPerParticipant, MaxTime, AutoSkipGrace, Left, FillIns
 VARIABLES offered, claimed, seen, expired, due, claim_at, self_paused,
           readiness, bad_ready_offer, bad_paused_wave, bad_last_resort,
           eventState, now, autoSkip, decision, bad_silent_move,
-          done, moved, bad_replace
+          done, moved, bad_replace, pauseBegan, bad_expiry_paused,
+          bad_decision_paused, bad_skip_grace
 INSTANCE SwapQueue WITH
     Owner <-
         [t \in Tracks |->

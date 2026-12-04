@@ -161,8 +161,9 @@ These rules have no setting (D-117, D-118):
   The app compares the
   samples of each Round 1 track with the pack. When they differ, the host gets
   a review card: Keep it or Ask for a new file. The app never refuses a file
-  by itself (D-120). After Round 1 closes, the Ask for a new file action is
-  disabled with the reason; the host reopens Round 1 first (D-125).
+  by itself (D-120). A paused signup still accepts a held late seed (D-126).
+  After Round 1 closes, the Ask for a new file action is blocked with the
+  reason; the host reopens Round 1 first (D-125).
 - **File formats.** Without a module template, each track keeps the format of
   its seed. The default set is `.it`, `.mptm`, `.xm`, `.mod`, `.s3m`, `.mtm`,
   `.669`, `.wav`, `.flac`, and `.mp3`. The largest file is 20 MiB.

@@ -13,8 +13,8 @@ use swap_db::{
 };
 use swap_engine::{
     EngineError, EventSettings, LeaveActor, Mode, RemoveReason, add_availability, cancel_restore,
-    leave_event, link_accounts, remove_availability, remove_event, request_restore,
-    unlink_accounts,
+    leave::restore_removed, leave_event, link_accounts, remove_availability, remove_event,
+    request_restore, unlink_accounts,
 };
 use tauri::{AppHandle, Manager};
 
@@ -158,6 +158,33 @@ pub async fn host_restore_participant(
 pub(super) fn restore_participant(db: &Db, user_id: &str) -> Result<PeopleDataDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     request_restore(db, &event.id, user_id, now_secs()).map_err(|error| error.to_string())?;
+    people_data(db)
+}
+
+/// D-127: the host undoes a removal. A blocked person must be unblocked
+/// first (D-110); the engine refuses that case.
+#[tauri::command]
+pub async fn host_restore_removed(
+    app: AppHandle,
+    user_id: String,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let people = restore_removed_participant(&db, &user_id)?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(people)
+    })
+    .await
+}
+
+pub(super) fn restore_removed_participant(db: &Db, user_id: &str) -> Result<PeopleDataDto, String> {
+    let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+    restore_removed(db, &event.id, user_id, now_secs()).map_err(|error| match error {
+        EngineError::Blocked => "Unblock this person in Settings first.".to_string(),
+        EngineError::ParticipantNotRemoved => "This person is not removed.".to_string(),
+        other => other.to_string(),
+    })?;
     people_data(db)
 }
 
@@ -517,24 +544,6 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         AssignmentRepo::list_active(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let all_assignments =
         AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
-    // D-124: the away dialog names the planned rounds that already hold this
-    // person's turn. The plan stores exchange indexes; the host reads rounds.
-    let mut planned_rounds: std::collections::HashMap<String, Vec<u32>> =
-        std::collections::HashMap::new();
-    if let Some(plan) = PlanRepo::latest(db.conn(), &event.id).map_err(|error| error.to_string())? {
-        for assignment in PlanRepo::list_assignments(db.conn(), &event.id, plan.version)
-            .map_err(|error| error.to_string())?
-        {
-            let rounds = planned_rounds.entry(assignment.participant_id).or_default();
-            let round = assignment.round + 2;
-            if !rounds.contains(&round) {
-                rounds.push(round);
-            }
-        }
-    }
-    for rounds in planned_rounds.values_mut() {
-        rounds.sort_unstable();
-    }
     let overdue: Vec<&str> = active
         .iter()
         .filter(|assignment| assignment.status == AssignmentStatus::Overdue)
@@ -565,10 +574,6 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 late: overdue.contains(&participant.user_id.as_str()),
                 step_in: ParticipantRepo::step_in(db.conn(), &event.id, &participant.user_id)
                     .unwrap_or(false),
-                planned_rounds: planned_rounds
-                    .get(&participant.user_id)
-                    .cloned()
-                    .unwrap_or_default(),
                 offer: active
                     .iter()
                     .filter(|assignment| assignment.participant_id == participant.user_id)
@@ -1152,35 +1157,6 @@ mod tests {
     use swap_db::{AssignmentRepo, AuditRepo, FileRepo, ParticipantRepo, PlanRepo, TrackRepo};
     use swap_engine::open_round;
 
-    // D-124: the away dialog names the planned rounds that already hold this
-    // person's turn.
-    // scenario: The away dialog names the planned rounds that hold a turn
-    #[test]
-    fn a_person_row_lists_the_planned_rounds_that_hold_a_turn() {
-        let (db, directory, _event_id) = running_event("away-planned-rounds", "Strict");
-        let rows = people_data(&db).unwrap().rows;
-        let row = rows
-            .iter()
-            .find(|row| row.id == "u-ana")
-            .expect("Ana is a participant");
-        assert!(
-            !row.planned_rounds.is_empty(),
-            "the plan gives Ana turns: {:?}",
-            row.planned_rounds
-        );
-        assert!(
-            row.planned_rounds.iter().all(|round| *round >= 2),
-            "a planned turn reads as its exchange round: {:?}",
-            row.planned_rounds
-        );
-        let mut sorted = row.planned_rounds.clone();
-        sorted.sort_unstable();
-        sorted.dedup();
-        assert_eq!(row.planned_rounds, sorted, "one entry per round");
-        drop(db);
-        fs::remove_dir_all(directory).unwrap();
-    }
-
     // scenario: The host sees who will step in
     #[test]
     fn a_person_who_stepped_in_is_marked_on_their_row() {
@@ -1253,6 +1229,42 @@ mod tests {
             entries
                 .iter()
                 .any(|entry| entry.action == "Participant left")
+        );
+    }
+
+    // D-127: a mistaken removal is reversible by the host. A blocked person
+    // stays out until the host unblocks them.
+    #[test]
+    fn the_host_restores_a_removed_person() {
+        let (db, _directory) = test_db("restore-removed");
+        let draft = EventDraftDto {
+            name: "Restore Removal".to_string(),
+            ..default_draft()
+        };
+        let created = create_host_event(&db, draft).unwrap();
+        seed_person(&db, &created.id, "u-alice", "Alice");
+        let event = current_event(&db).unwrap().unwrap();
+        remove_event(&db, &event.id, "u-alice", RemoveReason::Other, now_secs()).unwrap();
+        let removed = people_data(&db).unwrap();
+        let row = removed
+            .rows
+            .iter()
+            .find(|row| row.id == "u-alice")
+            .expect("Alice is in the participant list");
+        assert_eq!(row.status, "Removed");
+
+        let restored = restore_removed_participant(&db, "u-alice").unwrap();
+        let row = restored
+            .rows
+            .iter()
+            .find(|row| row.id == "u-alice")
+            .expect("Alice is in the participant list");
+        assert_eq!(row.status, "Ready");
+        let entries = audit_log(&db, &SettingsDto::default()).unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.action == "Participant restored")
         );
     }
 

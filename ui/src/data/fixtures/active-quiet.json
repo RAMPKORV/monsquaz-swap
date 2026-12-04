@@ -744,6 +744,20 @@
         "tone": "attention"
       },
       "passedTurns": [],
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana"
+      ],
       "queueOverview": null,
       "rounds": [
         {
@@ -1282,19 +1296,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1330,19 +1331,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1378,19 +1366,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1426,19 +1401,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1474,19 +1436,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1522,19 +1471,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1570,19 +1506,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1618,19 +1541,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1666,19 +1576,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1714,19 +1611,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1762,19 +1646,6 @@
             "reason": "This turn is closed."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1810,19 +1681,6 @@
             "reason": "The file is already in."
           },
           "offer": null,
-          "plannedRounds": [
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
-          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -4331,6 +4189,20 @@
       "albumBytes": null,
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
+      "people": [
+        "Noor",
+        "Mateus",
+        "Aiko",
+        "Lena K",
+        "Kwame",
+        "Sofía",
+        "Ilya",
+        "Priya",
+        "Jonas",
+        "Zeynep",
+        "Tomáš",
+        "Hana"
+      ],
       "posts": [
         "Night Shift Vol. 2 — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep · edited by R2 Noor · R3 Priya\n**Sawtooth Sunrise**\nStarted by Sofía · edited by R2 Priya · 1 skipped turn\n**Chip Lullaby**\nStarted by Lena K · edited by R2 Hana · R3 Jonas\n**Untitled · Hana's track**\nStarted by Hana · edited by R2 Kwame · R3 Ilya\n**Midnight Draft**\nStarted by Tomáš · edited by R2 Zeynep · R3 Noor\n**Untitled · Ilya's track**\nStarted by Ilya · edited by R2 Mateus · R3 Aiko\n**Vector Rain**\nStarted by Kwame · edited by R2 Jonas · R3 Hana\n**Low Tide Loader**\nStarted by Noor · edited by R2 Sofía · 1 skipped turn\n**Static Bloom**\nStarted by Priya · edited by R2 Tomáš · R3 Sofía\n**Tracker Ghosts**\nStarted by Mateus · edited by R2 Aiko · R3 Lena K\n**Untitled · Jonas' track**\nStarted by Jonas · edited by R3 Mateus · 1 skipped turn\n**Glass Elevator**\nStarted by Aiko · edited by R2 Lena K · R3 Kwame"
       ],

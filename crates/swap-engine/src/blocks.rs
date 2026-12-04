@@ -197,6 +197,16 @@ pub fn block(db: &Db, request: &BlockRequest<'_>, now: i64) -> Result<BlockOutco
             ) {
                 remove_in(&transaction, &event.id, account, RemoveReason::Other, now)?;
                 outcome.removed.push(account.clone());
+            } else if participant.membership == Membership::Left {
+                // D-110/D-127: a block beats a pending restore. Cancel the
+                // ask, close its card, and drop the unsent restore DM.
+                crate::leave::cancel_restore_in(
+                    &transaction,
+                    &event.id,
+                    account,
+                    now,
+                    "the person is blocked",
+                )?;
             }
             if request.hide_credit {
                 HiddenCreditRepo::hide(&transaction, &event.id, account, now)?;

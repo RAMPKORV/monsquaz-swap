@@ -560,6 +560,7 @@ pub(super) fn reveal_package_dto(
             published: false,
             publish_blockers: Vec::new(),
             album: Vec::new(),
+            people: Vec::new(),
             posts: Vec::new(),
             album_bytes: None,
             upload_limit: swap_discord::UPLOAD_LIMIT_BYTES,
@@ -595,11 +596,19 @@ pub(super) fn reveal_package_dto(
     let album_bytes = reveal_zip(db, store, &event.id)
         .ok()
         .map(|zip| zip.len() as u64);
+    // D-127: Hide names masks a blocker that names a holder who never seeded
+    // and never submitted, so the mask set carries every participant.
+    let people = ParticipantRepo::list_for_event(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .map(|participant| participant.display_name)
+        .collect();
     Ok(RevealPackageDto {
         event_name: package.event_name,
         event_state: format!("{:?}", package.event_state),
         published: package.published,
         publish_blockers,
+        people,
         album: package
             .album
             .into_iter()

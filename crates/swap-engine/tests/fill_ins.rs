@@ -16,12 +16,11 @@ use swap_engine::{
     LeaveActor, PassthroughPreparer, SubmitRequest, assign_fill_in, claim,
     create_event_with_secret, event_status, fill_in_available, fill_in_candidates, fill_in_review,
     generate_schedule, join_with_seed, leave_event, lock_roster, move_round_deadline, open_round,
-    open_seed_round, participant_schedule, pass_fill_in_unchanged, pause_event, reveal_package,
-    round_holes, set_track_title, skip, start_event, start_event_accepting_gaps,
+    open_seed_round, participant_schedule, pass_fill_in_unchanged, pause_event, resume_event,
+    reveal_package, round_holes, set_track_title, skip, start_event, start_event_accepting_gaps,
     start_fill_in_list, submit, tick_deadlines,
 };
 use swap_files::BlobStore;
-
 const EVENT: &str = "evt-1";
 const SECRET: &str = "0000000000000000000000000000002a";
 const T0: i64 = 1_000;
@@ -517,6 +516,42 @@ fn a_pause_freezes_a_manual_fill_in() {
         assign_fill_in(&fixture.db, EVENT, &track, 2, "volunteer", None, T4 + 10),
         Err(EngineError::WrongEventState { .. })
     ));
+}
+
+// D-126: a pause holds the automatic chain and the host list. The offer goes
+// out once after the resume, with the resume as its clock.
+#[test]
+fn a_pause_holds_an_auto_chain_offer_until_the_resume() {
+    let fixture = Fixture::started(4, flow(FillInFlow::AutoChain));
+    add_fill_in(&fixture.db, "volunteer");
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (holder, _, track) = round_zero[0].clone();
+    pause_event(&fixture.db, EVENT, T4 + 1).unwrap();
+    skip(&fixture.db, EVENT, &holder, T4 + 2).unwrap();
+    assert!(
+        fill_in_offer(&fixture.db, &track).is_none(),
+        "a paused event sends no offer"
+    );
+    assert!(matches!(
+        start_fill_in_list(
+            &fixture.db,
+            EVENT,
+            &track,
+            2,
+            &["volunteer".to_string()],
+            T4 + 3,
+        ),
+        Err(EngineError::WrongEventState { .. })
+    ));
+    resume_event(&fixture.db, EVENT, T4 + 100).unwrap();
+    tick_deadlines(&fixture.db, T4 + 101).unwrap();
+    let (_, offer_id) = fill_in_offer(&fixture.db, &track).expect("the resumed tick offers once");
+    let offer = AssignmentRepo::get(fixture.db.conn(), &offer_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(offer.offered_at, T4 + 101);
+    assert_eq!(offer.claim_deadline_at, Some(T4 + 101 + 6 * 3_600));
+    assert_eq!(offer.due_at, Some(T4 + 101 + DAY));
 }
 
 fn candidate_ids(fixture: &Fixture, track: &str) -> Vec<String> {

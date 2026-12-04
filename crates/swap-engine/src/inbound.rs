@@ -14,8 +14,8 @@ use async_trait::async_trait;
 use swap_core::RoundStatus;
 use swap_db::{
     AssignmentRepo, AuditRepo, Db, DeadlineRepo, DeliveryRepo, DmCursorRepo, EventRepo,
-    FallbackThreadRepo, MetaRepo, ProcessedAttachmentRepo, RoundRepo, SeedRefusalRecord,
-    SeedRefusalRepo, TrackRepo,
+    FallbackThreadRepo, HostDecisionRepo, MetaRepo, ProcessedAttachmentRepo, RoundRepo,
+    SeedRefusalRecord, SeedRefusalRepo, TrackRepo,
 };
 use swap_discord::{
     Action, AttachmentError, AttachmentFetcher, Button, ButtonStyle, CustomId, DiscordChannelId,
@@ -528,6 +528,13 @@ impl InboundService {
             .await
         {
             Ok(messages) => messages,
+            Err(error) if permanent_backfill_error(&error) => {
+                // A deleted or unreadable thread cannot come back. Release
+                // the person instead of retrying this thread forever.
+                eprintln!("thread backfill gave up for one participant: {error}");
+                self.finish_backfill_user(user_id);
+                return Some(0);
+            }
             Err(error) => {
                 eprintln!("thread backfill failed for one participant: {error}");
                 return None;
@@ -535,6 +542,16 @@ impl InboundService {
         };
         let mut handled = 0;
         for message in messages {
+            // Only the thread's participant may add a file. A host or another
+            // member who can post in the private thread does not become the
+            // participant.
+            if message
+                .author_id
+                .as_ref()
+                .is_some_and(|author| author.0 != user_id)
+            {
+                continue;
+            }
             // D-123: in a thread the bot sees a link only when the message
             // mentions it and holds nothing else. Read that link after a
             // restart like the live path does (D-124).
@@ -632,9 +649,20 @@ impl InboundService {
             let thread_ok = thread_handled.is_some();
             report.handled += thread_handled.unwrap_or(0);
             let user = DiscordUserId::new(user_id.clone());
+            // R8: read at or after the cursor, not strictly after it. The
+            // cursor can name a multi-file message whose later files had not
+            // run before a crash; the processed-attachment ledger skips the
+            // files that were stored.
             let after = cursor
                 .and_then(|row| row.last_seen_message_id.as_ref())
-                .map(MessageId::new);
+                .map(|id| {
+                    let before = id
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|value| *value > 0)
+                        .map(|value| MessageId::new((value - 1).to_string()));
+                    before.unwrap_or_else(|| MessageId::new(id.clone()))
+                });
             let messages = match self.discord.fetch_dm_after(&user, after.as_ref()).await {
                 Ok(messages) => messages,
                 Err(error) => {
@@ -1074,7 +1102,10 @@ impl InboundService {
         if round.status != RoundStatus::Open && !seed_in {
             return Ok(false);
         }
-        let deadline = round.deadline_at.unwrap_or(now);
+        let clock = crate::engine::deadline_clock(db.conn(), event_id, now)
+            .map_err(|error| error.to_string())?;
+        let shift = (now - clock).max(0);
+        let deadline = round.deadline_at.unwrap_or(now) + shift;
         let filename =
             match EventRepo::get(db.conn(), event_id).map_err(|error| error.to_string())? {
                 Some(event) => {
@@ -1089,7 +1120,7 @@ impl InboundService {
             caption: if seed_in {
                 crate::engine::pack_after_file_caption(&filename, &settings.track_extensions())
             } else {
-                pack_caption(&filename, deadline, now, &settings.track_extensions())
+                pack_caption(&filename, deadline, clock, &settings.track_extensions())
             },
             filename,
         };
@@ -1115,20 +1146,15 @@ impl InboundService {
             FallbackThreadRepo::participant_for_thread(db.conn(), &channel_id.0)
                 .map_err(|error| error.to_string())?
         };
-        let Some((event_id, owner)) = mapped else {
+        let Some((_event_id, owner)) = mapped else {
             return Ok(());
         };
         if owner != user_id.0 {
             return Ok(());
         }
-        let open = {
-            let db = self.lock();
-            event_takes_files(db.conn(), &event_id)?
-        };
-        if !open {
-            return Ok(());
-        }
-        // R4 participant S4: a thread has no DM cursor.
+        // A file in the thread takes the same path as a DM file, so a Draft
+        // event, a closed round, or a removed person gets the same answer
+        // instead of silence. The thread has no DM cursor.
         self.attachment(
             &user_id.0,
             &channel_id.0,
@@ -1140,51 +1166,55 @@ impl InboundService {
         .await
     }
 
-    /// D-121: a link counts as a file only while Round 1 is open (a seed or
-    /// a join by seed) or from a person who holds a turn that takes a file.
-    /// The check runs before any download, so a stranger cannot make the
-    /// host computer contact a server.
-    fn link_allowed(&self, user_id: &str) -> Result<bool, String> {
+    /// The reason a link cannot take a file now, or `None`. It mirrors
+    /// `submit_inner`: a submitted turn past its deadline does not download
+    /// just as it does not store, and a track that moved on refuses too. The
+    /// copy then matches the attachment path.
+    fn link_refusal(
+        &self,
+        event: &swap_db::EventRecord,
+        assignment: &swap_db::AssignmentRecord,
+        message_id: &str,
+    ) -> Result<Option<EngineError>, String> {
         let db = self.lock();
         let conn = db.conn();
-        let round_one_open = |event_id: &str| -> Result<bool, String> {
-            Ok(RoundRepo::get(conn, event_id, 1)
+        if assignment.status == swap_core::AssignmentStatus::Submitted
+            && AssignmentRepo::has_later_turn(
+                conn,
+                &event.id,
+                &assignment.track_code,
+                assignment.round,
+            )
+            .map_err(|error| error.to_string())?
+        {
+            return Ok(Some(EngineError::TurnMovedOn(crate::copy::turn_name(
+                conn, assignment,
+            ))));
+        }
+        // D-126: the pause clock judges the message's own send time.
+        let clock = crate::engine::deadline_clock(conn, &event.id, self.now())
+            .map_err(|error| error.to_string())?;
+        let sent_at = message_sent_at(message_id)
+            .map_or(self.now(), |sent_at| sent_at.min(self.now()))
+            .min(clock);
+        let past_deadline =
+            EventRepo::round_model(conn, &event.id).map_err(|error| error.to_string())? == 1
+                && assignment
+                    .due_at
+                    .is_some_and(|due_at| sent_at > due_at + crate::clock::CLOCK_SKEW_SECS);
+        if past_deadline
+            && assignment.status != swap_core::AssignmentStatus::Claimed
+            && HostDecisionRepo::open_for_assignment(conn, &assignment.id, "overdue")
                 .map_err(|error| error.to_string())?
-                .is_some_and(|round| round.status == RoundStatus::Open))
-        };
-        if let Some(event) = EventRepo::signup_event(conn).map_err(|error| error.to_string())?
-            && round_one_open(&event.id)?
+                .is_none()
+            && !crate::engine::is_held(
+                &crate::engine::outage_holds(conn, &event.id).map_err(|error| error.to_string())?,
+                assignment.due_at,
+            )
         {
-            return Ok(true);
+            return Ok(Some(EngineError::DeadlinePassed));
         }
-        if let Some(event) =
-            EventRepo::open_for_user(conn, user_id).map_err(|error| error.to_string())?
-            && round_one_open(&event.id)?
-        {
-            return Ok(true);
-        }
-        let Some(event) =
-            EventRepo::active_for_user(conn, user_id).map_err(|error| error.to_string())?
-        else {
-            return Ok(false);
-        };
-        if AssignmentRepo::list_active(conn, &event.id)
-            .map_err(|error| error.to_string())?
-            .iter()
-            .any(|assignment| assignment.participant_id == user_id)
-        {
-            return Ok(true);
-        }
-        // A submitted turn takes a newer file while its track waits (D-121
-        // amendment), so a link for it can download too.
-        let Some(latest) = AssignmentRepo::latest_for_participant(conn, &event.id, user_id)
-            .map_err(|error| error.to_string())?
-        else {
-            return Ok(false);
-        };
-        Ok(latest.status == swap_core::AssignmentStatus::Submitted
-            && !AssignmentRepo::has_later_turn(conn, &event.id, &latest.track_code, latest.round)
-                .map_err(|error| error.to_string())?)
+        Ok(None)
     }
 
     /// A message with no visible file in a private fallback thread (D-121).
@@ -1733,21 +1763,37 @@ impl InboundService {
         }
 
         // D-121, D-122: the bot downloads a link only for a turn that can
-        // take a file. A submitted turn whose track went on gets the answer
-        // that an attachment gets, with no download.
-        if attachment.is_link() && !self.link_allowed(user_id)? {
-            let turn = {
-                let db = self.lock();
-                crate::copy::turn_name(db.conn(), &assignment)
-            };
-            self.notify(
-                user_id,
-                &submit_message(&EngineError::TurnMovedOn(turn), &settings),
-            )
-            .await;
+        // take a file. The same reason as the attachment path decides, so a
+        // submitted turn past its deadline is not fetched.
+        if attachment.is_link()
+            && let Some(error) = self.link_refusal(&event, &assignment, message_id)?
+        {
+            self.notify(user_id, &submit_message(&error, &settings))
+                .await;
             self.mark_processed(user_id, message_id, &attachment.id)?;
             record(message_id)?;
             return Ok(());
+        }
+        // R8 link order: a file is stored by the time its message was sent,
+        // never by the time the download finished. An older message cannot
+        // replace a newer file, so a slow link cannot overwrite a newer
+        // attachment that arrived meanwhile.
+        let source_sent = message_sent_at(message_id);
+        let stale = {
+            let db = self.lock();
+            let latest = latest_file_source(db.conn(), &event.id, &assignment.track_code)
+                .map_err(|error| error.to_string())?;
+            source_is_older(source_sent, latest)
+        };
+        if stale {
+            self.notify(user_id, OLDER_FILE_TEXT).await;
+            self.mark_processed(user_id, message_id, &attachment.id)?;
+            record(message_id)?;
+            return Ok(());
+        }
+        enum FileAttempt {
+            Stored,
+            Stale,
         }
         let (bytes, filename) = match self
             .download(user_id, &event.id, attachment, &settings)
@@ -1777,10 +1823,15 @@ impl InboundService {
         let user = user_id.to_string();
         let source_message = message_id.to_string();
         let source_attachment = attachment.id.clone();
+        let track_code = assignment.track_code.clone();
         let sender_names = author.names();
         let now = self.now();
         let outcome = tokio::task::spawn_blocking(move || {
             let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let latest = latest_file_source(db.conn(), &event_id, &track_code)?;
+            if source_is_older(source_sent, latest) {
+                return Ok(FileAttempt::Stale);
+            }
             let sender_names: Vec<&str> = sender_names.iter().map(String::as_str).collect();
             submit_attachment(
                 &db,
@@ -1798,15 +1849,25 @@ impl InboundService {
                     sender_names: &sender_names,
                 },
                 now,
-            )
+            )?;
+            if let Some(sent_at) = source_sent {
+                remember_file_source(db.conn(), &event_id, &track_code, sent_at)?;
+            }
+            Ok(FileAttempt::Stored)
         })
         .await
         .map_err(|error| error.to_string())?;
 
         match outcome {
-            Ok(_) | Err(EngineError::AttachmentAlreadyProcessed) => {
+            Ok(FileAttempt::Stored) | Err(EngineError::AttachmentAlreadyProcessed) => {
                 record(message_id)?;
                 self.refresh_track_card(&event.id, user_id).await;
+                Ok(())
+            }
+            Ok(FileAttempt::Stale) => {
+                self.notify(user_id, OLDER_FILE_TEXT).await;
+                self.mark_processed(user_id, message_id, &attachment.id)?;
+                record(message_id)?;
                 Ok(())
             }
             Err(error) if terminal_submit(&error) => {
@@ -1906,6 +1967,11 @@ impl InboundService {
                     } else {
                         None
                     };
+                    let (clock, shift) = {
+                        let db = self.lock();
+                        let clock = self.judgement_clock(db.conn(), &open.id)?;
+                        (clock, self.now() - clock)
+                    };
                     let mut content = crate::copy::joined_phase(crate::copy::JoinPhase {
                         state: open.state,
                         open_round: open_round.as_ref(),
@@ -1914,10 +1980,8 @@ impl InboundService {
                         has_seed: owned.is_some(),
                         replaceable: participant.membership == swap_core::Membership::Seeded,
                         may_seed: !fill_in,
-                        now: {
-                            let db = self.lock();
-                            self.judgement_clock(db.conn(), &open.id)?
-                        },
+                        now: clock,
+                        shift,
                     });
                     if fill_in && owned.is_none() {
                         content.push(' ');
@@ -1935,17 +1999,6 @@ impl InboundService {
             };
             if removed.is_some() {
                 self.notify(user_id, crate::leave::REMOVED_REPLY).await;
-                return Ok(());
-            }
-            // R7 participant S8: a left person who lost the receipt still
-            // reads the route back and gets the one restore button.
-            if let Some(left) = self.left_event(user_id)? {
-                self.reply(
-                    interaction,
-                    crate::copy::LEFT_RESTORE,
-                    crate::delivery::restore_ask_button(&left.id),
-                )
-                .await;
                 return Ok(());
             }
             self.notify(user_id, crate::copy::join_refused_closed())
@@ -2002,6 +2055,11 @@ impl InboundService {
                     RoundRepo::open_for_event(db.conn(), &event.id)
                         .map_err(|error| error.to_string())?
                 };
+                let (clock, shift) = {
+                    let db = self.lock();
+                    let clock = self.judgement_clock(db.conn(), &event.id)?;
+                    (clock, self.now() - clock)
+                };
                 let content = crate::copy::joined_phase(crate::copy::JoinPhase {
                     state: event.state,
                     open_round: open_round.as_ref(),
@@ -2016,10 +2074,8 @@ impl InboundService {
                     has_seed: owned,
                     replaceable: membership == swap_core::Membership::Seeded,
                     may_seed: true,
-                    now: {
-                        let db = self.lock();
-                        self.judgement_clock(db.conn(), &event.id)?
-                    },
+                    now: clock,
+                    shift,
                 });
                 self.notify_ask(user_id, &crate::copy::name_event(&event.name, &content))
                     .await;
@@ -2029,15 +2085,9 @@ impl InboundService {
                 self.notify(user_id, crate::leave::REMOVED_REPLY).await;
                 return Ok(());
             }
-            Some(swap_core::Membership::Left) => {
-                self.reply(
-                    interaction,
-                    crate::copy::LEFT_RESTORE,
-                    crate::delivery::restore_ask_button(&event.id),
-                )
-                .await;
-                return Ok(());
-            }
+            // The slash-command gate answers a left person before this
+            // handler runs, so this arm must not reply again.
+            Some(swap_core::Membership::Left) => return Ok(()),
             Some(swap_core::Membership::SignedUp) | None => {}
         }
         let settings: EventSettings =
@@ -2373,6 +2423,14 @@ impl InboundService {
     /// deadline at its pause start (D-126).
     fn judgement_clock(&self, conn: &swap_db::Connection, event_id: &str) -> Result<i64, String> {
         crate::engine::deadline_clock(conn, event_id, self.now()).map_err(|error| error.to_string())
+    }
+
+    /// The judgement clock and the pause shift that the displayed deadlines
+    /// carry while the event is paused.
+    fn judgement_time(&self, event_id: &str) -> Result<(i64, i64), String> {
+        let db = self.lock();
+        let clock = self.judgement_clock(db.conn(), event_id)?;
+        Ok((clock, (self.now() - clock).max(0)))
     }
 
     /// True when the offer that a button names is still open to this person:
@@ -2951,9 +3009,10 @@ impl InboundService {
             return Ok(());
         };
         if self.extensions_left(&turn.id)? <= 0 {
+            let (clock, _) = self.judgement_time(event_id)?;
             self.reply(
                 interaction,
-                &crate::copy::no_more_extensions(self.turn_of(&turn), due_at, self.now()),
+                &crate::copy::no_more_extensions(self.turn_of(&turn), due_at, self.now(), clock),
                 Vec::new(),
             )
             .await;
@@ -3030,23 +3089,26 @@ impl InboundService {
             let db = self.lock();
             crate::engine::request_extension(&db, event_id, user_id, 6, self.now(), false)
         };
+        let (clock, shift) = self.judgement_time(event_id)?;
         let content = match outcome {
             Ok(outcome) => match outcome.status {
                 crate::engine::ExtensionStatus::Approved => {
                     let due = outcome.due_at.unwrap_or(due_at);
                     let left = self.extensions_left(&turn.id)?;
                     format!(
-                        "{}: 6 more hours. Due <t:{due}:f>. {}",
+                        "{}: 6 more hours. Due <t:{}:f>. {}",
                         self.turn_of(&turn).your_start(),
+                        due + shift,
                         crate::copy::extension_budget(left)
                     )
                 }
                 crate::engine::ExtensionStatus::PendingHost => {
                     let due = outcome.due_at.unwrap_or(due_at);
                     // S6: a deadline that already passed does not "stay".
-                    let asked = if due > self.now() {
+                    let asked = if due > clock {
                         format!(
-                            "Your request for 6 more hours went to the host. Your deadline stays <t:{due}:f> until they answer."
+                            "Your request for 6 more hours went to the host. Your deadline stays <t:{}:f> until they answer.",
+                            due + shift
                         )
                     } else {
                         "Your request for 6 more hours went to the host. Send your file here as soon as you can.".to_string()
@@ -3057,9 +3119,14 @@ impl InboundService {
                     self.turn_of(&turn),
                     outcome.due_at.unwrap_or(due_at),
                     self.now(),
+                    clock,
                 ),
             },
             Err(error) => extension_message(&error),
+        };
+        let content = match self.thread_file_line_for(interaction).await {
+            Some(line) => format!("{content}\n{line}"),
+            None => content,
         };
         self.answer(interaction, &content, Vec::new(), Vec::new())
             .await;
@@ -3068,13 +3135,22 @@ impl InboundService {
     }
 
     /// R3 S6: with auto-skip on, a pending request does not stop the skip.
-    /// The answer names the skip time, or nothing when auto-skip is off.
+    /// The answer names the skip time, or nothing while the event is paused
+    /// (no skip can run) or when auto-skip is off.
     fn pending_skip_line(&self, event_id: &str, due_at: i64) -> String {
         let at = {
             let db = self.lock();
-            crate::engine::auto_skip_at(&db, event_id, due_at)
+            let paused = EventRepo::get(db.conn(), event_id)
                 .ok()
                 .flatten()
+                .is_some_and(|event| event.state == swap_core::EventState::Paused);
+            if paused {
+                None
+            } else {
+                crate::engine::auto_skip_at(&db, event_id, due_at)
+                    .ok()
+                    .flatten()
+            }
         };
         at.map(crate::copy::pending_extension_skip)
             .unwrap_or_default()
@@ -3161,11 +3237,12 @@ impl InboundService {
         token: Option<&str>,
     ) -> Result<(), String> {
         let Some((hours, assignment_id, due_at)) = token.and_then(parse_extend_token) else {
+            let (clock, _) = self.judgement_time(event_id)?;
             // An older button names no hours. Ask instead of guessing, unless
             // the budget is used up.
             let (content, buttons) = match self.held_turn(event_id, user_id)? {
                 Some((turn, due)) if self.extensions_left(&turn.id)? <= 0 => (
-                    crate::copy::no_more_extensions(self.turn_of(&turn), due, self.now()),
+                    crate::copy::no_more_extensions(self.turn_of(&turn), due, self.now(), clock),
                     Vec::new(),
                 ),
                 Some((turn, due)) => (
@@ -3209,29 +3286,39 @@ impl InboundService {
         };
         let track = self.turn_of(&turn);
         let unit = if hours == 1 { "hour" } else { "hours" };
+        let (clock, shift) = self.judgement_time(event_id)?;
         let content = match self.handle_extension(event_id, user_id, hours).await? {
             Some(outcome) => match outcome.status {
                 crate::engine::ExtensionStatus::Approved => {
                     let due = outcome.due_at.unwrap_or(due_at);
                     let left = self.extensions_left(assignment_id)?;
                     format!(
-                        "{}: {hours} more {unit}. Due <t:{due}:f>. {}",
+                        "{}: {hours} more {unit}. Due <t:{}:f>. {}",
                         track.your_start(),
+                        due + shift,
                         crate::copy::extension_budget(left)
                     )
                 }
                 crate::engine::ExtensionStatus::PendingHost => {
                     let due = outcome.due_at.unwrap_or(due_at);
-                    format!(
-                        "Your request for {hours} more {unit} went to the host. {} is due <t:{due}:f> until they answer.{}",
-                        track.your_start(),
-                        self.pending_skip_line(event_id, due)
-                    )
+                    let asked = if due > clock {
+                        format!(
+                            "Your request for {hours} more {unit} went to the host. {} is due <t:{}:f> until they answer.",
+                            track.your_start(),
+                            due + shift
+                        )
+                    } else {
+                        format!(
+                            "Your request for {hours} more {unit} went to the host. Send your file as soon as you can."
+                        )
+                    };
+                    format!("{asked}{}", self.pending_skip_line(event_id, due))
                 }
                 crate::engine::ExtensionStatus::Refused => crate::copy::no_more_extensions(
                     track,
                     outcome.due_at.unwrap_or(due_at),
                     self.now(),
+                    clock,
                 ),
             },
             None => OLD_OFFER.to_string(),
@@ -3272,11 +3359,12 @@ impl InboundService {
 
     /// `/swap extend`: the extension buttons for the held track.
     async fn extend_command(&self, event_id: &str, user_id: &str) -> Result<(), String> {
+        let (clock, _) = self.judgement_time(event_id)?;
         match self.held_turn(event_id, user_id)? {
             Some((turn, due)) if self.extensions_left(&turn.id)? <= 0 => {
                 self.notify(
                     user_id,
-                    &crate::copy::no_more_extensions(self.turn_of(&turn), due, self.now()),
+                    &crate::copy::no_more_extensions(self.turn_of(&turn), due, self.now(), clock),
                 )
                 .await
             }
@@ -3346,13 +3434,24 @@ impl InboundService {
         if let Some(stored) = previous {
             let (turn, reference) = crate::delivery::card_meta(&stored);
             if turn.is_none_or(|turn| turn == card.assignment_id) && !reference.is_empty() {
+                let thread = reference.split_once('|');
+                // D-122: an edit in the private thread must still tell the
+                // person to mention the bot with the file.
+                let content = if thread.is_some() {
+                    let bot = self.discord.current_user_id().await.ok();
+                    let line =
+                        crate::copy::thread_file_line(bot.as_ref().map(|bot| bot.0.as_str()));
+                    format!("{}\n{line}", card.content)
+                } else {
+                    card.content.clone()
+                };
                 let message = OutboundMessage {
                     selects: Vec::new(),
                     nonce: None,
-                    content: card.content.clone(),
+                    content,
                     buttons: card.buttons.clone(),
                 };
-                let edited = match reference.split_once('|') {
+                let edited = match thread {
                     Some((thread, message_id)) => {
                         self.discord
                             .edit_channel_message(
@@ -3379,19 +3478,36 @@ impl InboundService {
                     let db = self.lock();
                     let _ = MetaRepo::remove(db.conn(), &key);
                 }
-                // The card is gone: send it again at once, in the DM or in
-                // the fallback thread. The outbox already sent this turn's
-                // card, so its key would drop a second row.
-                self.resend_card(
-                    event_id,
-                    user_id,
-                    &key,
-                    &card,
-                    reference
-                        .split_once('|')
-                        .map(|(thread, _)| thread.to_string()),
-                )
-                .await;
+                // The card is gone: send it again through the outbox. A new
+                // intent keeps the deleted card's old row from swallowing the
+                // resend. The worker owns the fallback thread and its
+                // @mention line.
+                let queued = {
+                    let db = self.lock();
+                    let delivery = PendingDelivery::TurnCard {
+                        user_id: user_id.to_string(),
+                        event_id: event_id.to_string(),
+                        assignment_id: card.assignment_id.clone(),
+                        content: card.content.clone(),
+                        buttons: card.buttons.clone(),
+                    };
+                    let intent = format!(
+                        "track_card_resend:{event_id}:{user_id}:{}",
+                        crate::ids::random_hex_128().unwrap_or_default()
+                    );
+                    crate::delivery::enqueue_pending_once(
+                        db.conn(),
+                        event_id,
+                        &delivery,
+                        &intent,
+                        self.now(),
+                    )
+                };
+                match queued {
+                    Ok(true) => self.wake.notify_one(),
+                    Ok(false) => {}
+                    Err(error) => eprintln!("track card resend enqueue failed: {error}"),
+                }
                 return;
             }
         }
@@ -3403,68 +3519,6 @@ impl InboundService {
             Ok(true) => self.wake.notify_one(),
             Ok(false) => {}
             Err(error) => eprintln!("track card enqueue failed: {error}"),
-        }
-    }
-
-    /// Send a card again after its message is gone, and record it.
-    async fn resend_card(
-        &self,
-        event_id: &str,
-        user_id: &str,
-        key: &str,
-        card: &crate::delivery::TrackCardState,
-        thread: Option<String>,
-    ) {
-        let message = OutboundMessage {
-            selects: Vec::new(),
-            nonce: None,
-            content: card.content.clone(),
-            buttons: card.buttons.clone(),
-        };
-        let thread = match thread {
-            Some(thread) => Some(thread),
-            None => match self
-                .discord
-                .send_dm(&DiscordUserId::new(user_id), message.clone())
-                .await
-            {
-                Ok(id) => {
-                    let db = self.lock();
-                    let value = crate::delivery::card_meta_value(&card.assignment_id, &id.0);
-                    if let Err(error) = MetaRepo::set(db.conn(), key, &value) {
-                        eprintln!("track card resend record failed: {error}");
-                    }
-                    return;
-                }
-                Err(swap_discord::DiscordError::DmClosed) => {
-                    let db = self.lock();
-                    FallbackThreadRepo::get(db.conn(), event_id, user_id)
-                        .ok()
-                        .flatten()
-                        .map(|record| record.thread_id)
-                }
-                Err(error) => {
-                    eprintln!("track card resend failed: {error}");
-                    None
-                }
-            },
-        };
-        let Some(thread) = thread else {
-            return;
-        };
-        if let Ok(id) = self
-            .discord
-            .send_channel_message(&DiscordChannelId::new(thread.clone()), message)
-            .await
-        {
-            let db = self.lock();
-            let value = crate::delivery::card_meta_value(
-                &card.assignment_id,
-                &format!("{thread}|{}", id.0),
-            );
-            if let Err(error) = MetaRepo::set(db.conn(), key, &value) {
-                eprintln!("track card resend record failed: {error}");
-            }
         }
     }
 
@@ -3624,28 +3678,24 @@ impl InboundService {
                 shift,
             )
         );
-        let message = OutboundMessage {
-            selects: Vec::new(),
-            nonce: None,
-            content: crate::copy::name_event(&event.name, &content),
-            buttons: status_buttons(
-                &event.id,
-                user_id,
-                event.state,
-                &settings,
-                view.readiness == swap_core::Readiness::Paused,
-            ),
-        };
+        let buttons = status_buttons(
+            &event.id,
+            user_id,
+            event.state,
+            &settings,
+            view.readiness == swap_core::Readiness::Paused,
+        );
         let key = format!("participant.status.{user_id}");
         let previous = {
             let db = self.lock();
             MetaRepo::get(db.conn(), &key).map_err(|error| error.to_string())?
         };
-        let raw_content = message.content.clone();
-        let buttons = message.buttons.clone();
-        // R3 S2: the answer is always a new message at the end of the chat.
-        // An edit far up the chat looks like no answer. The old message
-        // points to the new one and loses its buttons.
+        let message = OutboundMessage {
+            selects: Vec::new(),
+            nonce: None,
+            content: crate::copy::name_event(&event.name, &content),
+            buttons: buttons.clone(),
+        };
         match self
             .discord
             .send_dm(&DiscordUserId::new(user_id), message)
@@ -3676,14 +3726,19 @@ impl InboundService {
                     }
                 }
             }
-            Err(swap_discord::DiscordError::DmClosed) => {
-                // The ACK said the answer is in the DMs. The outbox and its
-                // fallback thread make that true. A seed ask is a file ask,
-                // so the thread copy carries the @mention line (D-122).
-                self.notify_keyed(user_id, &raw_content, buttons, None, asks_file)
+            Err(error) => {
+                // The direct send failed (closed DM, rate limit, or transport).
+                // The outbox and its fallback thread make the answer durable;
+                // the person may get it after this command returns.
+                eprintln!("status DM failed: {error}");
+                let intent = format!(
+                    "participant.status.{user_id}.{}",
+                    crate::ids::random_hex_128().unwrap_or_default()
+                );
+                let _ = self
+                    .notify_keyed(user_id, &content, buttons, Some(&intent), asks_file)
                     .await;
             }
-            Err(error) => eprintln!("status DM failed: {error}"),
         }
         Ok(())
     }
@@ -3790,29 +3845,18 @@ impl InboundService {
         crate::blocks::is_blocked_everywhere(db.conn(), user_id).map_err(|error| error.to_string())
     }
 
-    fn blocked_from_signup(&self, user_id: &str) -> Result<bool, String> {
-        let db = self.lock();
-        let Some(event) = EventRepo::signup_event(db.conn()).map_err(|error| error.to_string())?
-        else {
-            return Ok(false);
-        };
-        crate::blocks::is_blocked(db.conn(), &event.id, user_id).map_err(|error| error.to_string())
-    }
-
-    /// True when the join this person could make is blocked. The open
-    /// signup event decides: a block in another event must not keep the
-    /// person out of this one (D-110). With no signup event open, any block
-    /// on an event that is still open answers the join too.
+    /// True when the join this person could make is blocked. The event that
+    /// can take the join decides: a block in another event must not keep the
+    /// person out of this one (D-110), also when the target is still a Draft.
+    /// With no join target, any block on an event that is still open answers
+    /// the join too.
     fn blocked_from_join(&self, user_id: &str) -> Result<bool, String> {
-        if self.blocked_from_signup(user_id)? {
-            return Ok(true);
-        }
         let db = self.lock();
-        if EventRepo::signup_event(db.conn())
-            .map_err(|error| error.to_string())?
-            .is_some()
+        if let Some(event) =
+            EventRepo::joinable_event(db.conn()).map_err(|error| error.to_string())?
         {
-            return Ok(false);
+            return crate::blocks::is_blocked(db.conn(), &event.id, user_id)
+                .map_err(|error| error.to_string());
         }
         crate::blocks::is_blocked_anywhere(db.conn(), user_id).map_err(|error| error.to_string())
     }
@@ -4173,7 +4217,7 @@ impl InboundService {
             selects: Vec::new(),
             nonce: None,
             content: crate::copy::name_event(&event.name, &summary.content),
-            buttons: summary.buttons,
+            buttons: summary.buttons.clone(),
         };
         let key = format!("cohost.needs.{}.{user_id}", event.id);
         let previous = {
@@ -4193,14 +4237,32 @@ impl InboundService {
         {
             return Ok(());
         }
-        if let Ok(message_id) = self
+        let content = message.content.clone();
+        let buttons = summary.buttons.clone();
+        match self
             .discord
             .send_dm(&DiscordUserId::new(user_id), message)
             .await
         {
-            let db = self.lock();
-            if let Err(error) = MetaRepo::set(db.conn(), &key, &message_id.0) {
-                eprintln!("co-host summary message seed failed: {error}");
+            Ok(message_id) => {
+                let db = self.lock();
+                if let Err(error) = MetaRepo::set(db.conn(), &key, &message_id.0) {
+                    eprintln!("co-host summary message seed failed: {error}");
+                }
+            }
+            Err(error) => {
+                // A closed DM or a transport error must not lose the list.
+                // The outbox and its fallback thread make it durable.
+                eprintln!("co-host needs DM failed: {error}");
+                let _ = self
+                    .notify_keyed(
+                        user_id,
+                        &content,
+                        buttons,
+                        Some(&format!("cohost.needs.{}.{user_id}", event.id)),
+                        false,
+                    )
+                    .await;
             }
         }
         Ok(())
@@ -4323,7 +4385,7 @@ impl InboundService {
         buttons: Vec<Button>,
         intent: Option<&str>,
         file_ask: bool,
-    ) {
+    ) -> bool {
         let delivery = if buttons.is_empty() {
             PendingDelivery::Dm {
                 user_id: user_id.to_string(),
@@ -4338,7 +4400,7 @@ impl InboundService {
                 file_ask,
             }
         };
-        let (queued, event_name) = {
+        let (queued, event_name, has_event) = {
             let db = self.lock();
             let event = EventRepo::open_for_user(db.conn(), user_id)
                 .and_then(|event| match event {
@@ -4360,13 +4422,23 @@ impl InboundService {
                     }
                     .map_err(|error| error.to_string()),
                     event.name,
+                    true,
                 ),
-                Ok(None) => (Ok(false), String::new()),
-                Err(error) => (Err(error), String::new()),
+                Ok(None) => (Ok(false), String::new(), false),
+                Err(error) => (Err(error), String::new(), true),
             }
         };
         match queued {
-            Ok(true) => self.wake.notify_one(),
+            // The row is in the outbox. The worker owns the send and its
+            // retry, so this path never sends a second copy.
+            Ok(true) => {
+                self.wake.notify_one();
+                true
+            }
+            // An event exists but the row was already queued, or a leaver
+            // block refused it. Sending directly would duplicate the first
+            // or bypass the block.
+            Ok(false) if has_event => false,
             queued => {
                 if let Err(error) = queued {
                     eprintln!("notice enqueue failed: {error}");
@@ -4386,6 +4458,7 @@ impl InboundService {
                 {
                     eprintln!("notice DM failed: {error}");
                 }
+                true
             }
         }
     }
@@ -4470,6 +4543,9 @@ fn restored_participants(conn: &swap_db::Connection) -> Result<Vec<String>, swap
 /// S8: the answer when storing an edit fails for a reason the person
 /// cannot fix, such as a disk or database error.
 const EDIT_NOT_STORED: &str = "The bot could not store your file. Send it again in a few minutes. If it fails again, tell the host.";
+/// A file whose message is older than the newest stored file. The intake
+/// keeps the newer bytes, so this message is not stored.
+const OLDER_FILE_TEXT: &str = "That file is older than the latest file for your turn, so the newer file stays. Send a newer file if this one is your current edit.";
 
 const ACK_TEXT: &str = "Got it. The bot answers in your direct messages, or in your private thread if your DMs are closed.";
 
@@ -5239,6 +5315,43 @@ fn message_is_current(message_id: &str, cutoff_secs: i64) -> bool {
         .is_none_or(|sent_at| sent_at + crate::clock::CLOCK_SKEW_SECS >= cutoff_secs)
 }
 
+/// The message send time of the newest stored file for one track. The files
+/// table is keyed by processing order, so the send time lives beside it in
+/// the event metadata.
+fn file_source_key(event_id: &str, track_code: &str) -> String {
+    format!("file.source:{event_id}:{track_code}")
+}
+
+fn latest_file_source(
+    conn: &swap_db::Connection,
+    event_id: &str,
+    track_code: &str,
+) -> Result<Option<i64>, EngineError> {
+    Ok(MetaRepo::get(conn, &file_source_key(event_id, track_code))?
+        .and_then(|raw| raw.parse::<i64>().ok()))
+}
+
+fn remember_file_source(
+    conn: &swap_db::Connection,
+    event_id: &str,
+    track_code: &str,
+    sent_at: i64,
+) -> Result<(), EngineError> {
+    let key = file_source_key(event_id, track_code);
+    let current = MetaRepo::get(conn, &key)?.and_then(|raw| raw.parse::<i64>().ok());
+    let next = current.map_or(sent_at, |current| current.max(sent_at));
+    MetaRepo::set(conn, &key, &next.to_string())?;
+    Ok(())
+}
+
+/// True when this message is older than the newest stored file. A missing
+/// message time (a test id) has no order and is accepted.
+fn source_is_older(sent_at: Option<i64>, latest: Option<i64>) -> bool {
+    sent_at.is_some_and(|sent_at| {
+        latest.is_some_and(|latest| sent_at + crate::clock::CLOCK_SKEW_SECS < latest)
+    })
+}
+
 /// The send time of a Discord message in UTC seconds, from its snowflake id.
 /// A test id that is not numeric has no send time.
 pub(crate) fn message_sent_at(message_id: &str) -> Option<i64> {
@@ -5642,7 +5755,7 @@ fn join_message(error: &EngineError, settings: &EventSettings) -> String {
     }
     match error {
         EngineError::AlreadySeeded => "You already sent a seed.".to_string(),
-        EngineError::ParticipantLeft => crate::copy::LEFT_RESTORE.to_string(),
+        EngineError::ParticipantLeft => crate::copy::LEFT_RESTORE_NO_BUTTON.to_string(),
         EngineError::ParticipantRemoved => crate::leave::REMOVED_REPLY.to_string(),
         EngineError::SeedRoundClosed | EngineError::WrongEventState { .. } => {
             seed_round_closed(settings.mode == crate::settings::Mode::Queue)

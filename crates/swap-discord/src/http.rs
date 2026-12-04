@@ -232,6 +232,7 @@ impl HttpDiscordPort {
     fn map_message(message: Message) -> InboundDm {
         InboundDm {
             message_id: MessageId::new(message.id.get().to_string()),
+            author_id: Some(DiscordUserId::new(message.author.id.get().to_string())),
             content: message.content,
             attachments: message
                 .attachments
@@ -1047,15 +1048,11 @@ impl HttpAttachmentFetcher {
             .map_err(|error| AttachmentError::Transport(error.to_string()))?;
         // No proxy: a system proxy must not see a participant link or
         // reach an address that the resolver refuses.
-        let link_client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(LINK_TIMEOUT_SECS))
-            .connect_timeout(std::time::Duration::from_secs(LINK_CONNECT_TIMEOUT_SECS))
-            .redirect(link_redirects(crate::link::link_refusal))
-            .dns_resolver(std::sync::Arc::new(PublicResolver))
-            .https_only(true)
-            .no_proxy()
-            .build()
-            .map_err(|error| AttachmentError::Transport(error.to_string()))?;
+        let link_client = link_client(
+            crate::link::link_refusal,
+            true,
+            std::time::Duration::from_secs(LINK_TIMEOUT_SECS),
+        )?;
         Ok(Self {
             client,
             link_client,
@@ -1075,19 +1072,36 @@ impl HttpAttachmentFetcher {
             }
             crate::link::link_refusal(url)
         }
-        let link_client = reqwest::Client::builder()
-            .timeout(timeout)
-            .redirect(link_redirects(local_check))
-            .dns_resolver(std::sync::Arc::new(PublicResolver))
-            .no_proxy()
-            .build()
-            .expect("the test link client must build");
+        let link_client =
+            link_client(local_check, false, timeout).expect("the test link client must build");
         Self {
             link_client,
             link_check: local_check,
             ..Self::new().expect("the attachment HTTP client must build")
         }
     }
+}
+
+/// The one link client. Production and the local-server tests share the
+/// resolver, the proxy bypass, the redirect policy, and the timeouts, so a
+/// test proves the same wires that a participant link uses.
+fn link_client(
+    check: LinkCheck,
+    https_only: bool,
+    timeout: std::time::Duration,
+) -> Result<reqwest::Client, AttachmentError> {
+    let mut builder = reqwest::Client::builder()
+        .timeout(timeout)
+        .connect_timeout(std::time::Duration::from_secs(LINK_CONNECT_TIMEOUT_SECS))
+        .redirect(link_redirects(check))
+        .dns_resolver(std::sync::Arc::new(PublicResolver))
+        .no_proxy();
+    if https_only {
+        builder = builder.https_only(true);
+    }
+    builder
+        .build()
+        .map_err(|error| AttachmentError::Transport(error.to_string()))
 }
 
 impl Default for HttpAttachmentFetcher {
@@ -1311,6 +1325,43 @@ mod tests {
         HttpAttachmentFetcher::for_local_test(std::time::Duration::from_secs(5))
     }
 
+    /// Tests that change process env must not overlap each other.
+    static ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    #[allow(unsafe_code)]
+    fn set_env(key: &str, value: Option<&str>) {
+        // Safety: the caller holds ENV_LOCK and restores every key.
+        unsafe {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_link_client_ignores_a_system_proxy() {
+        let _guard = ENV_LOCK.lock().await;
+        let (proxy, proxy_hits) =
+            serve(vec![("/a.it", file(b"PROXY", "application/octet-stream"))]).await;
+        let (base, hits) = serve(vec![("/a.it", file(b"IMPM", "application/octet-stream"))]).await;
+        for key in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
+            set_env(key, Some(proxy.as_str()));
+        }
+        let fetched = local_fetcher()
+            .fetch_link(&format!("{base}/a.it"), 100)
+            .await;
+        for key in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
+            set_env(key, None);
+        }
+        assert_eq!(fetched, Ok(b"IMPM".to_vec()));
+        assert!(
+            proxy_hits.lock().unwrap().is_empty(),
+            "the link client went through the system proxy: {proxy_hits:?}"
+        );
+        assert_eq!(hits.lock().unwrap().as_slice(), ["/a.it"]);
+    }
+
     #[tokio::test]
     async fn the_production_fetcher_never_reaches_a_local_server() {
         let (base, hits) = serve(vec![("/a.it", file(b"IMPM", "application/octet-stream"))]).await;
@@ -1364,10 +1415,21 @@ mod tests {
             ("/numeric", redirect("https://2130706433/a.it")),
             ("/lan", redirect("https://[::ffff:192.168.0.1]/a.it")),
             ("/loopback-name", redirect("https://localhost/a.it")),
+            ("/extra-dots", redirect("https://127.0.0.1../a.it")),
+            (
+                "/unicode-dots",
+                redirect("https://127.0.0.1\u{3002}\u{3002}/a.it"),
+            ),
         ])
         .await;
         let fetcher = local_fetcher();
-        for path in ["/numeric", "/lan", "/loopback-name"] {
+        for path in [
+            "/numeric",
+            "/lan",
+            "/loopback-name",
+            "/extra-dots",
+            "/unicode-dots",
+        ] {
             assert_eq!(
                 fetcher.fetch_link(&format!("{base}{path}"), 100).await,
                 Err(AttachmentError::Link(
@@ -1378,7 +1440,13 @@ mod tests {
         }
         assert_eq!(
             hits.lock().unwrap().as_slice(),
-            ["/numeric", "/lan", "/loopback-name"],
+            [
+                "/numeric",
+                "/lan",
+                "/loopback-name",
+                "/extra-dots",
+                "/unicode-dots"
+            ],
             "no request leaves for a refused target"
         );
     }

@@ -187,7 +187,8 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   one track per person per round, one person per track per round.
 - Groups: default lookup from the group simulation; sizes 5–12 (soft); rotate
   participants; swap every `K ≈ T/4` rounds (2–5 phases), the only cadence
-  (D-118); early swap if a group cannot fill; a
+  (D-118), capped at the smallest group size minus one so a group never
+  exhausts before its phase ends; early swap if a group cannot fill; a
   global-pool fallback for an infeasible phase, logged.
 - Merge/re-split is a repair tool, not a routine phase.
 - Groups are hidden from participants; the host sees stable names (A/B/C).

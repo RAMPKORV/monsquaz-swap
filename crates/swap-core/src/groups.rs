@@ -472,7 +472,19 @@ pub fn group_schedule_with_seen(
     {
         return Err(GroupScheduleError::GroupSizes);
     }
-    let cadence = cadence.max(1).min(rounds.max(1));
+    // A person cannot edit every track in their own group: the own track is
+    // always forbidden and a group with b people exhausts after b - 1 edits.
+    // A cadence of b (the documented "home-venue exhaustion") would make the
+    // last round impossible and silently drop every phase to the global pool,
+    // so cap it at the smallest group minus one (R8 endgame).
+    let group_cap = group_sizes
+        .iter()
+        .copied()
+        .min()
+        .unwrap_or(2)
+        .saturating_sub(1)
+        .max(1);
+    let cadence = cadence.max(1).min(rounds.max(1)).min(group_cap);
 
     let mut base_groups: Vec<Vec<ParticipantId>> = Vec::with_capacity(group_sizes.len());
     let mut group_of_person: HashMap<ParticipantId, usize> = HashMap::new();
@@ -708,9 +720,21 @@ pub fn nested_group_schedule_with_seen(
     if participants.len() != tracks.len() {
         return Err(GroupScheduleError::GroupSizes);
     }
-    let cadence = cadence.max(1).min(rounds.max(1));
     let ring_sizes = balanced_sizes(participants.len(), levels[0].count);
     let ring_count = ring_sizes.len();
+    // A person cannot edit every track in their own group: the own track is
+    // always forbidden and a group with b people exhausts after b - 1 edits.
+    // A cadence of b (the documented "home-venue exhaustion") would make the
+    // last round impossible and silently drop every phase to the global pool,
+    // so cap it at the smallest ring minus one (R8 endgame).
+    let group_cap = ring_sizes
+        .iter()
+        .copied()
+        .min()
+        .unwrap_or(2)
+        .saturating_sub(1)
+        .max(1);
+    let cadence = cadence.max(1).min(rounds.max(1)).min(group_cap);
 
     let person_index: HashMap<ParticipantId, usize> = participants
         .iter()
@@ -1040,6 +1064,108 @@ mod tests {
             })
             .collect::<Vec<_>>();
         (people, tracks)
+    }
+
+    #[test]
+    fn a_group_conflict_names_its_level() {
+        assert_eq!(GroupConflict::MissingLevel { level: 3 }.level(), 3);
+        assert_eq!(
+            GroupConflict::TooManyLevels { levels: 9, max: 4 }.level(),
+            1
+        );
+        assert_eq!(
+            GroupConflict::TooFewChildren { level: 2, count: 1 }.level(),
+            2
+        );
+        assert_eq!(GroupConflict::GroupOfOne { level: 3, size: 1 }.level(), 3);
+    }
+
+    #[test]
+    fn balanced_sizes_puts_the_extra_people_in_the_first_groups() {
+        assert_eq!(balanced_sizes(11, 3), vec![4, 4, 3]);
+        assert_eq!(balanced_sizes(10, 4), vec![3, 3, 2, 2]);
+        assert_eq!(balanced_sizes(0, 4), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn level_boundaries_report_the_first_conflict() {
+        let level = |count: u32| GroupLevel {
+            count,
+            movement: LevelMovement::WholeGroups,
+        };
+        assert!(matches!(
+            level_conflict(&[level(0)], 10, 0),
+            Some(GroupConflict::TooFewChildren { .. })
+        ));
+        assert!(matches!(
+            level_conflict(&[level(99)], 10, 0),
+            Some(GroupConflict::TooManyChildren { .. })
+        ));
+        assert!(matches!(
+            level_conflict(&[level(5)], 3, 0),
+            Some(GroupConflict::MoreChildrenThanPeople { .. })
+        ));
+        assert!(matches!(
+            level_conflict(&[level(1)], 1, 0),
+            Some(GroupConflict::GroupOfOne { .. })
+        ));
+        assert!(matches!(
+            level_conflict(&[level(2)], 3, 5),
+            Some(GroupConflict::NotEnoughTracks { .. })
+        ));
+        let many: Vec<GroupLevel> = (0..=MAX_LEVELS).map(|_| level(2)).collect();
+        assert!(matches!(
+            level_conflict(&many, 100, 0),
+            Some(GroupConflict::TooManyLevels { .. })
+        ));
+    }
+
+    // A cadence equal to the group size would exhaust the group before the
+    // last round, silently dropping every phase to the global pool. The
+    // planner caps it at the smallest group minus one.
+    #[test]
+    fn a_long_group_plan_keeps_local_phases_at_the_group_size() {
+        let (people, tracks) = roster(40);
+        let schedule = group_schedule(
+            &people,
+            &tracks,
+            &[10, 10, 10, 10],
+            39,
+            10,
+            42,
+            GroupRotation::Participants,
+        )
+        .unwrap();
+        assert_eq!(schedule.cadence, 9);
+        assert!(
+            schedule.phases.iter().any(|phase| !phase.global_pool),
+            "at least one local phase must survive the cap"
+        );
+    }
+
+    #[test]
+    fn the_level_maximums_are_inclusive() {
+        let level = |count: u32| GroupLevel {
+            count,
+            movement: LevelMovement::WholeGroups,
+        };
+        let at_max: Vec<GroupLevel> = (0..MAX_LEVELS).map(|_| level(2)).collect();
+        assert_eq!(level_conflict(&at_max, 100, 0), None);
+        assert_eq!(
+            level_conflict(&[level(MAX_CHILD_COUNT)], 64, 0),
+            None,
+            "a child count equal to the maximum is allowed"
+        );
+        assert_eq!(
+            level_conflict(&[level(2)], 4, 0),
+            None,
+            "a group of exactly two people is allowed"
+        );
+        assert_eq!(
+            level_conflict(&[level(2), level(4)], 8, 0),
+            None,
+            "a level may split a parent into exactly as many children"
+        );
     }
 
     // scenario: Participants rotate between groups

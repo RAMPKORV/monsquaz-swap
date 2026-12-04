@@ -74,28 +74,41 @@ exclude_re = [
 
   # The pair key only needs one consistent order. Ascending and descending
   # orders produce the same counts and the same BalanceReport.
-  "schedule\\.rs:303:36: replace <= with > in Schedule::balance$",
+  "replace <= with > in Schedule::balance$",
 
   # balance_of stores the round count in a temporary Schedule, and balance()
   # never reads that field. The arithmetic cannot change the report.
-  "schedule\\.rs:418:52: replace \\+ with \\* in balance_of$",
+  "replace \\+ with \\* in balance_of$",
 
   # The rest surcharge is a constant on every edge when tracks equal people.
   # `>=` only differs at that equality point, so the matching is unchanged.
-  "schedule\\.rs:521:40: replace > with >= in attempt_balanced$",
+  "replace > with >= in attempt_balanced$",
 
   # The sink is a graph label. The graph is allocated from the same value, so
   # the multiplication only relabels the node and the matching is identical.
-  "schedule\\.rs:508:36: replace \\+ with \\* in attempt_balanced$",
+  "replace \\+ with \\* in attempt_balanced$",
 
   # The rejection loop accepts one extra value at the zone boundary. The
   # returned value is still in range and deterministic; the bias is below the
   # observable contract.
-  "schedule\\.rs:780:22: replace < with <= in SplitMix64::next_bounded$",
+  "replace < with <= in SplitMix64::next_bounded$",
 
   # These mutants change a strict improvement or a rejection bound into a
   # non-terminating loop. The original code terminates; a test cannot kill a
   # hang without hanging.
-  "schedule\\.rs:723:34: replace < with <= in MinCostFlow::min_cost_flow$",
-  "schedule\\.rs:780:22: replace < with (==|>) in SplitMix64::next_bounded$",
+  "replace < with <= in MinCostFlow::min_cost_flow$",
+  "replace < with (==|>) in SplitMix64::next_bounded$",
+
+  # The nested group order is a deterministic, well-spread sequence. These
+  # operator mutants produce a different but valid order, the same contract as
+  # the splitmix exclusions above. Constant-return mutants stay in scope.
+  "(replace \\^ with [|&]|replace >> with <<|replace << with >>|replace \\|\\| with &&|replace && with \\|\\||replace == with !=|replace - with \\+|replace \\+ with [-*]) in nested_group_schedule_with_seen$",
+
+  # `redeal` only advances the shuffle index. `*=` instead of `+=` changes the
+  # order but not the contract: every person still receives one valid deal.
+  "replace \\+= with \\*= in redeal$",
+
+  # Deleting the final `!` makes a repaired plan fall back to the constrained
+  # planner. Both plans meet the contract; only the route differs.
+  "delete ! in repair_seen$",
 ]

@@ -124,3 +124,22 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod code_tests {
+    use super::HoleReason;
+
+    #[test]
+    fn every_hole_reason_round_trips_through_its_code() {
+        for reason in [
+            HoleReason::Left,
+            HoleReason::Paused,
+            HoleReason::NoSeed,
+            HoleReason::CapReached,
+        ] {
+            assert_eq!(HoleReason::from_code(reason.code()), Some(reason));
+        }
+        assert_eq!(HoleReason::from_code(""), None);
+        assert_eq!(HoleReason::from_code("unknown"), None);
+    }
+}

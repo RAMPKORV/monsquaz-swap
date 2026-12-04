@@ -645,6 +645,17 @@ Feature: Host interface
     And the page offers no Stop the queue
     And the page does not say that the host can stop the queue
 
+  Scenario: The stop dialog opens nothing before the queue starts
+    Given a queue event before its first batch
+    When the host opens the stop dialog link
+    Then no stop dialog opens
+
+  Scenario: The publish dialog blocks a reveal with no tracks
+    Given an event with no tracks
+    When the host opens the publish dialog link
+    Then Publish reveal is not available
+    And the dialog says that the event has no tracks
+
   Scenario: A stopped queue with open turns names them before the reveal
     Given a stopped queue with a turn still open
     When the host opens the reveal preview
@@ -802,6 +813,31 @@ Feature: Host interface
     Then the confirmation says that the queue is stopped
     And the confirmation says that no offers come unless a new queue starts
     And the confirmation promises no next batch
+
+  Scenario: A restore in a done queue names no next batch
+    Given a done queue and a person who left
+    When the host asks the person to return
+    Then the confirmation says that the queue is done
+    And the confirmation says that no further offers come
+    And the confirmation promises no next batch
+
+  Scenario: A queue schedule-review restore asks for a first track
+    Given a queue event in schedule review and a person who left with no first track
+    When the host asks the person to return
+    Then the confirmation names the first-track rule
+    And the confirmation says that the queue has not started
+
+  Scenario: People after the reveal names no return
+    Given a left person, a removed person, and a published event
+    When the host opens the Participants page
+    Then the status legend does not say that a left person can be asked back
+    And the page does not say that a removed person can be restored
+
+  Scenario: A pending restore after the reveal names no expiry
+    Given a left person with a pending restore and a published event
+    When the host opens the Participants page
+    Then the row says that the restore ask is closed
+    And the row names no expiry
 
   Scenario: Hide names masks the Publish dialog blockers
     Given a queue event whose publish is blocked by tracks that are still out

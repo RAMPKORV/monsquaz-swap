@@ -959,8 +959,13 @@ fn a_submission_during_a_pause_is_on_time() {
     )
     .expect("the file counts at the pause start");
     assert!(!outcome.effects.is_empty());
-    // D-126/R10-1: the resume moves the stored deadline, so the paused
-    // receipt names no absolute time.
+    // D-126/R11: a submitted turn is not shifted on resume, so the receipt
+    // names the stored deadline as fixed.
+    let due = AssignmentRepo::get(fixture.db.conn(), &offer.id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .expect("the claim set a deadline");
     let receipt = outcome
         .effects
         .iter()
@@ -970,10 +975,11 @@ fn a_submission_during_a_pause_is_on_time() {
         })
         .expect("the submission receipt");
     assert!(
-        !receipt.contains("<t:"),
-        "the paused receipt names no time: {receipt}"
+        receipt.contains(&format!("<t:{due}:f>")),
+        "the paused receipt names the fixed deadline: {receipt}"
     );
-    assert!(receipt.contains("moves with the resume"), "{receipt}");
+    assert!(receipt.contains("fixed"), "{receipt}");
+    assert!(!receipt.contains("moves with the resume"), "{receipt}");
     let turn = AssignmentRepo::get(fixture.db.conn(), &offer.id)
         .unwrap()
         .unwrap();

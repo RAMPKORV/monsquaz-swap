@@ -339,7 +339,6 @@ fn submit_inner(
     // event is paused the clock is frozen, so a file that arrives during the
     // pause is judged at the pause start.
     let clock = deadline_clock(db.conn(), request.event_id, now)?;
-    let shift = (now - clock).max(0);
     let source_sent_ms = source
         .as_ref()
         .and_then(|source| crate::inbound::message_sent_at_ms(source.message_id));
@@ -484,17 +483,16 @@ fn submit_inner(
     };
     // The host add does not use "late": the host acts after the deadline on
     // purpose. The copy names a newer-file window only before the deadline.
-    // A pause moves the stored deadline at the resume. A receipt during the
-    // pause names no absolute time; after the resume, the normal resume DM
-    // names the stored one (D-126, R10-1).
+    // A submitted turn is not shifted on resume, so the receipt names the
+    // stored deadline as fixed while the event is paused (D-126, R11).
     let turn = crate::copy::turn_name(db.conn(), &assignment);
     let paused = event.state == EventState::Paused;
-    let receipt_due = assignment.due_at.map(|due| due + shift);
+    let receipt_due = assignment.due_at;
     let receipt_content = match submitter {
         Submitter::Participant => {
             crate::delivery::receipt_content(turn, resolved, receipt_due, late, paused)
         }
-        Submitter::Host => crate::delivery::host_added_file(turn, assignment.due_at, clock, paused),
+        Submitter::Host => crate::delivery::host_added_file(turn, receipt_due, clock, paused),
     };
     // D-122: a receipt that names a newer-file window is a file ask, so its
     // thread copy carries the @mention line.
@@ -531,6 +529,16 @@ fn submit_inner(
             &assignment,
         )));
     }
+    // R11: a host add can commit while the file is prepared. Re-check the
+    // source under the write lock, so an older attachment cannot replace it.
+    if crate::inbound::source_is_older_in(
+        &transaction,
+        request.event_id,
+        &assignment.track_code,
+        source_order,
+    )? {
+        return Err(EngineError::StaleFile);
+    }
     FileRepo::insert(&transaction, &file)?;
     // The file order guard reads this time for every insert path, so a host
     // correction or a rewind also blocks an older participant message (R9-6).
@@ -540,7 +548,7 @@ fn submit_inner(
         &assignment.track_code,
         match source_order {
             Some(order) => order,
-            None => crate::inbound::host_file_source(&transaction)?,
+            None => crate::inbound::host_file_source(&transaction, now)?,
         },
     )?;
     if !AssignmentRepo::submit(&transaction, &assignment.id, now, now, late_by_host)? {
@@ -859,7 +867,7 @@ pub fn rewind_track(
         &transaction,
         event_id,
         track_code,
-        crate::inbound::host_file_source(&transaction)?,
+        crate::inbound::host_file_source(&transaction, now)?,
     )?;
     if let Some(pending) = &basis_pending {
         enqueue_pending(&transaction, event_id, pending, now)?;

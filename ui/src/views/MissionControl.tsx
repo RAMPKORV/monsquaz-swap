@@ -841,7 +841,7 @@ export function MissionControlView({
         />
       ) : null}
 
-      {confirmStopQueue && onStopQueue ? (
+      {confirmStopQueue && canStopQueue && onStopQueue ? (
         <StopQueueDialog
           tracksOut={data.queueOverview?.tracksOut ?? 0}
           paused={event.stage === "Paused"}

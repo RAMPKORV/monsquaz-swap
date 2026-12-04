@@ -221,6 +221,18 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
   if (query.get("openSchedule") === "1" && mission.event) {
     mission.event.openSchedule = true;
   }
+  // R10: a queue that has not sent its first batch. The shared Stop dialog
+  // must open nothing from a link.
+  if (query.get("queueBeforeStart") === "1" && mission.queueOverview && mission.event) {
+    const now = Math.floor(nowSecs());
+    mission.event.stage = "Schedule review";
+    mission.event.phase = "seed-complete";
+    mission.event.seedRoundOpen = false;
+    mission.queueOverview.nextWave = 1;
+    mission.queueOverview.nextReleaseAt = now + 3_600;
+    mission.queueOverview.done = false;
+    mission.queueOverview.stopped = false;
+  }
   // Review-only state: seeds that differ from the starter pack (MSW-124).
   if (query.get("packReview") === "1" && mission.event) {
     const started = mission.event.stage === "Active" || mission.event.stage === "Paused";

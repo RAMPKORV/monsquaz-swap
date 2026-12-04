@@ -242,6 +242,9 @@ pub enum EngineError {
     JoiningClosed,
     #[error("the attachment was already processed")]
     AttachmentAlreadyProcessed,
+    /// R11: a newer file for the track arrived while this file was prepared.
+    #[error("the file is older than the newest file for this track")]
+    StaleFile,
     #[error("That file is already the current version.")]
     DuplicateFile,
     #[error("an extension must be between 1 and 168 hours")]

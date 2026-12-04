@@ -1911,6 +1911,13 @@ impl InboundService {
                 record(message_id)?;
                 Ok(())
             }
+            Err(EngineError::StaleFile) => {
+                // R11: a host add committed while this file was prepared.
+                self.notify(user_id, OLDER_FILE_TEXT).await;
+                self.mark_processed(user_id, message_id, &attachment.id)?;
+                record(message_id)?;
+                Ok(())
+            }
             Err(error) if terminal_submit(&error) => {
                 self.notify(user_id, &submit_message(&error, &settings))
                     .await;
@@ -3146,22 +3153,33 @@ impl InboundService {
             crate::engine::request_extension(&db, event_id, user_id, 6, self.now(), false)
         };
         let (clock, shift) = self.judgement_time(event_id)?;
+        let paused = self.event_is_paused(event_id)?;
         let content = match outcome {
             Ok(outcome) => match outcome.status {
                 crate::engine::ExtensionStatus::Approved => {
                     let due = outcome.due_at.unwrap_or(due_at);
                     let left = self.extensions_left(&turn.id)?;
-                    format!(
-                        "{}: 6 more hours. Due <t:{}:f>. {}",
-                        self.turn_of(&turn).your_start(),
-                        due + shift,
-                        crate::copy::extension_budget(left)
-                    )
+                    if paused {
+                        format!(
+                            "{}: 6 more hours. The event is paused, so the deadline moves with the resume. {}",
+                            self.turn_of(&turn).your_start(),
+                            crate::copy::extension_budget(left)
+                        )
+                    } else {
+                        format!(
+                            "{}: 6 more hours. Due <t:{}:f>. {}",
+                            self.turn_of(&turn).your_start(),
+                            due + shift,
+                            crate::copy::extension_budget(left)
+                        )
+                    }
                 }
                 crate::engine::ExtensionStatus::PendingHost => {
                     let due = outcome.due_at.unwrap_or(due_at);
-                    // S6: a deadline that already passed does not "stay".
-                    let asked = if due > clock {
+                    let asked = if paused {
+                        "Your request for 6 more hours went to the host. The event is paused, so the deadline moves with the resume. The host will answer.".to_string()
+                    } else if due > clock {
+                        // S6: a deadline that already passed does not "stay".
                         format!(
                             "Your request for 6 more hours went to the host. Your deadline stays <t:{}:f> until they answer.",
                             due + shift
@@ -3350,21 +3368,34 @@ impl InboundService {
         let track = self.turn_of(&turn);
         let unit = if hours == 1 { "hour" } else { "hours" };
         let (clock, shift) = self.judgement_time(event_id)?;
+        let paused = self.event_is_paused(event_id)?;
         let content = match self.handle_extension(event_id, user_id, hours).await? {
             Some(outcome) => match outcome.status {
                 crate::engine::ExtensionStatus::Approved => {
                     let due = outcome.due_at.unwrap_or(due_at);
                     let left = self.extensions_left(assignment_id)?;
-                    format!(
-                        "{}: {hours} more {unit}. Due <t:{}:f>. {}",
-                        track.your_start(),
-                        due + shift,
-                        crate::copy::extension_budget(left)
-                    )
+                    if paused {
+                        format!(
+                            "{}: {hours} more {unit}. The event is paused, so the deadline moves with the resume. {}",
+                            track.your_start(),
+                            crate::copy::extension_budget(left)
+                        )
+                    } else {
+                        format!(
+                            "{}: {hours} more {unit}. Due <t:{}:f>. {}",
+                            track.your_start(),
+                            due + shift,
+                            crate::copy::extension_budget(left)
+                        )
+                    }
                 }
                 crate::engine::ExtensionStatus::PendingHost => {
                     let due = outcome.due_at.unwrap_or(due_at);
-                    let asked = if due > clock {
+                    let asked = if paused {
+                        format!(
+                            "Your request for {hours} more {unit} went to the host. The event is paused, so the deadline moves with the resume. The host will answer."
+                        )
+                    } else if due > clock {
                         format!(
                             "Your request for {hours} more {unit} went to the host. {} is due <t:{}:f> until they answer.",
                             track.your_start(),
@@ -5508,10 +5539,14 @@ pub(crate) fn remember_received_message(
 
 /// The source order for a host file insert. It ranks above every message that
 /// the bot has received, so a link that arrived before the insert stays
-/// older. The value follows the Discord message order, so the host clock
-/// never decides it (R10-1). With no received message, nothing is older.
-pub(crate) fn host_file_source(conn: &swap_db::Connection) -> Result<i64, EngineError> {
-    Ok(latest_received_order(conn)?.map_or(0, |latest| latest.saturating_add(1)))
+/// older. With no received message, the host insert clock is the only order
+/// there is; a host clock ahead of Discord can then reject a newer link until
+/// the first message arrives (the documented clock-skew tradeoff, R11).
+pub(crate) fn host_file_source(conn: &swap_db::Connection, now: i64) -> Result<i64, EngineError> {
+    Ok(latest_received_order(conn)?.map_or_else(
+        || order_at_ms(now * 1_000),
+        |latest| latest.saturating_add(1),
+    ))
 }
 
 pub(crate) fn remember_file_source(
@@ -5532,11 +5567,28 @@ pub(crate) fn remember_file_source(
 
 /// True when this message is older than the newest stored file. Both values
 /// are Discord message orders: a participant message id, or a host barrier
-/// above every message that the bot had received. They share the Discord
-/// clock, so no host-clock skew allowance is needed (R10-1). A missing
-/// message order (a test id) is accepted.
+/// above every message that the bot had received. When a host insert has no
+/// received message, its barrier follows the host clock, so a host clock
+/// ahead of Discord can reject a newer link until the first message arrives
+/// (the documented tradeoff, R11). A missing message order (a test id) is
+/// accepted.
 fn source_is_older(sent_at: Option<i64>, latest: Option<i64>) -> bool {
     sent_at.is_some_and(|sent_at| latest.is_some_and(|latest| sent_at < latest))
+}
+
+/// [`source_is_older`] against the stored source of one track. The submit
+/// transaction calls it under the write lock, so a host add that commits
+/// during preparation cannot be replaced by an older file (R11).
+pub(crate) fn source_is_older_in(
+    conn: &swap_db::Connection,
+    event_id: &str,
+    track_code: &str,
+    sent_at: Option<i64>,
+) -> Result<bool, EngineError> {
+    Ok(source_is_older(
+        sent_at,
+        latest_file_source(conn, event_id, track_code)?,
+    ))
 }
 
 /// The send time of a Discord message in UTC milliseconds, from its

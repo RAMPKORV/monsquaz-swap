@@ -890,12 +890,14 @@ pub(crate) fn enqueue_pending_occurrence(
 
 /// Rebuild the deadline-bearing text of a held row at send time. A pause
 /// moves the stored deadline after the row was written, so the frozen text
-/// would name the old time (D-127).
+/// would name the old time (D-127). `None` means the row is stale: its turn
+/// is gone or no longer open, so the caller cancels it instead of sending the
+/// frozen text or token (R11).
 fn with_current_deadline(
     conn: &Connection,
     delivery: &PendingDelivery,
     now: i64,
-) -> PendingDelivery {
+) -> Option<PendingDelivery> {
     match delivery {
         PendingDelivery::ClaimReminder {
             user_id,
@@ -910,13 +912,13 @@ fn with_current_deadline(
                 .and_then(|assignment| assignment.claim_deadline_at)
                 .map(|deadline| crate::engine::claim_reminder_text(*step, deadline))
                 .unwrap_or_else(|| content.clone());
-            PendingDelivery::ClaimReminder {
+            Some(PendingDelivery::ClaimReminder {
                 user_id: user_id.clone(),
                 event_id: event_id.clone(),
                 assignment_id: assignment_id.clone(),
                 content: current,
                 step: *step,
-            }
+            })
         }
         PendingDelivery::ActionPrompt {
             user_id,
@@ -939,7 +941,7 @@ fn with_current_deadline(
                 })
             })()
             .unwrap_or_else(|| content.clone());
-            PendingDelivery::ActionPrompt {
+            Some(PendingDelivery::ActionPrompt {
                 user_id: user_id.clone(),
                 event_id: event_id.clone(),
                 content: rebuilt,
@@ -947,63 +949,96 @@ fn with_current_deadline(
                     track_code: track_code.clone(),
                 },
                 file_ask: *file_ask,
-            }
+            })
         }
         PendingDelivery::ActionPrompt {
             user_id,
             event_id,
-            content,
             action:
                 PromptAction::Extend {
                     assignment_id,
-                    due_at,
+                    due_at: _,
                 },
             file_ask,
+            ..
         } => {
-            // R10-1: the resume moves the stored deadline, so a held edit
+            // R10-1/R11: the resume moves the stored deadline, so a held edit
             // reminder rebuilds both its text and its Extend token from the
-            // assignment at send time. The old token would be refused as an
-            // earlier deadline.
-            let rebuilt = (|| {
-                let assignment = AssignmentRepo::get(conn, assignment_id).ok().flatten()?;
-                let due = assignment.due_at?;
-                let turn = crate::copy::turn_name(conn, &assignment);
-                let mut content = if due > now {
-                    format!(
-                        "{} is due <t:{due}:F> (<t:{due}:R>). Send your edited file here.",
-                        turn.your_start()
-                    )
-                } else {
-                    format!(
-                        "The edit deadline for {} has passed. Send your file here to finish, or press Extend for more time.",
-                        turn.your()
-                    )
-                };
-                // The pause holds the skip time too, so rebuild the one
-                // sentence that names it (R3 S6).
-                if let Ok(Some(skip)) = crate::engine::auto_skip_at_in(conn, event_id, due) {
-                    content.push_str(&format!(
-                        " If no file arrives by <t:{skip}:F>, the bot skips this turn."
-                    ));
-                }
-                Some((due, content))
-            })();
-            let (current_due, rebuilt) = match rebuilt {
-                Some((due, content)) => (due, content),
-                None => (*due_at, content.clone()),
+            // live assignment at send time. A turn that is gone or no longer
+            // Claimed/Overdue is stale; never send the old text or token.
+            let assignment = AssignmentRepo::get(conn, assignment_id).ok().flatten()?;
+            if !matches!(
+                assignment.status,
+                AssignmentStatus::Claimed | AssignmentStatus::Overdue
+            ) {
+                return None;
+            }
+            let due = assignment.due_at?;
+            let turn = crate::copy::turn_name(conn, &assignment);
+            let mut content = if due > now {
+                format!(
+                    "{} is due <t:{due}:F> (<t:{due}:R>). Send your edited file here.",
+                    turn.your_start()
+                )
+            } else {
+                format!(
+                    "The edit deadline for {} has passed. Send your file here to finish, or press Extend for more time.",
+                    turn.your()
+                )
             };
-            PendingDelivery::ActionPrompt {
+            // The pause holds the skip time too, so rebuild the one sentence
+            // that names it (R3 S6).
+            if let Ok(Some(skip)) = crate::engine::auto_skip_at_in(conn, event_id, due) {
+                content.push_str(&format!(
+                    " If no file arrives by <t:{skip}:F>, the bot skips this turn."
+                ));
+            }
+            Some(PendingDelivery::ActionPrompt {
+                user_id: user_id.clone(),
+                event_id: event_id.clone(),
+                content,
+                action: PromptAction::Extend {
+                    assignment_id: assignment_id.clone(),
+                    due_at: due,
+                },
+                file_ask: *file_ask,
+            })
+        }
+        PendingDelivery::Prompt {
+            user_id,
+            event_id,
+            content,
+            file_ask,
+        } if content.starts_with("No more extensions for") => {
+            // R11: a held no-more-extensions prompt rebuilds its due and skip
+            // time after the resume. A turn that is gone or no longer open
+            // makes the prompt stale.
+            let held = AssignmentRepo::latest_for_participant(conn, event_id, user_id)
+                .ok()
+                .flatten()
+                .filter(|assignment| {
+                    matches!(
+                        assignment.status,
+                        AssignmentStatus::Claimed | AssignmentStatus::Overdue
+                    )
+                });
+            let assignment = held.as_ref()?;
+            let due = assignment.due_at?;
+            let turn = crate::copy::turn_name(conn, assignment);
+            let mut rebuilt = crate::copy::no_more_extensions(turn, due, now, now, false);
+            if let Ok(Some(skip)) = crate::engine::auto_skip_at_in(conn, event_id, due) {
+                rebuilt.push_str(&format!(
+                    " If no file arrives by <t:{skip}:F>, the bot skips this turn."
+                ));
+            }
+            Some(PendingDelivery::Prompt {
                 user_id: user_id.clone(),
                 event_id: event_id.clone(),
                 content: rebuilt,
-                action: PromptAction::Extend {
-                    assignment_id: assignment_id.clone(),
-                    due_at: current_due,
-                },
                 file_ask: *file_ask,
-            }
+            })
         }
-        _ => delivery.clone(),
+        _ => Some(delivery.clone()),
     }
 }
 
@@ -1423,10 +1458,16 @@ pub fn receipt_content(
         // counts and the track goes on.
         return format!("{got} It arrived late but counts.");
     }
-    // D-126/R10-1: the resume moves the stored deadline, so the paused
-    // receipt names no absolute time.
+    // D-126/R11: a submitted turn is not shifted on resume, so its edit
+    // deadline is fixed. The paused receipt names that stored time, not a
+    // time that the resume will move.
     if paused {
-        return format!("{got} The event is paused, so the deadline moves with the resume.");
+        return match due_at {
+            Some(due) => format!(
+                "{got} The edit deadline is fixed at <t:{due}:f>. You can send a newer file while the track waits."
+            ),
+            None => got,
+        };
     }
     match due_at {
         Some(due) => format!(
@@ -1441,9 +1482,9 @@ pub fn receipt_content(
 ///
 /// R4 participant S3: a newer participant file counts only before the
 /// deadline and while the track waits, so a window is named only then. After
-/// the deadline the host's file closes the turn and counts. While the event
-/// is paused, a deadline that has not passed yet moves with the resume, so
-/// the copy names no absolute time (D-126, R10-1).
+/// the deadline the host's file closes the turn and counts. A submitted turn
+/// is not shifted on resume, so while the event is paused the copy names the
+/// fixed stored deadline (D-126, R11).
 pub fn host_added_file(
     turn: crate::copy::TurnName,
     due_at: Option<i64>,
@@ -1453,7 +1494,12 @@ pub fn host_added_file(
     let track = turn.your();
     let added = format!("The host added a file for {track} on your behalf.");
     if paused && due_at.is_some_and(|due| due > now) {
-        return format!("{added} The event is paused, so the deadline moves with the resume.");
+        return match due_at {
+            Some(due) => format!(
+                "{added} The edit deadline is fixed at <t:{due}:f>. You can send a newer file while the track waits."
+            ),
+            None => added,
+        };
     }
     match due_at {
         Some(due) if due > now => format!(
@@ -1615,6 +1661,12 @@ impl DeliveryWorker {
         let delivery = {
             let db = db_guard(self);
             with_current_deadline(db.conn(), delivery, now)
+        };
+        let Some(delivery) = delivery else {
+            let db = db_guard(self);
+            DeliveryRepo::cancel(db.conn(), &row.id, now, "the turn is no longer open")
+                .map_err(|error| DiscordError::Other(error.to_string()))?;
+            return Ok(false);
         };
         let delivery = &delivery;
         let Some(user_id) = user_of(delivery) else {
@@ -2146,7 +2198,7 @@ impl DeliveryWorker {
                             db.conn(),
                             &row.id,
                             now,
-                            "the offer is no longer open",
+                            "the turn is no longer open",
                         )?;
                         report.cancelled += 1;
                         true
@@ -2181,6 +2233,12 @@ impl DeliveryWorker {
                 let delivery = {
                     let db = db_guard(self);
                     with_current_deadline(db.conn(), delivery, now)
+                };
+                let Some(delivery) = delivery else {
+                    let db = db_guard(self);
+                    DeliveryRepo::cancel(db.conn(), &row.id, now, "the turn is no longer open")?;
+                    report.cancelled += 1;
+                    return Ok(SendStep::Done);
                 };
                 Ok(SendStep::Send(
                     deliver(
@@ -3327,15 +3385,32 @@ fn delivery_nonce(row_id: &str) -> String {
 }
 
 /// True for a claim reminder whose offer is no longer open (MSW-086).
+/// True when a held reminder no longer has a turn that can take it. A claim
+/// reminder needs an open offer; an edit reminder needs a claimed or overdue
+/// turn (R11). A reminder for a submitted or gone turn is cancelled, never
+/// sent with its frozen text or token.
 fn reminder_for_closed_offer(
     conn: &Connection,
     delivery: &PendingDelivery,
 ) -> Result<bool, DeliveryError> {
-    let PendingDelivery::ClaimReminder { assignment_id, .. } = delivery else {
-        return Ok(false);
-    };
-    Ok(!AssignmentRepo::get(conn, assignment_id)?
-        .is_some_and(|assignment| assignment.status == AssignmentStatus::Offered))
+    match delivery {
+        PendingDelivery::ClaimReminder { assignment_id, .. } => {
+            Ok(!AssignmentRepo::get(conn, assignment_id)?
+                .is_some_and(|assignment| assignment.status == AssignmentStatus::Offered))
+        }
+        PendingDelivery::ActionPrompt {
+            action: PromptAction::Extend { assignment_id, .. },
+            ..
+        } => Ok(
+            !AssignmentRepo::get(conn, assignment_id)?.is_some_and(|assignment| {
+                matches!(
+                    assignment.status,
+                    AssignmentStatus::Claimed | AssignmentStatus::Overdue
+                )
+            }),
+        ),
+        _ => Ok(false),
+    }
 }
 
 fn permanent(error: &DiscordError) -> bool {
@@ -4977,6 +5052,88 @@ mod worker_alerts {
                 .any(|button| button.custom_id.contains("a0123456789abcdef-1000")),
             "the old Extend token is gone: {:?}",
             sent.buttons
+        );
+    }
+
+    // scenario: A held edit reminder is cancelled when the turn is submitted
+    #[tokio::test]
+    async fn a_held_edit_reminder_is_cancelled_after_a_submit_during_a_pause() {
+        let delivery = PendingDelivery::ActionPrompt {
+            user_id: "u-mira".to_string(),
+            event_id: "evt-1".to_string(),
+            content: "Mira's track is due <t:1000:F>. Send your edited file here.".to_string(),
+            action: PromptAction::Extend {
+                assignment_id: "a0123456789abcdef".to_string(),
+                due_at: 1000,
+            },
+            file_ask: true,
+        };
+        let (db, store, _directory) = worker_with(&delivery);
+        {
+            let db = db.lock().unwrap();
+            host_turn(&db);
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Paused, 20).unwrap();
+        }
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        let report = worker.drain(&discord, 30, 10).await.unwrap();
+        assert_eq!(report.sent, 0, "the pause holds the edit reminder");
+        {
+            let db = db.lock().unwrap();
+            // The person submits during the pause. The held reminder is now
+            // for a turn that is no longer open.
+            assert!(AssignmentRepo::submit(db.conn(), "a0123456789abcdef", 35, 35, false).unwrap());
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Active, 40).unwrap();
+        }
+        let report = worker.drain(&discord, 50, 10).await.unwrap();
+        assert_eq!(report.sent, 0, "the stale reminder is not sent");
+        assert_eq!(report.cancelled, 1, "the stale reminder is cancelled");
+        assert!(discord.sent_dms().is_empty());
+        assert_eq!(
+            DeliveryRepo::count_pending(db.lock().unwrap().conn()).unwrap(),
+            0
+        );
+    }
+
+    // scenario: A held no-more-extensions prompt names the new deadline
+    #[tokio::test]
+    async fn a_held_no_more_extensions_prompt_names_the_new_deadline() {
+        let delivery = PendingDelivery::Prompt {
+            user_id: "u-mira".to_string(),
+            event_id: "evt-1".to_string(),
+            content: "No more extensions for Mira's track. Send what you have before <t:1000:f>."
+                .to_string(),
+            file_ask: false,
+        };
+        let (db, store, _directory) = worker_with(&delivery);
+        {
+            let db = db.lock().unwrap();
+            host_turn(&db);
+            db.conn()
+                .execute(
+                    "UPDATE events SET settings_json = ?1 WHERE id = 'evt-1'",
+                    [r#"{"auto_skip_grace_hours":2}"#],
+                )
+                .unwrap();
+            assert!(AssignmentRepo::set_due(db.conn(), "a0123456789abcdef", 5_000, 0, 20).unwrap());
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Paused, 20).unwrap();
+        }
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        let report = worker.drain(&discord, 30, 10).await.unwrap();
+        assert_eq!(report.sent, 0, "the pause holds the prompt");
+        {
+            let db = db.lock().unwrap();
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Active, 40).unwrap();
+        }
+        let report = worker.drain(&discord, 50, 10).await.unwrap();
+        assert_eq!(report.sent, 1);
+        let sent = &discord.sent_dms()[0].message.content;
+        assert!(sent.contains("<t:5000:f>"), "{sent}");
+        assert!(!sent.contains("<t:1000:f>"), "{sent}");
+        assert!(
+            sent.contains("<t:12200:F>"),
+            "the skip time follows the stored deadline: {sent}"
         );
     }
 

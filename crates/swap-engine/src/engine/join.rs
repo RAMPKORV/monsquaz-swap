@@ -567,7 +567,7 @@ pub fn add_seeded_person_as(
         &transaction,
         request.event_id,
         &code,
-        crate::inbound::host_file_source(&transaction)?,
+        crate::inbound::host_file_source(&transaction, now)?,
     )?;
     AuditRepo::insert(
         &transaction,
@@ -1011,7 +1011,7 @@ pub fn join_with_seed_from(
         &transaction,
         request.event_id,
         &code,
-        crate::inbound::host_file_source(&transaction)?,
+        crate::inbound::host_file_source(&transaction, now)?,
     )?;
     enqueue_effect(&transaction, request.event_id, &receipt, now)?;
     commit(transaction)?;
@@ -1207,7 +1207,7 @@ pub fn accept_late_seed_as(
         &transaction,
         event_id,
         &seed.track_code,
-        crate::inbound::host_file_source(&transaction)?,
+        crate::inbound::host_file_source(&transaction, now)?,
     )?;
     LateSeedRepo::set_status(&transaction, event_id, late_seed_id, "accepted", now)?;
     AuditRepo::insert(

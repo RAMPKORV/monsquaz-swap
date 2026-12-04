@@ -152,6 +152,16 @@ describe("the stopped queue keeps the title deadline and its open turns", () => 
     expect(gate.textContent ?? "").toContain("every deadline waits");
     expect(within(gate).getByRole("button", { name: "Stop the queue" })).toBeInTheDocument();
   });
+
+  // R10 #3: the reveal page shares the stop dialog, so its link must open
+  // nothing before the queue starts.
+  // scenario: The stop dialog opens nothing before the queue starts
+  it("opens no stop dialog from the reveal link before the queue starts", async () => {
+    setUrl("?demo=1&state=queue&view=reveal&queueBeforeStart=1&dialog=stop-queue&stream=0");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+  });
 });
 
 describe("the paused queue stop toast", () => {

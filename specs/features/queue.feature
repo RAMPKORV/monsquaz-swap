@@ -174,6 +174,12 @@ Feature: Queue mode per-person queue
     Then the queue reads as done
     And the host can publish the reveal
 
+  # R11: a paused finished queue opens its title round on the next tick.
+  Scenario: A paused finished queue asks its final editors for a title
+    Given a paused queue whose turns are all submitted
+    When the bot checks the deadlines
+    Then the final editors are asked to name their tracks
+
   # D-126/R9-3: a seed-only signup was never a started queue.
   Scenario: A seed-only signup cannot be stopped
     Given a paused signup with seeds and no started queue

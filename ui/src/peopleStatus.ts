@@ -72,6 +72,20 @@ export const STATUS_LEGEND: Record<ShownStatus, string> = {
   Removed: "the host removed them from the event.",
 };
 
+/**
+ * The legend for this event. After the reveal the engine refuses a restore, so
+ * the Left line must not promise that the host can ask the person back.
+ */
+export function statusLegend(revealed: boolean): Record<ShownStatus, string> {
+  if (!revealed) {
+    return STATUS_LEGEND;
+  }
+  return {
+    ...STATUS_LEGEND,
+    Left: "left the event. The event is revealed, so nobody can return.",
+  };
+}
+
 /** The chip tone for each shown status. One place, so the table never drifts. */
 export type PeopleTone = "neutral" | "info" | "warn" | "muted";
 

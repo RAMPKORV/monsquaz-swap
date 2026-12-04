@@ -477,6 +477,55 @@ fn a_paused_settled_queue_is_done() {
     reveal(&fixture.db, EVENT, T2 + 160).expect("the settled pause can publish");
 }
 
+// R11: a paused finished queue opens its title round on the next tick, so the
+// final editors are asked even though the other deadline work waits.
+// scenario: A paused finished queue asks its final editors for a title
+#[test]
+fn a_paused_finished_queue_asks_for_titles() {
+    let settings = EventSettings {
+        mode: swap_engine::Mode::Queue,
+        queue_claims_per_participant: Some(1),
+        ..queue_settings()
+    };
+    let fixture = Fixture::started(2, settings);
+    let offers = fixture.active();
+    assert_eq!(offers.len(), 2, "each person gets one offer");
+    for (index, turn) in offers.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            &turn.id,
+            &turn.participant_id,
+            T2 + 60,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &swap_engine::SubmitRequest {
+                event_id: EVENT,
+                user_id: &turn.participant_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(170 + index as u8),
+            },
+            T2 + 120,
+        )
+        .unwrap();
+    }
+    pause_event(&fixture.db, EVENT, T2 + 140).unwrap();
+    let report = tick_deadlines(&fixture.db, T2 + 200).unwrap();
+    assert_eq!(report.titles_asked, 2, "both final editors are asked");
+    assert_eq!(
+        queue_title_deadline(&fixture.db, EVENT).unwrap(),
+        Some(T2 + 140 + DAY),
+        "the title window starts at the pause clock"
+    );
+    let again = tick_deadlines(&fixture.db, T2 + 210).unwrap();
+    assert_eq!(again.titles_asked, 0, "the title round opens once");
+}
+
 // D-126/R9-3: a seed-only signup has no queue to stop. A stop there would
 // mark it done and reveal an album with no turns.
 // scenario: A seed-only signup cannot be stopped

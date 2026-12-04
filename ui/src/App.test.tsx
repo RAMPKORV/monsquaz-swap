@@ -937,6 +937,30 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Turns to resolve" })).toBeInTheDocument();
   });
 
+  // R10 #3: the shared publish dialog blocks a reveal with no tracks, even
+  // when the link opens it directly.
+  // scenario: The publish dialog blocks a reveal with no tracks
+  it("keeps Publish off in the reveal link before the event has tracks", async () => {
+    setUrl("?demo=1&state=join-empty&view=mission&dialog=reveal");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeDisabled();
+    expect(dialog).toHaveTextContent(
+      "The event has no tracks. Publish opens after the event has tracks.",
+    );
+  });
+
+  // R10 #3: the shared stop dialog opens nothing before the queue starts.
+  // scenario: The stop dialog opens nothing before the queue starts
+  it("opens no stop dialog from the link before the queue starts", async () => {
+    setUrl("?demo=1&state=queue&view=mission&queueBeforeStart=1&dialog=stop-queue");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
+    expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+  });
+
   it("gives the mission reveal the same untitled warning and inline naming", async () => {
     setUrl("?demo=1&state=reveal-ready&titles=missing&dialog=reveal");
     render(<App />);

@@ -985,6 +985,28 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
         }
         status_post::refresh_quietly(db, &event.id, None, now);
     }
+    // R11: a queue that finished before the pause opens its title round on
+    // the next tick, so the final editors are asked even though the other
+    // deadline work waits for the resume.
+    for event in EventRepo::list_paused(db.conn())? {
+        let is_queue = parse_settings(&event).is_ok_and(|settings| settings.mode == Mode::Queue);
+        if !is_queue {
+            continue;
+        }
+        match crate::engine::queue_done(db, &event.id, now) {
+            Ok(true) => match crate::engine::start_queue_title_round(db, &event.id, now) {
+                Ok(outcome) => report.titles_asked += outcome.asked,
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            },
+            Ok(false) => {}
+            Err(error) => {
+                first_error.get_or_insert(error);
+            }
+        }
+        status_post::refresh_quietly(db, &event.id, None, now);
+    }
     first_error.map_or(Ok(report), Err)
 }
 

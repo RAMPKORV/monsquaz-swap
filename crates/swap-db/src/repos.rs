@@ -143,6 +143,20 @@ impl EventRepo {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
+    /// The paused events, for the one piece of deadline work that still runs
+    /// while the clock is frozen: a finished queue opens its title round
+    /// (R11).
+    pub fn list_paused(conn: &Connection) -> Result<Vec<EventRecord>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT id, name, state, seed, settings_json, created_at, updated_at
+             FROM events WHERE state = 'paused' ORDER BY created_at, id",
+        )?;
+        let rows = statement
+            .query_map([], row_to_raw_event)?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter().map(TryInto::try_into).collect()
+    }
+
     pub fn open_for_user(conn: &Connection, user_id: &str) -> Result<Option<EventRecord>, DbError> {
         let raw = conn
             .query_row(

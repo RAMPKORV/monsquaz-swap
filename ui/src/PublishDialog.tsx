@@ -111,12 +111,18 @@ export function PublishDialog({
   const queueBlocked = blockers.length;
   const blockedTurns = blockers.filter((blocker) => blocker.trackCode).length;
   const albumTooLarge = albumBytes !== null && uploadLimit !== null && albumBytes > uploadLimit;
+  const noTracks = album.length === 0;
   const albumLink = albumLinkDraft.trim();
   const albumLinkInvalid = albumLink.length > 0 && !ALBUM_LINK.test(albumLink);
   // A too-large album needs a link; the engine refuses the publish without it.
   const albumLinkMissing = albumTooLarge && albumLink.length === 0;
   const publishOff =
-    busy || blockers.length > 0 || albumLinkMissing || albumLinkInvalid || pendingLateSeeds > 0;
+    busy ||
+    noTracks ||
+    blockers.length > 0 ||
+    albumLinkMissing ||
+    albumLinkInvalid ||
+    pendingLateSeeds > 0;
 
   useEffect(() => {
     if (editing) {
@@ -149,6 +155,7 @@ export function PublishDialog({
   async function publish() {
     if (
       busy ||
+      noTracks ||
       blockers.length > 0 ||
       albumLinkMissing ||
       albumLinkInvalid ||
@@ -357,7 +364,11 @@ export function PublishDialog({
       {pendingLateSeeds > 0 ? (
         <p className="dialog__meta">{lateSeedWait(pendingLateSeeds)}</p>
       ) : null}
-      <p className="dialog__meta">The album has {countOf(album.length, "track")}.</p>
+      <p className="dialog__meta">
+        {noTracks
+          ? "The event has no tracks. Publish opens after the event has tracks."
+          : `The album has ${countOf(album.length, "track")}.`}
+      </p>
     </Dialog>
   );
 }

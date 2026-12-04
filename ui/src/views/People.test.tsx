@@ -240,6 +240,81 @@ describe("a left person after the reveal", () => {
   });
 });
 
+// R10 #2: after the reveal no People surface promises that a left person can
+// return or a removed person can be restored.
+describe("People after the reveal", () => {
+  // scenario: People after the reveal names no return
+  it("does not say a left person can return or a removed person can be restored", () => {
+    renderPeople({
+      event: event({ stage: "Reveal" }),
+      rows: [
+        row({ id: "fay", displayName: "Fay", status: "Left", seedTrack: null }),
+        row({ id: "gus", displayName: "Gus", status: "Removed", seedTrack: null }),
+      ],
+    });
+    const legend = screen.getByLabelText("Status legend");
+    expect(legend).not.toHaveTextContent("can be asked back");
+    expect(legend).toHaveTextContent(
+      "left the event. The event is revealed, so nobody can return.",
+    );
+    const body = document.body.textContent ?? "";
+    expect(body).not.toContain("A person who left can be asked back");
+    expect(body).not.toContain("a removed person can be restored");
+  });
+
+  // scenario: A pending restore after the reveal names no expiry
+  it("closes a pending restore without an expiry", () => {
+    renderPeople({
+      event: event({ stage: "Reveal" }),
+      rows: [
+        row({
+          id: "fay",
+          displayName: "Fay",
+          status: "Left",
+          seedTrack: null,
+          restorePending: true,
+          restoreExpiresAt: 1_800_000_000,
+        }),
+      ],
+    });
+    expect(screen.getByText("Restore ask closed")).toBeInTheDocument();
+    expect(screen.queryByText(/Restore asked/)).toBeNull();
+    expect(document.body.textContent ?? "").not.toMatch(/expires/);
+  });
+
+  it("shows no restore expiry in the pending row menu", () => {
+    renderPeople({
+      event: event({ stage: "Reveal" }),
+      rows: [
+        row({
+          id: "fay",
+          displayName: "Fay",
+          status: "Left",
+          seedTrack: null,
+          restorePending: true,
+          restoreExpiresAt: 1_800_000_000,
+        }),
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Fay" }));
+    const item = screen.getByRole("menuitem", { name: /Cancel the restore ask/ });
+    expect(item).toHaveTextContent("The event is revealed. The ask cannot complete.");
+    expect(item).not.toHaveTextContent("expires");
+  });
+
+  it("does not promise a return in the leave dialog", () => {
+    renderPeople({
+      event: event({ stage: "Reveal" }),
+      rows: [row({ id: "ana", displayName: "Ana" })],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Ana" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Mark as left…/ }));
+    const dialog = screen.getByRole("dialog", { name: "Mark Ana as left" });
+    expect(dialog).not.toHaveTextContent("ask them to return");
+    expect(dialog).toHaveTextContent("The event is revealed, so nobody can return.");
+  });
+});
+
 // R9 #7: before the roster lock a restore returns through the signup path.
 // It never promises planned turns and it names the first-track rule.
 describe("the restore copy before the roster lock", () => {
@@ -323,6 +398,7 @@ describe("queue-mode destructive dialogs name the step and the track", () => {
     rows: PersonRow[],
     queueStopped = false,
     eventOver: Partial<EventSummary> = {},
+    queueDone = false,
   ) {
     return render(
       <TrackNamesContext.Provider
@@ -335,6 +411,7 @@ describe("queue-mode destructive dialogs name the step and the track", () => {
           onAddAvailability={vi.fn()}
           onRemoveAvailability={vi.fn()}
           queueStopped={queueStopped}
+          queueDone={queueDone}
           timezone="Europe/Stockholm"
         />
       </TrackNamesContext.Provider>,
@@ -426,6 +503,40 @@ describe("queue-mode destructive dialogs name the step and the track", () => {
     expect(dialog).toHaveTextContent("The queue is stopped");
     expect(dialog).toHaveTextContent("No offers will come unless you start a new queue.");
     expect(dialog).not.toHaveTextContent("Offers resume at the next batch");
+    window.history.pushState({}, "", "/");
+  });
+
+  // R10 #1: a done queue sends no further offers either.
+  // scenario: A restore in a done queue names no next batch
+  it("says that the queue is done and no further offers come", () => {
+    window.history.pushState({}, "", "/?dialog=restore&person=fay");
+    renderQueuePeople(
+      [row({ id: "fay", displayName: "Fay", status: "Left", seedTrack: null })],
+      false,
+      { stage: "Active" },
+      true,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Restore Fay" });
+    expect(dialog).toHaveTextContent("The queue is done, so no further offers will come.");
+    expect(dialog).not.toHaveTextContent("Offers resume at the next batch");
+    window.history.pushState({}, "", "/");
+  });
+
+  // R10 #4: a queue in Schedule review is still before the roster lock, so a
+  // restore with no seed names the first-track requirement.
+  // scenario: A queue schedule-review restore asks for a first track
+  it("names the first track in a queue schedule-review restore", () => {
+    window.history.pushState({}, "", "/?dialog=restore&person=fay");
+    renderQueuePeople(
+      [row({ id: "fay", displayName: "Fay", status: "Left", seedTrack: null })],
+      false,
+      { stage: "Schedule review", phase: "seed-complete", seedRoundOpen: false },
+    );
+    const dialog = screen.getByRole("dialog", { name: "Restore Fay" });
+    expect(dialog).toHaveTextContent(
+      "A person without a first track needs one to stay in the event.",
+    );
+    expect(dialog).toHaveTextContent("The queue has not started, so no offers come yet.");
     window.history.pushState({}, "", "/");
   });
 });

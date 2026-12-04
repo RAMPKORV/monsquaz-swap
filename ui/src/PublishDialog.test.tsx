@@ -48,6 +48,19 @@ describe("the publish dialog ordering", () => {
     expect(fix.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  // R10 #3: the shared dialog blocks Publish when the event has no tracks.
+  // scenario: The publish dialog blocks a reveal with no tracks
+  it("blocks Publish when the event has no tracks", () => {
+    const onPublish = vi.fn().mockResolvedValue({ published: true, blocked: [] });
+    const dialog = renderDialog({ album: [], posts: [], onPublish });
+    expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeDisabled();
+    expect(dialog).toHaveTextContent(
+      "The event has no tracks. Publish opens after the event has tracks.",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish reveal" }));
+    expect(onPublish).not.toHaveBeenCalled();
+  });
+
   it("keeps the naming flow beside the fix", async () => {
     const onSetTitle = vi.fn().mockResolvedValue(undefined);
     const dialog = renderDialog({

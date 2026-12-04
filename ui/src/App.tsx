@@ -1992,6 +1992,7 @@ export default function App() {
         onOpenSettings={() => setView("settings")}
         timezone={settings?.timezone}
         queueStopped={mission?.queueOverview?.stopped === true}
+        queueDone={mission?.queueOverview?.done === true}
       />
     ) : view === "plan" && mission?.event?.mode === "Queue" && mission.queueOverview ? (
       <QueueView

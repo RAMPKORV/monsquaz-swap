@@ -21,8 +21,7 @@ Feature: The paused clock and the edges of a stop
     When the person sends a file after the stored edit deadline
     Then the app stores the file
     And the app does not mark the turn late
-    And the receipt names no deadline
-    And the receipt says the deadline moves with the resume
+    And the receipt names the fixed edit deadline
 
   # R10-1: a held edit reminder rebuilds its deadline and its Extend token.
   Scenario: A held edit reminder names the deadline after the resume
@@ -30,6 +29,20 @@ Feature: The paused clock and the edges of a stop
     When the host resumes the event
     Then the reminder names the new deadline
     And the Extend button carries the new deadline
+
+  # R11: a held edit reminder is cancelled when the turn is submitted.
+  Scenario: A held edit reminder is cancelled when the turn is submitted
+    Given a paused event with a claimed turn and a held edit reminder
+    When the person sends the file during the pause
+    And the event resumes
+    Then the app does not send the old reminder
+
+  # R11: a held no-more-extensions prompt names the new deadline.
+  Scenario: A held no-more-extensions prompt names the new deadline
+    Given a paused event with a claimed turn and a held no-more-extensions prompt
+    When the event resumes
+    Then the prompt names the new deadline
+    And the prompt names the new skip time
 
   # R10-1: a nudge during a pause names no deadline.
   Scenario: A nudge during a pause names no deadline
@@ -42,6 +55,14 @@ Feature: The paused clock and the edges of a stop
   Scenario: A no-more-extensions answer during a pause names no deadline
     Given a paused event and a person who holds a track with no extension left
     When the person asks for more time
+    Then the answer names no time
+    And the answer says the deadline moves with the resume
+    And the resume names the shifted deadline
+
+  # R11: the participant's own extension answer during a pause names no time.
+  Scenario: An extension answer during a pause names no deadline
+    Given a paused event and a person who holds a track
+    When the person confirms an extension
     Then the answer names no time
     And the answer says the deadline moves with the resume
     And the resume names the shifted deadline

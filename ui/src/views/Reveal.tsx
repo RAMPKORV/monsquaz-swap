@@ -1178,7 +1178,7 @@ export function RevealView({
         </Dialog>
       ) : null}
 
-      {confirmStopQueue && onStopQueue ? (
+      {confirmStopQueue && canStopQueue && onStopQueue ? (
         <StopQueueDialog
           tracksOut={publishBlocked.length}
           paused={queuePaused}

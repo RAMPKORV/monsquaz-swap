@@ -800,6 +800,66 @@ async fn an_older_link_cannot_replace_a_newer_host_file() {
     harness.service.stop_queues().await;
 }
 
+// R11: with no received message the host insert clock is the only order, so
+// an older link still cannot replace the host file. The tradeoff is that a
+// host clock ahead of Discord can reject a newer link until the first
+// message arrives.
+// scenario: An unprimed host add blocks an older link
+#[tokio::test]
+async fn an_unprimed_host_add_blocks_an_older_link() {
+    let (harness, track) = Harness::claimed();
+    let host_bytes = seed_bytes(88);
+    let host_now = 1_764_401_000;
+    swap_engine::submit_for_participant(
+        &harness.db.lock().unwrap(),
+        &harness.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            filename: "host.it",
+            bytes: &host_bytes,
+        },
+        host_now,
+    )
+    .unwrap();
+    assert_eq!(harness.versions(&track), 2, "the host correction is in");
+    let meta = swap_db::MetaRepo::get(
+        harness.db.lock().unwrap().conn(),
+        &format!("file.source:{EVENT}:{track}"),
+    )
+    .unwrap();
+    let expected = snowflake(host_now);
+    assert_eq!(
+        meta.as_deref(),
+        Some(expected.as_str()),
+        "the host clock is the only order with no received message"
+    );
+    let older = snowflake(host_now - 100);
+    let url = "https://files.example.com/older-unprimed.it";
+    let older_bytes = seed_bytes(89);
+    harness.fetcher.add(url, &older_bytes);
+    harness
+        .send_link(&user(0), &older, &format!(" <{url}> "))
+        .await;
+    assert_eq!(
+        harness.versions(&track),
+        2,
+        "the older link does not replace the host file"
+    );
+    let files = FileRepo::list_for_track(harness.db.lock().unwrap().conn(), EVENT, &track).unwrap();
+    let stored_bytes = harness.store.read(&files.last().unwrap().sha256).unwrap();
+    assert_eq!(stored_bytes, host_bytes, "the host bytes stay");
+    assert!(
+        harness
+            .dms_to(&user(0))
+            .iter()
+            .any(|dm| dm.contains("older than the latest file")),
+        "{:?}",
+        harness.dms_to(&user(0))
+    );
+}
+
 // R10-1: the host clock can be behind Discord. A link that the bot received
 // before the host add must not replace the host file, because the host source
 // ranks above every received message.

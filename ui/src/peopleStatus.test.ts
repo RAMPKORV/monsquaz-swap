@@ -7,6 +7,7 @@ import {
   peopleCsv,
   shownStatus,
   statusCounts,
+  statusLegend,
   statusTone,
 } from "./peopleStatus";
 
@@ -124,6 +125,13 @@ describe("people status", () => {
     expect(STATUS_LEGEND.Editing).toBe("holds a turn now.");
     expect(STATUS_LEGEND["Waiting for a turn"]).not.toBe(STATUS_LEGEND.Submitted);
     expect(Object.values(STATUS_LEGEND).join(" ")).not.toContain("due now");
+  });
+
+  // R10 #2: after the reveal the legend must not say a left person can return.
+  it("closes the Left legend after the reveal", () => {
+    expect(statusLegend(false).Left).toBe(STATUS_LEGEND.Left);
+    expect(statusLegend(true).Left).toContain("nobody can return");
+    expect(statusLegend(true).Left).not.toContain("asked back");
   });
 
   it("gives every status one tone", () => {

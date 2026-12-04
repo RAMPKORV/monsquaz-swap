@@ -14,8 +14,8 @@ use swap_engine::{
     Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer,
     RemoveReason, SubmitRequest, claim, create_event_with_secret, decide_extension,
     generate_schedule, join_with_seed, lock_roster, open_round, open_seed_round, pause_event,
-    remove_event, request_extension, set_track_title_for_user_on_track, skip, start_event,
-    start_queue_event, stop_queue_event, submit,
+    remove_event, request_extension, resume_event, set_track_title_for_user_on_track, skip,
+    start_event, start_queue_event, stop_queue_event, submit,
 };
 use swap_files::BlobStore;
 
@@ -2940,6 +2940,66 @@ async fn the_reminder_extend_button_asks_then_requests_more_time() {
             .unwrap()
             .iter()
             .any(|entry| entry.action == "Extension approved")
+    );
+}
+
+// R11: the participant's own extension answer during a pause names no time;
+// the resume DM names the stored deadline.
+// scenario: An extension answer during a pause names no deadline
+#[tokio::test]
+async fn a_paused_extension_answer_names_no_deadline() {
+    let (service, discord, db, _directory, user_id, assignment_id) = held_track().await;
+    {
+        let db = db.lock().unwrap();
+        pause_event(&db, EVENT, T5 + 1).unwrap();
+    }
+    let ask = |due: i64| {
+        swap_discord::CustomId::new(
+            EVENT,
+            swap_discord::Action::ExtendAsk,
+            Some(format!("{assignment_id}-{due}")),
+        )
+        .unwrap()
+        .to_string()
+    };
+    // The first 6 hours are auto-approved.
+    let first_due = due_of(&db, &assignment_id);
+    press(&service, &user_id, &ask(first_due)).await;
+    let confirm = button(&last_reply(&discord).buttons, "Confirm")
+        .custom_id
+        .clone();
+    press(&service, &user_id, &confirm).await;
+    let approved = last_answer(&discord).content;
+    assert!(!approved.contains("<t:"), "{approved}");
+    assert!(approved.contains("moves with the resume"), "{approved}");
+    assert!(approved.contains("6 more hours"), "{approved}");
+    // The second request goes to the host and names no time either.
+    let second_due = due_of(&db, &assignment_id);
+    press(&service, &user_id, &ask(second_due)).await;
+    let confirm = button(&last_reply(&discord).buttons, "Confirm")
+        .custom_id
+        .clone();
+    press(&service, &user_id, &confirm).await;
+    let pending = last_answer(&discord).content;
+    assert!(!pending.contains("<t:"), "{pending}");
+    assert!(pending.contains("moves with the resume"), "{pending}");
+    assert!(pending.contains("went to the host"), "{pending}");
+    // The resume names the stored deadline.
+    let due = {
+        let db = db.lock().unwrap();
+        resume_event(&db, EVENT, T5 + 7_200).unwrap();
+        AssignmentRepo::get(db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .due_at
+            .unwrap()
+    };
+    service.drain_pending().await.unwrap();
+    let resumed = dm_starting(&discord, &user_id, "The event resumed");
+    assert!(
+        resumed.content.contains(&format!("<t:{due}:f>")),
+        "the resume names the stored deadline: {}",
+        resumed.content
     );
 }
 

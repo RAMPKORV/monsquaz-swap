@@ -25,11 +25,11 @@ import {
 } from "../format";
 import {
   STATUS_FILTERS,
-  STATUS_LEGEND,
   type ShownStatus,
   matchesStatus,
   shownStatus,
   statusCounts,
+  statusLegend,
   statusTone,
 } from "../peopleStatus";
 import { exportPeopleCsv, resolveBotMember } from "../data/client";
@@ -95,6 +95,7 @@ export function PeopleView({
   onOpenSettings,
   timezone,
   queueStopped = false,
+  queueDone = false,
 }: {
   data: PeopleData;
   onAction: (label: string) => void;
@@ -135,6 +136,8 @@ export function PeopleView({
   timezone?: string;
   /** D-126: a stopped queue sends no more offers, so a lost track stays out. */
   queueStopped?: boolean;
+  /** R10: a done queue sends no more offers either. */
+  queueDone?: boolean;
 }) {
   const [rows, setRows] = useState<PersonRow[]>(data.rows);
   const [query, setQuery] = useState("");
@@ -243,9 +246,11 @@ export function PeopleView({
   // D-126: while paused every deadline waits, so a due time reads as on hold.
   const paused = data.event?.stage === "Paused";
   // D-127: a restore before the roster lock returns through the signup path.
+  // R10: a queue in Schedule review is still before its lock.
   const preLock =
     data.event?.stage === "Setup" ||
     data.event?.stage === "Join phase" ||
+    (data.event?.stage === "Schedule review" && data.event.mode === "Queue") ||
     (data.event?.stage === "Paused" && data.event.seedRoundOpen === true);
   const [addOpen, setAddOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "add-person",
@@ -264,19 +269,23 @@ export function PeopleView({
   // D-127: Restore is dead after the reveal, so no row offers it.
   const restoreRefusalNow = restoreRefusal(data.event);
   const canRestoreRemoved = onRestoreRemoved !== undefined && restoreRefusalNow === null;
+  // R10: after the reveal the legend must not promise a return.
+  const legend = statusLegend(restoreRefusalNow !== null);
   const excludedPeople = useMemo(
     () =>
       new Map(
         rows.map((row) => [
           row.id,
           row.status === "Left"
-            ? "Left the event. Use Restore on their row."
+            ? restoreRefusalNow
+              ? "Left the event. The event is revealed."
+              : "Left the event. Use Restore on their row."
             : row.status === "Removed"
               ? "Removed from the event."
               : "Already in this event.",
         ]),
       ),
-    [rows],
+    [rows, restoreRefusalNow],
   );
   // MSW-116: the second account is a person account. The engine links two
   // members of the event, so the picker lists those and the host types no id.
@@ -861,7 +870,7 @@ export function PeopleView({
         <p className="field-help status-legend" role="note" aria-label="Status legend">
           {STATUS_FILTERS.map((value) => (
             <span key={value}>
-              <strong>{value}</strong>: {STATUS_LEGEND[value]}{" "}
+              <strong>{value}</strong>: {legend[value]}{" "}
             </span>
           ))}
         </p>
@@ -869,7 +878,10 @@ export function PeopleView({
       {counts.gone > 0 ? (
         <p className="field-help">
           {counts.gone} {counts.gone === 1 ? "person is" : "people are"} left or removed. They stay
-          in the table. A person who left can be asked back, and a removed person can be restored.
+          in the table.{" "}
+          {restoreRefusalNow
+            ? "The event is revealed, so nobody can return."
+            : "A person who left can be asked back, and a removed person can be restored."}
         </p>
       ) : null}
 
@@ -1100,10 +1112,13 @@ export function PeopleView({
                     ) : null}
                     {row.restorePending ? (
                       <small className="muted person-expiry">
-                        Restore asked
-                        {row.restoreExpiresAt
-                          ? ` · expires ${formatInstant(row.restoreExpiresAt, timezone)}`
-                          : ""}
+                        {restoreRefusalNow
+                          ? "Restore ask closed"
+                          : `Restore asked${
+                              row.restoreExpiresAt
+                                ? ` · expires ${formatInstant(row.restoreExpiresAt, timezone)}`
+                                : ""
+                            }`}
                       </small>
                     ) : null}
                   </td>
@@ -1362,13 +1377,17 @@ export function PeopleView({
                   <li>This person has no personal seed track.</li>
                 )}
                 <li>Past credits keep the name.</li>
-                <li>You can ask them to return; they must accept.</li>
+                {restoreRefusalNow ? (
+                  <li>The event is revealed, so nobody can return.</li>
+                ) : (
+                  <li>You can ask them to return; they must accept.</li>
+                )}
               </ul>
             ) : (
               <p>
                 The bot sends one DM with Confirm and Decline.{" "}
-                {restoreAskCopy(leaveFor.row, data.event, preLock, queueStopped)} The invitation
-                expires after 7 days.
+                {restoreAskCopy(leaveFor.row, data.event, preLock, queueStopped, queueDone)} The
+                invitation expires after 7 days.
               </p>
             )
           ) : (
@@ -2057,6 +2076,7 @@ function restoreAskCopy(
   event: PeopleData["event"],
   preLock: boolean,
   queueStopped: boolean,
+  queueDone: boolean,
 ): string {
   const seed =
     row.seedTrack === null ? " A person without a first track needs one to stay in the event." : "";
@@ -2066,6 +2086,9 @@ function restoreAskCopy(
     }
     if (queueStopped) {
       return "Only a confirm returns the person to the queue. The queue is stopped. No offers will come unless you start a new queue. A skipped turn stays skipped.";
+    }
+    if (queueDone) {
+      return "Only a confirm returns the person to the queue. The queue is done, so no further offers will come. A skipped turn stays skipped.";
     }
     return "Only a confirm returns the person to the queue. Offers resume at the next batch. A skipped turn stays skipped.";
   }
@@ -2341,9 +2364,11 @@ function RowActions({
               label: "Cancel the restore ask",
               icon: "minus" as const,
               run: onCancelRestore,
-              hint: row.restoreExpiresAt
-                ? `The person asked to come back. The ask expires ${formatInstant(row.restoreExpiresAt, timezone)}.`
-                : "The person asked to come back.",
+              hint: restoreRefusal
+                ? "The event is revealed. The ask cannot complete."
+                : row.restoreExpiresAt
+                  ? `The person asked to come back. The ask expires ${formatInstant(row.restoreExpiresAt, timezone)}.`
+                  : "The person asked to come back.",
             },
             { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
             {

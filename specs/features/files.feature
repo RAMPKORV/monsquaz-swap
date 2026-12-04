@@ -277,6 +277,13 @@ Feature: Files, packs, and metadata
     When an older link finishes
     Then the bot keeps the host file
 
+  # R11: a host add with no received message still blocks an older link.
+  Scenario: An unprimed host add blocks an older link
+    Given a participant with a claimed track
+    And the host added a file before the bot read any message
+    When an older link finishes
+    Then the bot keeps the host file
+
   # R10-1: a host clock that is behind Discord cannot let a received link
   # replace the host file.
   Scenario: A link received before a host add cannot replace the host file
@@ -291,6 +298,14 @@ Feature: Files, packs, and metadata
     And the host added a file with a clock ahead of Discord
     When the participant sends a newer link
     Then the bot stores the newer link
+
+  # R11: a host add that commits during preparation blocks an older
+  # attachment.
+  Scenario: A host add during preparation blocks an older attachment
+    Given a participant with a claimed track
+    And the host adds a file while the participant file is prepared
+    When the bot stores the participant file
+    Then the bot keeps the host file
 
   Scenario: A submitted link before the deadline stores a newer version
     Given a participant whose turn is submitted and whose track waits

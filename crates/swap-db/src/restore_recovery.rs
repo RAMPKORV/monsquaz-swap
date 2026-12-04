@@ -287,6 +287,9 @@ pub fn mark_pending(
     threads.extend(known_threads(conn)?);
     threads.sort_by(|left, right| left.thread_id.cmp(&right.thread_id));
     threads.dedup_by(|left, right| left.thread_id == right.thread_id);
+    // D-127/R10-1: the check covers only the events that are still open here.
+    // A thread of a revealed or deleted event never belongs in its state.
+    threads.retain(|thread| thread.event_id.is_empty() || events.contains(&thread.event_id));
     // D-127: the restored database must know the threaded claim of a person
     // who joined after the backup. Carry each thread into the staged table
     // only for an event that the backup holds.
@@ -405,6 +408,26 @@ pub fn remember_bot_user(conn: &Connection, user_id: &str) -> Result<(), DbError
         params![BOT_KEY, user_id],
     )?;
     Ok(())
+}
+
+/// True when `user_id` is a participant of one of the events that remain in
+/// the restore state.
+fn participant_in_events(
+    conn: &Connection,
+    event_ids: &[String],
+    user_id: &str,
+) -> Result<bool, DbError> {
+    for event_id in event_ids {
+        let found: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM participants WHERE event_id = ?1 AND user_id = ?2",
+            params![event_id, user_id],
+            |row| row.get(0),
+        )?;
+        if found > 0 {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Remove one event from the pending and finished restore state. A delete
@@ -529,6 +552,49 @@ pub fn forget_event(conn: &Connection, event_id: &str) -> Result<(), DbError> {
                 code.as_str()
                     .is_some_and(|code| remaining.iter().any(|known| known == code))
             });
+        }
+        // The fallback threads and the unread people follow the events that
+        // remain. A deleted event must leave no thread id and no user id
+        // behind (D-127, R10-1).
+        let remaining_events: Vec<String> = state
+            .get("events")
+            .and_then(serde_json::Value::as_array)
+            .map(|events| {
+                events
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(threads) = state
+            .get_mut("threads")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            threads.retain(|thread| {
+                thread
+                    .get("eventId")
+                    .and_then(serde_json::Value::as_str)
+                    .is_none_or(|event| {
+                        event.is_empty()
+                            || remaining_events.iter().any(|remaining| remaining == event)
+                    })
+            });
+        }
+        if let Some(unread) = state
+            .get_mut("unread")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            let mut keep = Vec::with_capacity(unread.len());
+            for user in unread.iter() {
+                let Some(user_id) = user.as_str() else {
+                    continue;
+                };
+                if participant_in_events(conn, &remaining_events, user_id)? {
+                    keep.push(user.clone());
+                }
+            }
+            *unread = keep;
         }
         MetaRepo::set(conn, key, &serde_json::to_string(&state)?)?;
     }

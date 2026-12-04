@@ -277,6 +277,21 @@ Feature: Files, packs, and metadata
     When an older link finishes
     Then the bot keeps the host file
 
+  # R10-1: a host clock that is behind Discord cannot let a received link
+  # replace the host file.
+  Scenario: A link received before a host add cannot replace the host file
+    Given a participant with a claimed track
+    And the bot received a link before the host added a file
+    When the link download finishes after the host add
+    Then the bot keeps the host file
+
+  # R10-1: a host clock that is ahead of Discord does not reject a newer link.
+  Scenario: A newer link after a host add is not rejected
+    Given a participant with a claimed track
+    And the host added a file with a clock ahead of Discord
+    When the participant sends a newer link
+    Then the bot stores the newer link
+
   Scenario: A submitted link before the deadline stores a newer version
     Given a participant whose turn is submitted and whose track waits
     When the participant sends a link before the deadline

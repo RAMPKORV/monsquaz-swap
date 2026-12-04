@@ -105,6 +105,8 @@ pub fn request_extension(
         )?;
         if notify {
             let clock = deadline_clock(&transaction, event_id, now)?;
+            let paused = EventRepo::get(&transaction, event_id)?
+                .is_some_and(|event| event.state == EventState::Paused);
             enqueue_effect(
                 &transaction,
                 event_id,
@@ -115,6 +117,7 @@ pub fn request_extension(
                         due_at,
                         now,
                         clock,
+                        paused,
                     ),
                     file_ask: true,
                 },
@@ -153,6 +156,8 @@ pub fn request_extension(
         let shift = (now - clock).max(0);
         let base = due_at.max(clock);
         let new_due = base + hours * 3_600;
+        let paused = EventRepo::get(&transaction, event_id)?
+            .is_some_and(|event| event.state == EventState::Paused);
         if !AssignmentRepo::extend(&transaction, &assignment.id, new_due, now)? {
             return Err(EngineError::NoActiveAssignment);
         }
@@ -192,10 +197,7 @@ pub fn request_extension(
             event_id,
             &Effect::HostAlert {
                 key: format!("extension-approved:{}:{now}", assignment.id),
-                content: format!(
-                    "A participant took {hours} more hours for a track. The new deadline is <t:{}:f>.",
-                    new_due + shift
-                ),
+                content: crate::copy::extension_window_host_alert(hours, new_due + shift, paused),
             },
             now,
         )?;
@@ -206,9 +208,9 @@ pub fn request_extension(
                 &Effect::Dm {
                     user_id: user_id.to_string(),
                     content: format!(
-                        "You have {hours} more hours for {}. New deadline: <t:{}:f>. Send the edited file here before then.",
+                        "You have {hours} more hours for {}. {}",
                         crate::copy::turn_name(&transaction, &assignment).your(),
-                        new_due + shift
+                        crate::copy::extension_window(new_due + shift, paused)
                     ),
                     file_ask: true,
                 },
@@ -352,10 +354,12 @@ pub fn decide_extension_as(
         return Err(EngineError::WrongAssignmentState(assignment.status));
     }
     let due_at = assignment.due_at.ok_or(EngineError::NoDeadline)?;
-    // D-126: every answer names the pause-shifted deadline and judges the
-    // window at the pause start.
+    // D-126/R10-1: every answer judges the window at the pause start. While
+    // paused, the answer names no absolute time, because the resume moves the
+    // stored deadline again.
     let clock = deadline_clock(&transaction, &decision.event_id, now)?;
     let shift = (now - clock).max(0);
+    let paused = event.state == EventState::Paused;
     if approve {
         DeadlineRepo::ensure(&transaction, &assignment_id)?;
         let deadline = DeadlineRepo::get(&transaction, &assignment_id)?
@@ -384,6 +388,7 @@ pub fn decide_extension_as(
                         due_at,
                         now,
                         clock,
+                        paused,
                     ),
                     file_ask: true,
                 },
@@ -431,15 +436,15 @@ pub fn decide_extension_as(
                 user_id: assignment.participant_id.clone(),
                 content: if actor.is_cohost() {
                     format!(
-                        "You got {hours} more hours for {}. New deadline: <t:{}:f>. Send the file here before then.",
+                        "You got {hours} more hours for {}. {}",
                         crate::copy::turn_name(&transaction, &assignment).your(),
-                        new_due + shift
+                        crate::copy::extension_window(new_due + shift, paused)
                     )
                 } else {
                     format!(
-                        "The host approved your extension for {}. New deadline: <t:{}:f>. Send the file here before then.",
+                        "The host approved your extension for {}. {}",
                         crate::copy::turn_name(&transaction, &assignment).your(),
-                        new_due + shift
+                        crate::copy::extension_window(new_due + shift, paused)
                     )
                 },
                 file_ask: true,
@@ -597,6 +602,7 @@ pub fn decide_deadline_as(
             let round_model = EventRepo::round_model(&transaction, &assignment.event_id)?;
             let clock = deadline_clock(&transaction, &assignment.event_id, now)?;
             let shift = (now - clock).max(0);
+            let paused = event.state == EventState::Paused;
             let extra = hours * 3_600;
             let extension_secs = assignment.extension_secs + extra;
             let new_due = if round_model == 1 && !is_fill_in_turn(&assignment.event_id, &assignment)
@@ -655,15 +661,15 @@ pub fn decide_deadline_as(
                     content: if actor.is_cohost() {
                         // MSW-117: the participant never learns who decided.
                         format!(
-                            "You got {hours} more {unit} for {}. New deadline: <t:{}:f>. Send the edited file here before then.",
+                            "You got {hours} more {unit} for {}. {}",
                             crate::copy::turn_name(&transaction, &assignment).your(),
-                            new_due + shift
+                            crate::copy::extension_window(new_due + shift, paused)
                         )
                     } else {
                         format!(
-                            "The host gave you {hours} more {unit} for {}. New deadline: <t:{}:f>. Send the edited file here before then.",
+                            "The host gave you {hours} more {unit} for {}. {}",
                             crate::copy::turn_name(&transaction, &assignment).your(),
-                            new_due + shift
+                            crate::copy::extension_window(new_due + shift, paused)
                         )
                     },
                     file_ask: true,
@@ -1060,8 +1066,20 @@ fn auto_skip_since(conn: &Connection, event_id: &str) -> Result<Option<i64>, Eng
 /// The time when auto-skip skips a turn with this deadline, or `None` when
 /// auto-skip does not act on it (R3 S6, host #3).
 pub fn auto_skip_at(db: &Db, event_id: &str, due_at: i64) -> Result<Option<i64>, EngineError> {
-    let settings = parse_settings(&load_event(db, event_id)?)?;
-    let since = auto_skip_since(db.conn(), event_id)?;
+    auto_skip_at_in(db.conn(), event_id, due_at)
+}
+
+/// [`auto_skip_at`] on a connection, for a held row that rebuilds its text at
+/// send time (R10-1).
+pub(crate) fn auto_skip_at_in(
+    conn: &Connection,
+    event_id: &str,
+    due_at: i64,
+) -> Result<Option<i64>, EngineError> {
+    let event = EventRepo::get(conn, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    let settings = parse_settings(&event)?;
+    let since = auto_skip_since(conn, event_id)?;
     Ok(settings
         .auto_skip_grace_hours
         .filter(|_| since.is_none_or(|since| due_at >= since))
@@ -1511,6 +1529,7 @@ impl EventTick<'_> {
                         due_at,
                         self.now,
                         self.now,
+                        false,
                     )
                 };
                 // S6: with auto-skip on, say when the bot skips the turn.
@@ -1594,7 +1613,7 @@ impl EventTick<'_> {
                 DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_80")?;
                 DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_95")?;
                 (
-                    crate::copy::no_more_extensions(turn, due_at, self.now, self.now),
+                    crate::copy::no_more_extensions(turn, due_at, self.now, self.now, false),
                     None,
                 )
             };

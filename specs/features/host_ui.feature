@@ -636,6 +636,15 @@ Feature: Host interface
     And the page names the tracks that are still out
     And the page says that Publish opens when the queue is done or the host stops it
 
+  Scenario: The reveal preview before the queue starts names no Stop
+    Given a queue event before its first batch
+    When the host opens the reveal preview
+    Then Publish reveal is not available
+    And the page says that the queue has not started
+    And the page says that Publish opens after the host starts the queue
+    And the page offers no Stop the queue
+    And the page does not say that the host can stop the queue
+
   Scenario: A stopped queue with open turns names them before the reveal
     Given a stopped queue with a turn still open
     When the host opens the reveal preview
@@ -682,6 +691,12 @@ Feature: Host interface
     When the host chooses Stop the queue
     Then the confirmation says that the title deadline moves with the resume
     And the confirmation names no absolute time
+
+  Scenario: The paused stop toast names no absolute title deadline
+    Given a paused queue event with a turn still open
+    When the host chooses Stop the queue
+    Then the toast says that the title deadline moves with the resume
+    And the toast names no absolute time
 
   Scenario: A paused signup offers no Stop the queue
     Given a queue event that paused during joining
@@ -759,11 +774,34 @@ Feature: Host interface
     Then the Restore action is disabled
     And the row says that the event is revealed
 
+  Scenario: A left person cannot return after the reveal
+    Given a person who left and a published event
+    When the host opens the Participants page
+    Then the Restore action is disabled
+    And the row says that nobody can return
+    When the host opens the restore link
+    Then no dialog opens
+    And no dialog promises planned turns or a next batch
+
   Scenario: A pre-lock restore asks for a first track
     Given a person who left before the roster lock with no first track
     When the host asks the person to return
     Then the confirmation names the first-track rule
     And the confirmation does not promise planned turns
+
+  Scenario: A pre-lock restore in queue mode asks for a first track
+    Given a queue event in joining and a person who left with no first track
+    When the host asks the person to return
+    Then the confirmation names the first-track rule
+    And the confirmation says that the queue has not started
+    And the confirmation promises no offers before the queue starts
+
+  Scenario: A restore in a stopped queue names no new offers
+    Given a stopped queue and a person who left
+    When the host asks the person to return
+    Then the confirmation says that the queue is stopped
+    And the confirmation says that no offers come unless a new queue starts
+    And the confirmation promises no next batch
 
   Scenario: Hide names masks the Publish dialog blockers
     Given a queue event whose publish is blocked by tracks that are still out

@@ -563,7 +563,12 @@ pub fn add_seeded_person_as(
         },
     )?;
     FileRepo::insert(&transaction, &file)?;
-    crate::inbound::remember_file_source(&transaction, request.event_id, &code, now * 1_000)?;
+    crate::inbound::remember_file_source(
+        &transaction,
+        request.event_id,
+        &code,
+        crate::inbound::host_file_source(&transaction)?,
+    )?;
     AuditRepo::insert(
         &transaction,
         request.event_id,
@@ -1002,7 +1007,12 @@ pub fn join_with_seed_from(
     ParticipantRepo::upsert(&transaction, &participant)?;
     TrackRepo::insert(&transaction, &track)?;
     FileRepo::insert(&transaction, &file)?;
-    crate::inbound::remember_file_source(&transaction, request.event_id, &code, now * 1_000)?;
+    crate::inbound::remember_file_source(
+        &transaction,
+        request.event_id,
+        &code,
+        crate::inbound::host_file_source(&transaction)?,
+    )?;
     enqueue_effect(&transaction, request.event_id, &receipt, now)?;
     commit(transaction)?;
     status_post::refresh_quietly(db, request.event_id, None, now);
@@ -1193,7 +1203,12 @@ pub fn accept_late_seed_as(
             extra_material: false,
         },
     )?;
-    crate::inbound::remember_file_source(&transaction, event_id, &seed.track_code, now * 1_000)?;
+    crate::inbound::remember_file_source(
+        &transaction,
+        event_id,
+        &seed.track_code,
+        crate::inbound::host_file_source(&transaction)?,
+    )?;
     LateSeedRepo::set_status(&transaction, event_id, late_seed_id, "accepted", now)?;
     AuditRepo::insert(
         &transaction,

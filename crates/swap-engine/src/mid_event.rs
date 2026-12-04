@@ -7,7 +7,8 @@
 
 use swap_core::{AssignmentStatus, EventState, Membership, Readiness, Role};
 use swap_db::{
-    AssignmentRecord, AssignmentRepo, AuditRepo, ParticipantRecord, ParticipantRepo, PlanRepo,
+    AssignmentRecord, AssignmentRepo, AuditRepo, EventRepo, ParticipantRecord, ParticipantRepo,
+    PlanRepo,
 };
 
 use crate::delivery::{PendingDelivery, enqueue_effect, enqueue_pending};
@@ -185,8 +186,9 @@ pub fn nudge_state(
     ))
 }
 
-/// The one DM: what is due, when, and the one action. D-126: a paused event
-/// names the deadline that the resume stores.
+/// The one DM: what is due, when, and the one action. While the event is
+/// paused, the answer names no absolute time, because the resume moves the
+/// stored deadline and the resume DM names the real time (R10-1).
 fn nudge_text(
     conn: &swap_db::Connection,
     event_id: &str,
@@ -196,7 +198,12 @@ fn nudge_text(
     let track = crate::copy::turn_name(conn, assignment).your();
     let clock = crate::engine::deadline_clock(conn, event_id, now)?;
     let shift = (now - clock).max(0);
+    let paused =
+        EventRepo::get(conn, event_id)?.is_some_and(|event| event.state == EventState::Paused);
     Ok(match assignment.due_at {
+        Some(_) if paused => format!(
+            "A nudge for {track}. The event is paused, so the deadline moves with the resume. Send the file in this chat. This is the one action."
+        ),
         Some(due_at) => format!(
             "A nudge for {track}. Your edited file is due <t:{}:f>. Send the file in this chat. This is the one action.",
             due_at + shift

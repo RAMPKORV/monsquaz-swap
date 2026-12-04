@@ -1814,11 +1814,12 @@ impl InboundService {
             record(message_id)?;
             return Ok(());
         }
-        // R8 link order: a file is stored by the time its message was sent,
+        // R8 link order: a file is stored by the message that carried it,
         // never by the time the download finished. An older message cannot
         // replace a newer file, so a slow link cannot overwrite a newer
-        // attachment that arrived meanwhile.
-        let source_sent = message_sent_at_ms(message_id);
+        // attachment that arrived meanwhile. R10-1: the message id keeps the
+        // order of two messages in the same millisecond.
+        let source_sent = message_order_id(message_id);
         let stale = {
             let db = self.lock();
             let latest = latest_file_source(db.conn(), &event.id, &assignment.track_code)
@@ -2473,6 +2474,15 @@ impl InboundService {
         Ok((clock, (self.now() - clock).max(0)))
     }
 
+    /// True when the event is paused now, so a deadline-bearing answer names
+    /// no absolute time (R10-1).
+    fn event_is_paused(&self, event_id: &str) -> Result<bool, String> {
+        let db = self.lock();
+        Ok(EventRepo::get(db.conn(), event_id)
+            .map_err(|error| error.to_string())?
+            .is_some_and(|event| event.state == swap_core::EventState::Paused))
+    }
+
     /// True when the offer that a button names is still open to this person:
     /// the event matches, the person owns it, it is still offered, and its
     /// claim deadline has not passed. An old button answers instead of
@@ -3052,7 +3062,13 @@ impl InboundService {
             let (clock, _) = self.judgement_time(event_id)?;
             self.reply(
                 interaction,
-                &crate::copy::no_more_extensions(self.turn_of(&turn), due_at, self.now(), clock),
+                &crate::copy::no_more_extensions(
+                    self.turn_of(&turn),
+                    due_at,
+                    self.now(),
+                    clock,
+                    self.event_is_paused(event_id)?,
+                ),
                 Vec::new(),
             )
             .await;
@@ -3160,6 +3176,7 @@ impl InboundService {
                     outcome.due_at.unwrap_or(due_at),
                     self.now(),
                     clock,
+                    self.event_is_paused(event_id)?,
                 ),
             },
             Err(error) => extension_message(&error),
@@ -3282,7 +3299,13 @@ impl InboundService {
             // the budget is used up.
             let (content, buttons) = match self.held_turn(event_id, user_id)? {
                 Some((turn, due)) if self.extensions_left(&turn.id)? <= 0 => (
-                    crate::copy::no_more_extensions(self.turn_of(&turn), due, self.now(), clock),
+                    crate::copy::no_more_extensions(
+                        self.turn_of(&turn),
+                        due,
+                        self.now(),
+                        clock,
+                        self.event_is_paused(event_id)?,
+                    ),
                     Vec::new(),
                 ),
                 Some((turn, due)) => (
@@ -3359,6 +3382,7 @@ impl InboundService {
                     outcome.due_at.unwrap_or(due_at),
                     self.now(),
                     clock,
+                    self.event_is_paused(event_id)?,
                 ),
             },
             None => OLD_OFFER.to_string(),
@@ -3404,7 +3428,13 @@ impl InboundService {
             Some((turn, due)) if self.extensions_left(&turn.id)? <= 0 => {
                 self.notify(
                     user_id,
-                    &crate::copy::no_more_extensions(self.turn_of(&turn), due, self.now(), clock),
+                    &crate::copy::no_more_extensions(
+                        self.turn_of(&turn),
+                        due,
+                        self.now(),
+                        clock,
+                        self.event_is_paused(event_id)?,
+                    ),
                 )
                 .await
             }
@@ -5280,6 +5310,20 @@ impl InboundService {
 impl InboundHandler for InboundService {
     async fn handle(&self, event: InboundEvent) -> Result<(), String> {
         let user_id = event.user_id().0.clone();
+        // R10-1: a host file insert ranks above every message that arrived
+        // before it. Record the receipt here, before a link download starts,
+        // so its completion cannot outrank a host correction.
+        let message_id = match &event {
+            InboundEvent::DmAttachment { message_id, .. }
+            | InboundEvent::ThreadAttachment { message_id, .. }
+            | InboundEvent::ThreadMessage { message_id, .. }
+            | InboundEvent::DmText { message_id, .. } => Some(message_id.0.as_str()),
+            _ => None,
+        };
+        if let Some(message_id) = message_id {
+            let db = self.lock();
+            remember_received_message(db.conn(), message_id).map_err(|error| error.to_string())?;
+        }
         // D-090: during the restore check a button or a command gets one
         // answer and does not run later. A DM file waits for the backfill.
         let interaction = match &event {
@@ -5402,13 +5446,72 @@ fn file_source_key(event_id: &str, track_code: &str) -> String {
     format!("file.source:{event_id}:{track_code}")
 }
 
+/// The newest Discord message that the bot has received (R10-1). The value is
+/// the message id, so two messages in the same millisecond keep their order.
+const LAST_RECEIVED_KEY: &str = "discord.last-received-order";
+
+/// A stored value below this is a millisecond time from an older build, not a
+/// message id. A Discord id was about 1.4e18 in 2026; a time was about 1.7e12.
+const FIRST_MESSAGE_ID: i64 = 1_000_000_000_000_000;
+
+/// The smallest id at a millisecond time. An older build stored the time, so
+/// its value compares as the first message of that millisecond.
+fn order_at_ms(millis: i64) -> i64 {
+    (millis - DISCORD_EPOCH_MS).max(0).saturating_mul(1 << 22)
+}
+
+fn stored_order(value: i64) -> i64 {
+    if value < FIRST_MESSAGE_ID {
+        order_at_ms(value)
+    } else {
+        value
+    }
+}
+
+/// The order of a Discord message, from its snowflake id. The increment part
+/// keeps the order of two messages that share a millisecond (R10-1).
+pub(crate) fn message_order_id(message_id: &str) -> Option<i64> {
+    message_id.parse::<i64>().ok()
+}
+
 fn latest_file_source(
     conn: &swap_db::Connection,
     event_id: &str,
     track_code: &str,
 ) -> Result<Option<i64>, EngineError> {
     Ok(MetaRepo::get(conn, &file_source_key(event_id, track_code))?
-        .and_then(|raw| raw.parse::<i64>().ok()))
+        .and_then(|raw| raw.parse::<i64>().ok())
+        .map(stored_order))
+}
+
+fn latest_received_order(conn: &swap_db::Connection) -> Result<Option<i64>, EngineError> {
+    Ok(MetaRepo::get(conn, LAST_RECEIVED_KEY)?
+        .and_then(|raw| raw.parse::<i64>().ok())
+        .map(stored_order))
+}
+
+/// Record that a message arrived. The host file barrier reads this order
+/// (R10-1). A test id that is not a snowflake has no order and is ignored.
+pub(crate) fn remember_received_message(
+    conn: &swap_db::Connection,
+    message_id: &str,
+) -> Result<(), EngineError> {
+    let Some(order) = message_order_id(message_id) else {
+        return Ok(());
+    };
+    let current = latest_received_order(conn)?;
+    if current.is_none_or(|current| order > current) {
+        MetaRepo::set(conn, LAST_RECEIVED_KEY, &order.to_string())?;
+    }
+    Ok(())
+}
+
+/// The source order for a host file insert. It ranks above every message that
+/// the bot has received, so a link that arrived before the insert stays
+/// older. The value follows the Discord message order, so the host clock
+/// never decides it (R10-1). With no received message, nothing is older.
+pub(crate) fn host_file_source(conn: &swap_db::Connection) -> Result<i64, EngineError> {
+    Ok(latest_received_order(conn)?.map_or(0, |latest| latest.saturating_add(1)))
 }
 
 pub(crate) fn remember_file_source(
@@ -5418,18 +5521,22 @@ pub(crate) fn remember_file_source(
     sent_at: i64,
 ) -> Result<(), EngineError> {
     let key = file_source_key(event_id, track_code);
-    let current = MetaRepo::get(conn, &key)?.and_then(|raw| raw.parse::<i64>().ok());
+    let sent_at = stored_order(sent_at);
+    let current = MetaRepo::get(conn, &key)?
+        .and_then(|raw| raw.parse::<i64>().ok())
+        .map(stored_order);
     let next = current.map_or(sent_at, |current| current.max(sent_at));
     MetaRepo::set(conn, &key, &next.to_string())?;
     Ok(())
 }
 
-/// True when this message is older than the newest stored file. Both times
-/// come from Discord message snowflakes, so they share one clock and need no
-/// host-clock skew allowance. A missing message time (a test id) has no order
-/// and is accepted.
-fn source_is_older(sent_at_ms: Option<i64>, latest_ms: Option<i64>) -> bool {
-    sent_at_ms.is_some_and(|sent_at| latest_ms.is_some_and(|latest| sent_at < latest))
+/// True when this message is older than the newest stored file. Both values
+/// are Discord message orders: a participant message id, or a host barrier
+/// above every message that the bot had received. They share the Discord
+/// clock, so no host-clock skew allowance is needed (R10-1). A missing
+/// message order (a test id) is accepted.
+fn source_is_older(sent_at: Option<i64>, latest: Option<i64>) -> bool {
+    sent_at.is_some_and(|sent_at| latest.is_some_and(|latest| sent_at < latest))
 }
 
 /// The send time of a Discord message in UTC milliseconds, from its

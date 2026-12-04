@@ -7816,7 +7816,8 @@ fn the_host_add_copy_has_no_second_sentence_without_a_deadline() {
         swap_engine::delivery::host_added_file(
             swap_engine::copy::TurnName::Round(3),
             Some(due),
-            due - 60
+            due - 60,
+            false
         ),
         "The host added a file for your Round 3 track on your behalf. You can send a newer file before <t:1764412800:f> if the track has not gone on to the next person."
     );
@@ -7825,12 +7826,18 @@ fn the_host_add_copy_has_no_second_sentence_without_a_deadline() {
         swap_engine::delivery::host_added_file(
             swap_engine::copy::TurnName::Round(3),
             Some(due),
-            due
+            due,
+            false
         ),
         "The host added a file for your Round 3 track on your behalf. The deadline has passed, so this file counts."
     );
     assert_eq!(
-        swap_engine::delivery::host_added_file(swap_engine::copy::TurnName::Round(3), None, due),
+        swap_engine::delivery::host_added_file(
+            swap_engine::copy::TurnName::Round(3),
+            None,
+            due,
+            false
+        ),
         "The host added a file for your Round 3 track on your behalf."
     );
 }

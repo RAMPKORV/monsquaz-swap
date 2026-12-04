@@ -733,9 +733,21 @@ async fn an_older_link_cannot_replace_a_newer_attachment() {
 // scenario: An older link cannot replace a newer host file
 #[tokio::test]
 async fn an_older_link_cannot_replace_a_newer_host_file() {
+    use swap_discord::InboundHandler;
     let (harness, track) = Harness::claimed();
     let host_bytes = seed_bytes(83);
     let host_now = 1_764_401_000;
+    // The bot received a message 50 s before the host add, so the host
+    // barrier sits above every message that arrived before it (R10-1).
+    harness
+        .service
+        .handle(InboundEvent::DmText {
+            user_id: DiscordUserId::new(user(0)),
+            channel_id: DiscordChannelId::new("dm-1"),
+            message_id: MessageId::new(snowflake(host_now - 50)),
+        })
+        .await
+        .unwrap();
     swap_engine::submit_for_participant(
         &harness.db.lock().unwrap(),
         &harness.store,
@@ -755,11 +767,12 @@ async fn an_older_link_cannot_replace_a_newer_host_file() {
         &format!("file.source:{EVENT}:{track}"),
     )
     .unwrap();
-    let expected = format!("{}", host_now * 1_000);
+    let received: i64 = snowflake(host_now - 50).parse().unwrap();
+    let expected = (received + 1).to_string();
     assert_eq!(
         meta.as_deref(),
         Some(expected.as_str()),
-        "the host time is recorded"
+        "the host order is recorded above the received message"
     );
     let older = snowflake(host_now - 100);
     let url = "https://files.example.com/older-host.it";
@@ -784,6 +797,131 @@ async fn an_older_link_cannot_replace_a_newer_host_file() {
         "{:?}",
         harness.dms_to(&user(0))
     );
+    harness.service.stop_queues().await;
+}
+
+// R10-1: the host clock can be behind Discord. A link that the bot received
+// before the host add must not replace the host file, because the host source
+// ranks above every received message.
+// scenario: A link received before a host add cannot replace the host file
+#[tokio::test]
+async fn a_link_received_before_a_host_add_cannot_replace_it_with_a_skewed_clock() {
+    use swap_discord::InboundHandler;
+    let (harness, track) = Harness::claimed();
+    // The host clock is 300 s behind Discord. The link was sent 200 s after
+    // the host clock reads, but before the host add in real time.
+    let host_now = 1_764_401_000;
+    let older = snowflake(host_now + 200);
+    let host_bytes = seed_bytes(85);
+    let fetcher = Arc::new(RaceFetcher {
+        gate: tokio::sync::Semaphore::new(0),
+        link_bytes: seed_bytes(84),
+        attachment_bytes: Vec::new(),
+    });
+    let service = InboundService::new(
+        harness.db.clone(),
+        harness.store.clone(),
+        Arc::new(PassthroughPreparer),
+        harness.discord.clone(),
+        fetcher.clone(),
+        Arc::new(FixedClock(T5)),
+    );
+    service
+        .handle(link_event(
+            &user(0),
+            &older,
+            "https://files.example.com/slow-host.it",
+        ))
+        .await
+        .unwrap();
+    // The link is received and waits on the gate. The host adds a file while
+    // it downloads; the host barrier must rank above the received link.
+    swap_engine::submit_for_participant(
+        &harness.db.lock().unwrap(),
+        &harness.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            filename: "host.it",
+            bytes: &host_bytes,
+        },
+        host_now,
+    )
+    .unwrap();
+    fetcher.gate.add_permits(1);
+    let mut answered = false;
+    for _ in 0..200 {
+        service.drain_pending().await.unwrap();
+        if harness
+            .dms_to(&user(0))
+            .iter()
+            .any(|dm| dm.contains("older than the latest file"))
+        {
+            answered = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(answered, "the older link gets one answer");
+    assert_eq!(harness.versions(&track), 2, "the host file stays alone");
+    let files = FileRepo::list_for_track(harness.db.lock().unwrap().conn(), EVENT, &track).unwrap();
+    let stored_bytes = harness.store.read(&files.last().unwrap().sha256).unwrap();
+    assert_eq!(stored_bytes, host_bytes, "the host bytes stay");
+    service.stop_queues().await;
+}
+
+// R10-1: the host clock can be ahead of Discord. A newer link must still
+// replace the host file, because the host barrier follows the Discord clock.
+// scenario: A newer link after a host add is not rejected
+#[tokio::test]
+async fn a_newer_link_after_a_host_add_is_not_rejected_by_a_clock_ahead() {
+    use swap_discord::InboundHandler;
+    let (harness, track) = Harness::claimed();
+    // The host clock is 300 s ahead of Discord. The bot received a message
+    // 100 s before the host add, so the host barrier sits at Discord time.
+    let real_now = 1_764_401_000;
+    let host_now = real_now + 300;
+    harness
+        .service
+        .handle(InboundEvent::DmText {
+            user_id: DiscordUserId::new(user(0)),
+            channel_id: DiscordChannelId::new("dm-1"),
+            message_id: MessageId::new(snowflake(real_now - 100)),
+        })
+        .await
+        .unwrap();
+    let host_bytes = seed_bytes(86);
+    swap_engine::submit_for_participant(
+        &harness.db.lock().unwrap(),
+        &harness.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            filename: "host.it",
+            bytes: &host_bytes,
+        },
+        host_now,
+    )
+    .unwrap();
+    // The link is sent 60 s after the host add in real time. It is newer than
+    // the host barrier even though the host clock reads further ahead.
+    let newer = snowflake(real_now + 60);
+    let newer_bytes = seed_bytes(87);
+    let url = "https://files.example.com/newer-host.it";
+    harness.fetcher.add(url, &newer_bytes);
+    harness
+        .send_link(&user(0), &newer, &format!(" <{url}> "))
+        .await;
+    assert!(
+        harness.versions(&track) >= 3,
+        "the newer link replaces the host file"
+    );
+    let files = FileRepo::list_for_track(harness.db.lock().unwrap().conn(), EVENT, &track).unwrap();
+    let stored_bytes = harness.store.read(&files.last().unwrap().sha256).unwrap();
+    assert_eq!(stored_bytes, newer_bytes, "the newer link bytes stay");
+    harness.service.stop_queues().await;
 }
 
 // D-121: a submitted link after the deadline is not downloaded, and the

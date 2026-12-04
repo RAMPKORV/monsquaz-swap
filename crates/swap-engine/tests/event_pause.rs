@@ -411,10 +411,11 @@ fn a_pause_is_silent_and_the_resume_tells_each_holder_once() {
     );
 }
 
-// D-126: a manual nudge during a pause names the deadline that the resume
-// stores.
+// D-126/R10-1: a manual nudge during a pause names no absolute deadline.
+// The resume DM names the stored deadline.
+// scenario: A nudge during a pause names no deadline
 #[test]
-fn a_nudge_during_a_pause_names_the_shifted_deadline() {
+fn a_nudge_during_a_pause_names_no_deadline() {
     let fixture = Fixture::classic(window(100));
     fixture.open_first_round(T4);
     let offered = fixture.active()[0].clone();
@@ -444,9 +445,25 @@ fn a_nudge_during_a_pause_names_the_shifted_deadline() {
         .map(|row| String::from_utf8_lossy(&row.payload).into_owned())
         .find(|payload| payload.contains("A nudge for"))
         .expect("the nudge is queued");
+    assert!(!dm.contains("<t:"), "the nudge names no time: {dm}");
+    assert!(dm.contains("moves with the resume"), "{dm}");
+    resume_event(&fixture.db, EVENT, pause_at + 7_200).unwrap();
+    let after = AssignmentRepo::get(fixture.db.conn(), &offered.id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    assert_eq!(after, due + 7_200, "the resume shifts the deadline once");
+    let resumed = DeliveryRepo::pending(fixture.db.conn(), 100)
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.recipient_id.as_deref() == Some(offered.participant_id.as_str()))
+        .map(|row| String::from_utf8_lossy(&row.payload).into_owned())
+        .find(|payload| payload.contains("The event resumed"))
+        .expect("the resume DM");
     assert!(
-        dm.contains(&format!("<t:{}:f>", due + (nudge_at - pause_at))),
-        "{dm}"
+        resumed.contains(&format!("<t:{after}:f>")),
+        "the resume names the stored deadline: {resumed}"
     );
 }
 
@@ -493,7 +510,7 @@ fn an_queue_release_moves_by_the_pause_length() {
 
 // R1 host #2: a pause stops the clock, so an extension during a pause counts
 // from the pause start. The resume then shifts it by the pause once.
-// scenario: An extension approved during a pause names the deadline after the resume
+// scenario: An extension approved during a pause names no deadline
 #[test]
 fn an_extension_during_a_pause_is_not_counted_twice() {
     let fixture = Fixture::classic(window(10_000));
@@ -526,14 +543,9 @@ fn an_extension_during_a_pause_is_not_counted_twice() {
         &swap_engine::cohost::Actor::host(),
     )
     .unwrap();
-    // R9-1: the approval names the deadline that the resume will store, not
-    // the raw stored value.
-    let new_due = AssignmentRepo::get(fixture.db.conn(), &turn.id)
-        .unwrap()
-        .unwrap()
-        .due_at
-        .unwrap();
-    let shown = new_due + (decision_at - paused_at);
+    // R10-1: the pause copy names no time, because the resume moves the
+    // stored deadline again. The stored value after the resume is the one
+    // value that the tests check.
     let dm = DeliveryRepo::pending(fixture.db.conn(), 100)
         .unwrap()
         .into_iter()
@@ -541,14 +553,18 @@ fn an_extension_during_a_pause_is_not_counted_twice() {
         .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
         .find_map(|delivery| match delivery {
             swap_engine::PendingDelivery::Dm { content, .. }
-                if content.contains("New deadline") =>
+                if content.contains("more hours for") =>
             {
                 Some(content)
             }
             _ => None,
         })
         .expect("the approval DM");
-    assert!(dm.contains(&format!("<t:{shown}:f>")), "{dm}");
+    assert!(
+        !dm.contains("<t:"),
+        "the paused approval names no time: {dm}"
+    );
+    assert!(dm.contains("moves with the resume"), "{dm}");
     resume_event(&fixture.db, EVENT, paused_at + 7_200).unwrap();
     let after = AssignmentRepo::get(fixture.db.conn(), &turn.id)
         .unwrap()
@@ -556,6 +572,24 @@ fn an_extension_during_a_pause_is_not_counted_twice() {
         .due_at
         .unwrap();
     assert_eq!(after, due + 6 * 3_600 + 7_200);
+    let resumed = DeliveryRepo::pending(fixture.db.conn(), 100)
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.recipient_id.as_deref() == Some(turn.participant_id.as_str()))
+        .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
+        .find_map(|delivery| match delivery {
+            swap_engine::PendingDelivery::Dm { content, .. }
+                if content.contains("The event resumed") =>
+            {
+                Some(content)
+            }
+            _ => None,
+        })
+        .expect("the resume DM");
+    assert!(
+        resumed.contains(&format!("<t:{after}:f>")),
+        "the resume names the stored deadline: {resumed}"
+    );
 }
 
 // D-126: a paused event judges every time on the pause start. A claim that
@@ -716,10 +750,10 @@ fn a_paused_pack_keeps_a_deadline_that_passed_before_the_pause_past() {
     assert!(!caption.contains("<t:"), "{caption}");
 }
 
-// D-126/R9-1: the auto-approved first extension during a pause also names
-// the time that the resume stores.
+// D-126/R10-1: the auto-approved first extension during a pause names no
+// time. The resume DM names the stored deadline.
 #[test]
-fn an_auto_approved_extension_during_a_pause_names_the_shifted_deadline() {
+fn an_auto_approved_extension_during_a_pause_names_no_deadline() {
     let settings = EventSettings {
         extension_policy: swap_engine::ExtensionPolicy::AutoFirstSixHours,
         ..window(10_000)
@@ -753,12 +787,6 @@ fn an_auto_approved_extension_during_a_pause_names_the_shifted_deadline() {
         true,
     )
     .unwrap();
-    let new_due = AssignmentRepo::get(fixture.db.conn(), &turn.id)
-        .unwrap()
-        .unwrap()
-        .due_at
-        .unwrap();
-    let shown = new_due + (requested_at - paused_at);
     let dm = DeliveryRepo::pending(fixture.db.conn(), 100)
         .unwrap()
         .into_iter()
@@ -766,14 +794,113 @@ fn an_auto_approved_extension_during_a_pause_names_the_shifted_deadline() {
         .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
         .find_map(|delivery| match delivery {
             swap_engine::PendingDelivery::Dm { content, .. }
-                if content.contains("New deadline") =>
+                if content.contains("more hours for") =>
             {
                 Some(content)
             }
             _ => None,
         })
         .expect("the auto-approval DM");
-    assert!(dm.contains(&format!("<t:{shown}:f>")), "{dm}");
+    assert!(
+        !dm.contains("<t:"),
+        "the paused approval names no time: {dm}"
+    );
+    assert!(dm.contains("moves with the resume"), "{dm}");
+    resume_event(&fixture.db, EVENT, paused_at + 7_200).unwrap();
+    let after = AssignmentRepo::get(fixture.db.conn(), &turn.id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    assert_eq!(
+        after,
+        due + 6 * 3_600 + 7_200,
+        "the resume stores the extension once"
+    );
+}
+
+// D-126/R10-1: a refusal during a pause names no absolute deadline. The
+// resume DM names the stored deadline.
+// scenario: A no-more-extensions answer during a pause names no deadline
+#[test]
+fn a_no_more_extensions_answer_during_a_pause_names_no_deadline() {
+    let fixture = Fixture::classic(window(10_000));
+    fixture.open_first_round(T4);
+    let turn = fixture.active().into_iter().next().unwrap();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &turn.id,
+        &turn.participant_id,
+        T4 + 1,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &turn.id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    // Use the two extensions that one turn can take.
+    swap_db::DeadlineRepo::ensure(fixture.db.conn(), &turn.id).unwrap();
+    swap_db::DeadlineRepo::increment_extension(fixture.db.conn(), &turn.id).unwrap();
+    swap_db::DeadlineRepo::increment_extension(fixture.db.conn(), &turn.id).unwrap();
+    let paused_at = due - 500;
+    pause_event(&fixture.db, EVENT, paused_at).unwrap();
+    let outcome = swap_engine::request_extension(
+        &fixture.db,
+        EVENT,
+        &turn.participant_id,
+        6,
+        paused_at + 3_600,
+        true,
+    )
+    .unwrap();
+    assert_eq!(outcome.status, swap_engine::ExtensionStatus::Refused);
+    let dm = DeliveryRepo::pending(fixture.db.conn(), 100)
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.recipient_id.as_deref() == Some(turn.participant_id.as_str()))
+        .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
+        .find_map(|delivery| match delivery {
+            swap_engine::PendingDelivery::Dm { content, .. }
+                if content.contains("No more extensions") =>
+            {
+                Some(content)
+            }
+            _ => None,
+        })
+        .expect("the refusal DM");
+    assert!(
+        !dm.contains("<t:"),
+        "the paused refusal names no time: {dm}"
+    );
+    assert!(dm.contains("moves with the resume"), "{dm}");
+    resume_event(&fixture.db, EVENT, paused_at + 7_200).unwrap();
+    let after = AssignmentRepo::get(fixture.db.conn(), &turn.id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    assert_eq!(after, due + 7_200, "the resume shifts the deadline once");
+    let resumed = DeliveryRepo::pending(fixture.db.conn(), 100)
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.recipient_id.as_deref() == Some(turn.participant_id.as_str()))
+        .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
+        .find_map(|delivery| match delivery {
+            swap_engine::PendingDelivery::Dm { content, .. }
+                if content.contains("The event resumed") =>
+            {
+                Some(content)
+            }
+            _ => None,
+        })
+        .expect("the resume DM");
+    assert!(
+        resumed.contains(&format!("<t:{after}:f>")),
+        "the resume names the stored deadline: {resumed}"
+    );
 }
 
 #[test]
@@ -832,13 +959,8 @@ fn a_submission_during_a_pause_is_on_time() {
     )
     .expect("the file counts at the pause start");
     assert!(!outcome.effects.is_empty());
-    // R9-1: the receipt names the deadline that the resume stores.
-    let due = AssignmentRepo::get(fixture.db.conn(), &offer.id)
-        .unwrap()
-        .unwrap()
-        .due_at
-        .expect("the claim set a deadline");
-    let shift = (T4 + 500) - (T4 + 10);
+    // D-126/R10-1: the resume moves the stored deadline, so the paused
+    // receipt names no absolute time.
     let receipt = outcome
         .effects
         .iter()
@@ -848,9 +970,10 @@ fn a_submission_during_a_pause_is_on_time() {
         })
         .expect("the submission receipt");
     assert!(
-        receipt.contains(&format!("<t:{}:f>", due + shift)),
-        "{receipt}"
+        !receipt.contains("<t:"),
+        "the paused receipt names no time: {receipt}"
     );
+    assert!(receipt.contains("moves with the resume"), "{receipt}");
     let turn = AssignmentRepo::get(fixture.db.conn(), &offer.id)
         .unwrap()
         .unwrap();

@@ -895,6 +895,26 @@ fn a_fallback_thread_is_known_from_the_durable_table() {
 fn forgetting_an_event_filters_the_restore_state() {
     let db = Db::open_in_memory().unwrap();
     seed_event(&db);
+    // The other event stays, with its person and its fallback thread.
+    EventRepo::insert(
+        db.conn(),
+        &EventRecord {
+            id: "evt-2".to_string(),
+            ..event()
+        },
+    )
+    .unwrap();
+    ParticipantRepo::upsert(
+        db.conn(),
+        &participant(
+            "evt-2",
+            "bob",
+            Role::Participant,
+            Membership::Active,
+            Readiness::Ready,
+        ),
+    )
+    .unwrap();
     let key = swap_db::restore_recovery::PENDING_KEY;
     MetaRepo::set(
         db.conn(),
@@ -903,6 +923,11 @@ fn forgetting_an_event_filters_the_restore_state() {
             "events": ["evt-1", "evt-2"],
             "backupAt": 1,
             "restoredAt": 2,
+            "unread": ["alice", "bob"],
+            "threads": [
+                {"threadId": "thread-evt-1", "userId": "alice", "eventId": "evt-1"},
+                {"threadId": "thread-evt-2", "userId": "bob", "eventId": "evt-2"}
+            ],
             "loss": {
                 "entries": [
                     {"eventId": "evt-1", "participantId": "alice"},
@@ -928,6 +953,9 @@ fn forgetting_an_event_filters_the_restore_state() {
     let value = MetaRepo::get(db.conn(), key).unwrap().unwrap();
     let state: serde_json::Value = serde_json::from_str(&value).unwrap();
     assert_eq!(state["events"], serde_json::json!(["evt-2"]));
+    assert_eq!(state["unread"], serde_json::json!(["bob"]));
+    assert_eq!(state["threads"].as_array().unwrap().len(), 1);
+    assert_eq!(state["threads"][0]["threadId"], "thread-evt-2");
     assert!(!value.contains("alice"));
     assert!(value.contains("bob"));
     assert_eq!(state["baseline"].as_array().unwrap().len(), 1);

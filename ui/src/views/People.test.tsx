@@ -209,9 +209,34 @@ describe("restoring a removed person", () => {
     );
     const restore = screen.getByRole("button", { name: "Restore" });
     expect(restore).toBeDisabled();
-    expect(
-      screen.getByText("The event is revealed. A removed person cannot return."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("The event is revealed. Nobody can return now.")).toBeInTheDocument();
+  });
+});
+
+// R10 #1: the restore is dead after the reveal for a left person too, and
+// the deep link opens no dialog that promises turns that cannot come.
+describe("a left person after the reveal", () => {
+  // scenario: A left person cannot return after the reveal
+  it("disables a left person's Restore and refuses the restore deep link", () => {
+    renderPeople({
+      event: event({ stage: "Reveal" }),
+      rows: [row({ id: "fay", displayName: "Fay", status: "Left", seedTrack: null })],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Fay" }));
+    const restore = screen.getByRole("menuitem", { name: /^Restore/ });
+    expect(restore).toBeDisabled();
+    expect(restore).toHaveTextContent("The event is revealed. Nobody can return now.");
+  });
+
+  it("opens no restore dialog from the link after the reveal", () => {
+    window.history.pushState({}, "", "/?dialog=restore&person=fay");
+    renderPeople({
+      event: event({ stage: "Reveal" }),
+      rows: [row({ id: "fay", displayName: "Fay", status: "Left", seedTrack: null })],
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.body.textContent ?? "").not.toMatch(/planned turns|next batch/);
+    window.history.pushState({}, "", "/");
   });
 });
 
@@ -294,13 +319,17 @@ describe("queue-mode destructive dialogs name the step and the track", () => {
   // The engine stores a one-based round number for every turn. Queue Step 1
   // is the first edit after the seed: Round 2 in that stored numbering.
   const queueHeld = { ...held, roundNo: 2 };
-  function renderQueuePeople(rows: PersonRow[], queueStopped = false) {
+  function renderQueuePeople(
+    rows: PersonRow[],
+    queueStopped = false,
+    eventOver: Partial<EventSummary> = {},
+  ) {
     return render(
       <TrackNamesContext.Provider
         value={{ owners: { SUENNZ: "Mira" }, hidden: false, mode: "Queue" }}
       >
         <PeopleView
-          data={{ ...people(rows), event: event({ mode: "Queue" }) }}
+          data={{ ...people(rows), event: event({ mode: "Queue", ...eventOver }) }}
           onAction={vi.fn()}
           onSetPaused={vi.fn()}
           onAddAvailability={vi.fn()}
@@ -363,6 +392,41 @@ describe("queue-mode destructive dialogs name the step and the track", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Block…/ }));
     const dialog = screen.getByRole("dialog", { name: /Block Dee/ });
     expect(dialog).toHaveTextContent("The queue is stopped, so the track stays out.");
+  });
+
+  // R10 #2: a queue join-phase restore returns through the signup path, so
+  // the dialog names the first track and promises no offers before the start.
+  // scenario: A pre-lock restore in queue mode asks for a first track
+  it("applies the pre-lock copy in queue mode and promises no offers yet", () => {
+    window.history.pushState({}, "", "/?dialog=restore&person=fay");
+    renderQueuePeople(
+      [row({ id: "fay", displayName: "Fay", status: "Left", seedTrack: null })],
+      false,
+      { stage: "Join phase", phase: "seed-round", seedRoundOpen: true },
+    );
+    const dialog = screen.getByRole("dialog", { name: "Restore Fay" });
+    expect(dialog).toHaveTextContent(
+      "A person without a first track needs one to stay in the event.",
+    );
+    expect(dialog).toHaveTextContent("The queue has not started, so no offers come yet.");
+    expect(dialog).not.toHaveTextContent("Offers resume at the next batch");
+    window.history.pushState({}, "", "/");
+  });
+
+  // R10 #3: a stopped queue sends no further offers, so the restore dialog
+  // never says that offers resume at the next batch.
+  // scenario: A restore in a stopped queue names no new offers
+  it("says that no offers come unless the host starts a new queue", () => {
+    window.history.pushState({}, "", "/?dialog=restore&person=fay");
+    renderQueuePeople(
+      [row({ id: "fay", displayName: "Fay", status: "Left", seedTrack: null })],
+      true,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Restore Fay" });
+    expect(dialog).toHaveTextContent("The queue is stopped");
+    expect(dialog).toHaveTextContent("No offers will come unless you start a new queue.");
+    expect(dialog).not.toHaveTextContent("Offers resume at the next batch");
+    window.history.pushState({}, "", "/");
   });
 });
 

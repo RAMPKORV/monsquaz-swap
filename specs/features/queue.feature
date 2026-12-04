@@ -118,6 +118,13 @@ Feature: Queue mode per-person queue
     Then the stop message names no past time
     And the message says that the claim window passed
 
+  # D-126/R9-3: a paused stop keeps a claim window that already passed past.
+  Scenario: A paused stop after the claim window does not name a time
+    Given a paused queue with an offer whose claim window passed
+    When the host stops the queue
+    Then the stop message names no past time
+    And the message says that the claim window passed
+
   Scenario: An expired offer after a stop stays out
     Given a stopped queue with an open offer
     When the claim window of the offer ends
@@ -160,9 +167,9 @@ Feature: Queue mode per-person queue
     Then the queue reads as running
     And the title round does not start
 
-  # D-126/R9-3: a paused queue with every track settled can publish.
+  # D-126/R9-3: a paused queue with every turn resolved can publish.
   Scenario: A paused settled queue is done
-    Given a paused queue with no open turn and every track Final
+    Given a paused queue whose turns are all submitted
     When the host asks whether the queue is done
     Then the queue reads as done
     And the host can publish the reveal

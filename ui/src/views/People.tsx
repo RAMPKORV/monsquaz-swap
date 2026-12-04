@@ -157,6 +157,11 @@ export function PeopleView({
     if (dialog !== "leave" && dialog !== "restore") {
       return null;
     }
+    // D-127: the engine refuses a restore after the reveal, so the link opens
+    // no dialog that promises turns that cannot come.
+    if (dialog === "restore" && restoreRefusal(data.event) !== null) {
+      return null;
+    }
     const rows = data.rows;
     const person = new URLSearchParams(window.location.search).get("person");
     let row =
@@ -256,9 +261,9 @@ export function PeopleView({
 
   const nudgeCount = rows.filter((row) => row.nudge.allowed).length;
   const addRefusal = addPersonRefusal(data.event);
-  // D-127: Restore is dead after the reveal, so the row does not offer it.
-  const restoreRefusal = restoreRemovedRefusal(data.event);
-  const canRestoreRemoved = onRestoreRemoved !== undefined && restoreRefusal === null;
+  // D-127: Restore is dead after the reveal, so no row offers it.
+  const restoreRefusalNow = restoreRefusal(data.event);
+  const canRestoreRemoved = onRestoreRemoved !== undefined && restoreRefusalNow === null;
   const excludedPeople = useMemo(
     () =>
       new Map(
@@ -1206,7 +1211,7 @@ export function PeopleView({
                       onRestoreRemoved={
                         canRestoreRemoved ? () => setRestoreRemovedFor(row) : undefined
                       }
-                      restoreRefusal={restoreRefusal}
+                      restoreRefusal={restoreRefusalNow}
                       onCancelRestore={() => void cancelRestoreAsk(row)}
                       trackLabel={track.name}
                       onAddSeed={
@@ -1267,7 +1272,7 @@ export function PeopleView({
           onClose={() => setCompareFor(null)}
         />
       ) : null}
-      {leaveFor ? (
+      {leaveFor && (leaveFor.leave || restoreRefusalNow === null) ? (
         <Dialog
           title={
             leaveFor.leave
@@ -1362,16 +1367,8 @@ export function PeopleView({
             ) : (
               <p>
                 The bot sends one DM with Confirm and Decline.{" "}
-                {data.event?.mode === "Queue"
-                  ? "Only a confirm returns the person to the queue. Offers resume at the next batch. A skipped turn stays skipped."
-                  : preLock
-                    ? `Only a confirm returns the person.${
-                        leaveFor.row.seedTrack === null
-                          ? " A person without a first track needs one to stay in the event."
-                          : ""
-                      } A skipped turn stays skipped.`
-                    : "Only a confirm returns the person, with planned turns from the next round that opens. A skipped turn stays skipped."}{" "}
-                The invitation expires after 7 days.
+                {restoreAskCopy(leaveFor.row, data.event, preLock, queueStopped)} The invitation
+                expires after 7 days.
               </p>
             )
           ) : (
@@ -1386,7 +1383,7 @@ export function PeopleView({
         </Dialog>
       ) : null}
 
-      {restoreRemovedFor ? (
+      {restoreRemovedFor && restoreRefusalNow === null ? (
         <Dialog
           title={`Restore ${restoreRemovedFor.displayName}?`}
           onClose={() => setRestoreRemovedFor(null)}
@@ -2044,11 +2041,38 @@ export function addPersonRefusal(event: PeopleData["event"]): string | null {
 }
 
 /** D-127: the engine refuses a restore after the reveal. */
-export function restoreRemovedRefusal(event: PeopleData["event"]): string | null {
+export function restoreRefusal(event: PeopleData["event"]): string | null {
   if (event?.stage === "Reveal") {
-    return "The event is revealed. A removed person cannot return.";
+    return "The event is revealed. Nobody can return now.";
   }
   return null;
+}
+
+/**
+ * R10: what a restore DM promises in this state. A pre-lock restore returns
+ * through the signup path, and a stopped queue sends no further offers.
+ */
+function restoreAskCopy(
+  row: PersonRow,
+  event: PeopleData["event"],
+  preLock: boolean,
+  queueStopped: boolean,
+): string {
+  const seed =
+    row.seedTrack === null ? " A person without a first track needs one to stay in the event." : "";
+  if (event?.mode === "Queue") {
+    if (preLock) {
+      return `Only a confirm returns the person to the queue.${seed} The queue has not started, so no offers come yet. A skipped turn stays skipped.`;
+    }
+    if (queueStopped) {
+      return "Only a confirm returns the person to the queue. The queue is stopped. No offers will come unless you start a new queue. A skipped turn stays skipped.";
+    }
+    return "Only a confirm returns the person to the queue. Offers resume at the next batch. A skipped turn stays skipped.";
+  }
+  if (preLock) {
+    return `Only a confirm returns the person.${seed} A skipped turn stays skipped.`;
+  }
+  return "Only a confirm returns the person, with planned turns from the next round that opens. A skipped turn stays skipped.";
 }
 
 function RowActions({
@@ -2331,7 +2355,8 @@ function RowActions({
             { label: "Block…", icon: "lock" as const, run: onBan, danger: true },
           ]
         : [
-            // D-110: a blocked person cannot come back until the host unblocks them.
+            // D-110: a blocked person cannot come back until the host unblocks
+            // them. D-127: the engine refuses every restore after the reveal.
             row.blocked
               ? {
                   label: "Restore",
@@ -2340,7 +2365,15 @@ function RowActions({
                   disabled: true,
                   hint: "Unblock first in Settings",
                 }
-              : { label: "Restore", icon: "users" as const, run: onRestore },
+              : restoreRefusal
+                ? {
+                    label: "Restore",
+                    icon: "users" as const,
+                    run: onRestore,
+                    disabled: true,
+                    hint: restoreRefusal,
+                  }
+                : { label: "Restore", icon: "users" as const, run: onRestore },
             { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
             {
               label: "Remove from the event…",

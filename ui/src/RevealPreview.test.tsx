@@ -116,6 +116,7 @@ describe("the queue title window on the reveal preview", () => {
     titlesPassed: boolean,
     blockers: RevealPackage["publishBlockers"],
     seedRoundOpen = false,
+    over: Partial<QueueOverview> = {},
   ) {
     window.history.pushState({}, "", "/?demo=1");
     render(
@@ -133,7 +134,7 @@ describe("the queue title window on the reveal preview", () => {
         }
         mode="Queue"
         streamSafe={false}
-        queue={{ ...queue, titlesPassed }}
+        queue={{ ...queue, titlesPassed, ...over }}
         onStreamSafeChange={() => {}}
         onSetTitle={vi.fn().mockResolvedValue(undefined)}
         onAddComment={vi.fn().mockResolvedValue(undefined)}
@@ -167,9 +168,37 @@ describe("the queue title window on the reveal preview", () => {
 
   // R9 #1: a paused signup has no queue to stop, so the reveal card offers
   // no stop that would publish a seed-only album.
-  it("offers no Stop during a paused signup", () => {
-    renderQueue("Paused", false, data.publishBlockers, true);
+  // R10 #5: the card also never names the Stop that is absent.
+  it("offers no Stop during a paused signup and says the queue has not started", () => {
+    renderQueue("Paused", false, data.publishBlockers, true, {
+      stopped: false,
+      done: false,
+      titlesDueAt: null,
+      nextWave: 1,
+    });
     expect(screen.queryByRole("button", { name: "Stop the queue" })).toBeNull();
+    const gate = document.querySelector(".reveal-gate")!;
+    expect(gate.textContent ?? "").toContain("The queue has not started.");
+    expect(gate.textContent ?? "").not.toContain("or when you stop it");
+    expect(screen.getByRole("button", { name: "Publish reveal" })).toBeDisabled();
+  });
+
+  // R10 #5: with no blockers, the pre-start page used to enable Publish with
+  // no gate. The engine refuses that publish with QueueNotDone.
+  // scenario: The reveal preview before the queue starts names no Stop
+  it("keeps Publish off before the first batch and names no Stop", () => {
+    renderQueue("Join phase", false, [], false, {
+      stopped: false,
+      done: false,
+      titlesDueAt: null,
+      nextWave: 1,
+    });
+    const gate = document.querySelector(".reveal-gate")!;
+    expect(gate.textContent ?? "").toContain("The queue has not started.");
+    expect(gate.textContent ?? "").toContain("Publish opens after you start the queue.");
+    expect(gate.textContent ?? "").not.toMatch(/still running|or when you stop it|Stop/);
+    expect(screen.queryByRole("button", { name: "Stop the queue" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Publish reveal" })).toBeDisabled();
   });
 
   it("can say publish when no blocker remains", () => {

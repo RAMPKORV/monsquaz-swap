@@ -66,7 +66,7 @@ Catalog ==
       pack       |-> [task |-> "seed", actions |-> {"send_file", "leave"}, via |-> "Pack", src |-> "crates/swap-engine/src/engine/setup.rs", says |-> "Send the file here"],
       track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/delivery.rs", says |-> "Edit the file and send it back here by"],
       overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine/deadlines.rs", says |-> "Send your file here to finish, or press Extend for more time."],
-      extended   |-> [task |-> "edit", actions |-> {"send_file"}, via |-> "Dm", src |-> "crates/swap-engine/src/engine/deadlines.rs", says |-> "Send the edited file here before then."],
+      extended   |-> [task |-> "edit", actions |-> {"send_file"}, via |-> "Dm", src |-> "crates/swap-engine/src/copy.rs", says |-> "Send the edited file here before then."],
       submitted  |-> [task |-> "none", actions |-> {}],
       skipped    |-> [task |-> "none", actions |-> {}],
       missed     |-> [task |-> "none", actions |-> {}],

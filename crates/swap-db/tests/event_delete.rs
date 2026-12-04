@@ -325,6 +325,11 @@ fn the_delete_removes_event_scoped_meta_and_restore_state() {
             "events": ["evt-1", "evt-2"],
             "backupAt": 1,
             "restoredAt": 2,
+            "unread": ["evt-1-owner", "evt-2-owner"],
+            "threads": [
+                {"threadId": "thread-evt-1", "userId": "evt-1-owner", "eventId": "evt-1"},
+                {"threadId": "thread-evt-2", "userId": "evt-2-owner", "eventId": "evt-2"}
+            ],
             "loss": {
                 "entries": [
                     {"eventId": "evt-1", "participantId": "evt-1-owner", "trackCode": "T01"},
@@ -384,10 +389,16 @@ fn the_delete_removes_event_scoped_meta_and_restore_state() {
     assert!(!pending.contains("evt-1"), "{pending}");
     assert!(!pending.contains("evt-1-owner"), "{pending}");
     assert!(
+        !pending.contains("thread-evt-1"),
+        "the deleted thread stays out: {pending}"
+    );
+    assert!(
         !pending.contains("T01"),
         "the deleted track stays out: {pending}"
     );
     assert!(pending.contains("evt-2"), "{pending}");
+    assert!(pending.contains("evt-2-owner"), "{pending}");
+    assert!(pending.contains("thread-evt-2"), "{pending}");
     assert!(pending.contains("T02"), "{pending}");
     assert_eq!(MetaRepo::get(db.conn(), LAST_KEY).unwrap(), None);
 }

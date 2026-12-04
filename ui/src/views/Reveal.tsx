@@ -192,8 +192,18 @@ export function RevealView({
     () => new URLSearchParams(window.location.search).get("dialog") === "stop-queue",
   );
   const [stopBusy, setStopBusy] = useState(false);
+  // R10 #5: a queue before its first batch has nothing to stop and nothing to
+  // publish. The gate says so instead of naming a Stop that is not there.
+  const queueNotStarted =
+    !data.published &&
+    event?.mode === "Queue" &&
+    (event.seedRoundOpen ||
+      event.stage === "Setup" ||
+      event.stage === "Join phase" ||
+      event.stage === "Schedule review" ||
+      (queue != null && queue.nextWave <= 1 && !queue.stopped));
   // While publishing is blocked, the banner explains; no dialog opens.
-  const confirmPublish = confirmPublishRequested && publishBlocked.length === 0;
+  const confirmPublish = confirmPublishRequested && publishBlocked.length === 0 && !queueNotStarted;
   const [redactTarget, setRedactTarget] = useState<RevealComment | null>(() => {
     if (new URLSearchParams(window.location.search).get("dialog") !== "redact") {
       return null;
@@ -490,8 +500,14 @@ export function RevealView({
               actionId="publish-reveal"
               icon="play"
               onClick={() => setConfirmPublish(true)}
-              disabled={publishBlocked.length > 0}
-              describedBy={publishBlocked.length > 0 ? "publish-blockers" : undefined}
+              disabled={publishBlocked.length > 0 || queueNotStarted}
+              describedBy={
+                publishBlocked.length > 0
+                  ? "publish-blockers"
+                  : queueNotStarted
+                    ? "reveal-queue-gate"
+                    : undefined
+              }
             >
               Publish reveal
             </Button>
@@ -504,26 +520,32 @@ export function RevealView({
           // D-124/D-126: the queue gate is true while an offer or turn still
           // blocks the reveal, and it names the tracks that are still out.
           // Stop sits in this banner, above the long list (R7 #12).
-          publishBlocked.length > 0 || queueStopped || canStopQueue ? (
-            <div className="reveal-gate" role="status">
+          publishBlocked.length > 0 || queueStopped || canStopQueue || queueNotStarted ? (
+            <div
+              className="reveal-gate"
+              id={queueNotStarted ? "reveal-queue-gate" : undefined}
+              role="status"
+            >
               <Icon name="clock" size={16} />
               <span>
-                {queueStopped
-                  ? blockedCount > 0
-                    ? `Preview. The queue is stopped. ${countOf(blockedCount, "track")} ${
-                        blockedCount === 1 ? "is" : "are"
-                      } still out; the list below names ${
-                        blockedCount === 1 ? "it" : "each one"
-                      }. Publish opens when the last open turn ends.`
-                    : "Preview. The queue is stopped. You can publish when you are ready."
-                  : queuePaused
-                    ? `Preview. The event is paused, so every deadline waits. Publish opens when the queue is done, or when you stop it.`
-                    : `Preview. The queue is still running. ${countOf(
-                        blockedCount,
-                        "track",
-                      )} ${blockedCount === 1 ? "is" : "are"} still out; the list below names ${
-                        blockedCount === 1 ? "it" : "each one"
-                      }. Publish opens when the queue is done, or when you stop it.`}
+                {queueNotStarted
+                  ? "Preview. The queue has not started. Publish opens after you start the queue."
+                  : queueStopped
+                    ? blockedCount > 0
+                      ? `Preview. The queue is stopped. ${countOf(blockedCount, "track")} ${
+                          blockedCount === 1 ? "is" : "are"
+                        } still out; the list below names ${
+                          blockedCount === 1 ? "it" : "each one"
+                        }. Publish opens when the last open turn ends.`
+                      : "Preview. The queue is stopped. You can publish when you are ready."
+                    : queuePaused
+                      ? `Preview. The event is paused, so every deadline waits. Publish opens when the queue is done, or when you stop it.`
+                      : `Preview. The queue is still running. ${countOf(
+                          blockedCount,
+                          "track",
+                        )} ${blockedCount === 1 ? "is" : "are"} still out; the list below names ${
+                          blockedCount === 1 ? "it" : "each one"
+                        }. Publish opens when the queue is done, or when you stop it.`}
               </span>
               {canStopQueue ? (
                 <Button

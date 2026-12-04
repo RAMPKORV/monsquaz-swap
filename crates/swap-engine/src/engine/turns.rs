@@ -343,6 +343,9 @@ fn submit_inner(
     let source_sent_ms = source
         .as_ref()
         .and_then(|source| crate::inbound::message_sent_at_ms(source.message_id));
+    let source_order = source
+        .as_ref()
+        .and_then(|source| crate::inbound::message_order_id(source.message_id));
     let sent_at = source_sent_ms
         .map(|sent_at| sent_at / 1_000)
         .map_or(now, |sent_at| sent_at.min(now))
@@ -481,15 +484,17 @@ fn submit_inner(
     };
     // The host add does not use "late": the host acts after the deadline on
     // purpose. The copy names a newer-file window only before the deadline.
-    // A pause moves the stored deadline at the resume, so every receipt names
-    // the shifted time (D-126).
+    // A pause moves the stored deadline at the resume. A receipt during the
+    // pause names no absolute time; after the resume, the normal resume DM
+    // names the stored one (D-126, R10-1).
     let turn = crate::copy::turn_name(db.conn(), &assignment);
+    let paused = event.state == EventState::Paused;
     let receipt_due = assignment.due_at.map(|due| due + shift);
     let receipt_content = match submitter {
         Submitter::Participant => {
-            crate::delivery::receipt_content(turn, resolved, receipt_due, late)
+            crate::delivery::receipt_content(turn, resolved, receipt_due, late, paused)
         }
-        Submitter::Host => crate::delivery::host_added_file(turn, receipt_due, clock),
+        Submitter::Host => crate::delivery::host_added_file(turn, assignment.due_at, clock, paused),
     };
     // D-122: a receipt that names a newer-file window is a file ask, so its
     // thread copy carries the @mention line.
@@ -533,7 +538,10 @@ fn submit_inner(
         &transaction,
         request.event_id,
         &assignment.track_code,
-        source_sent_ms.unwrap_or(now * 1_000),
+        match source_order {
+            Some(order) => order,
+            None => crate::inbound::host_file_source(&transaction)?,
+        },
     )?;
     if !AssignmentRepo::submit(&transaction, &assignment.id, now, now, late_by_host)? {
         return Err(EngineError::WrongAssignmentState(assignment.status));
@@ -847,7 +855,12 @@ pub fn rewind_track(
         extra_material: false,
     };
     FileRepo::insert(&transaction, &rewind_file)?;
-    crate::inbound::remember_file_source(&transaction, event_id, track_code, now * 1_000)?;
+    crate::inbound::remember_file_source(
+        &transaction,
+        event_id,
+        track_code,
+        crate::inbound::host_file_source(&transaction)?,
+    )?;
     if let Some(pending) = &basis_pending {
         enqueue_pending(&transaction, event_id, pending, now)?;
     }

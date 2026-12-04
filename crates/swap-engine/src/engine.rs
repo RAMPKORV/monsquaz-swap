@@ -26,6 +26,7 @@ mod setup;
 mod titles;
 mod turns;
 
+pub(crate) use self::deadlines::auto_skip_at_in;
 pub use self::deadlines::*;
 pub use self::join::*;
 pub use self::outage::*;

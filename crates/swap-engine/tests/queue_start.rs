@@ -1,10 +1,8 @@
 //! The queue start, its frozen windows, its stop, and a claimed miss
 //! (MSW-279, MSW-280).
 
-use swap_core::{AssignmentStatus, Readiness, TrackState};
-use swap_db::{
-    AssignmentRepo, Db, EventRepo, PackRecord, PackRepo, ParticipantRepo, SeenRepo, TrackRepo,
-};
+use swap_core::{AssignmentStatus, TrackState};
+use swap_db::{AssignmentRepo, Db, EventRepo, PackRecord, PackRepo, SeenRepo, TrackRepo};
 use swap_engine::{
     Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, claim,
     create_event_with_secret, dispatch_queue_release, dispatch_queue_wave, join_with_seed,
@@ -424,26 +422,59 @@ fn a_paused_queue_is_not_done() {
     );
 }
 
-// D-126/R9-3: a paused queue whose turns are all resolved can publish.
+// D-126/R9-3: a paused queue whose turns are all resolved can publish. A
+// finished queue keeps its tracks Submitted, so the done check uses the same
+// no-wave preview as the active queue (R10-1).
 // scenario: A paused settled queue is done
 #[test]
 fn a_paused_settled_queue_is_done() {
-    let fixture = Fixture::started(2, queue_settings());
-    tick_deadlines(&fixture.db, T2 + DAY + 1).unwrap();
-    assert!(fixture.active().is_empty());
-    for track in TrackRepo::list_for_event(fixture.db.conn(), EVENT).unwrap() {
-        TrackRepo::set_state(fixture.db.conn(), EVENT, &track.code, TrackState::Final).unwrap();
+    let settings = EventSettings {
+        mode: swap_engine::Mode::Queue,
+        queue_claims_per_participant: Some(1),
+        ..queue_settings()
+    };
+    let fixture = Fixture::started(2, settings);
+    let offers = fixture.active();
+    assert_eq!(offers.len(), 2, "each person gets one offer");
+    for (index, turn) in offers.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            &turn.id,
+            &turn.participant_id,
+            T2 + 60,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &swap_engine::SubmitRequest {
+                event_id: EVENT,
+                user_id: &turn.participant_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(150 + index as u8),
+            },
+            T2 + 120,
+        )
+        .unwrap();
     }
-    pause_event(&fixture.db, EVENT, T2 + DAY + 2).unwrap();
+    assert!(fixture.active().is_empty());
     assert!(
-        queue_done(&fixture.db, EVENT, T2 + DAY + 3).unwrap(),
-        "every track is settled and no turn is open"
+        queue_done(&fixture.db, EVENT, T2 + 130).unwrap(),
+        "the queue is done before the pause"
+    );
+    pause_event(&fixture.db, EVENT, T2 + 140).unwrap();
+    assert!(
+        queue_done(&fixture.db, EVENT, T2 + 150).unwrap(),
+        "every turn is resolved and no wave can offer a track"
     );
     assert_eq!(
-        queue_phase(&fixture.db, EVENT, T2 + DAY + 3).unwrap(),
+        queue_phase(&fixture.db, EVENT, T2 + 150).unwrap(),
         swap_engine::QueuePhase::Done
     );
-    reveal(&fixture.db, EVENT, T2 + DAY + 4).expect("the settled pause can publish");
+    reveal(&fixture.db, EVENT, T2 + 160).expect("the settled pause can publish");
 }
 
 // D-126/R9-3: a seed-only signup has no queue to stop. A stop there would
@@ -940,30 +971,40 @@ fn the_reveal_waits_for_the_queue_or_the_host_stop() {
 // scenario: The host triggers a finished queue reveal
 #[test]
 fn a_finished_queue_reveals_without_a_stop() {
-    let fixture = Fixture::locked(3, queue_settings());
-    for index in 0..3 {
-        let user_id = user(index);
-        let mut participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &user_id)
-            .unwrap()
-            .unwrap();
-        participant.readiness = Readiness::Paused;
-        ParticipantRepo::upsert(fixture.db.conn(), &participant).unwrap();
+    let settings = EventSettings {
+        mode: swap_engine::Mode::Queue,
+        queue_claims_per_participant: Some(1),
+        ..queue_settings()
+    };
+    let fixture = Fixture::started(3, settings);
+    for (index, turn) in fixture.active().into_iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            &turn.id,
+            &turn.participant_id,
+            T2 + 60,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &swap_engine::SubmitRequest {
+                event_id: EVENT,
+                user_id: &turn.participant_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(160 + index as u8),
+            },
+            T2 + 120,
+        )
+        .unwrap();
     }
-    start_queue_event(&fixture.db, EVENT, T2).unwrap();
-    for index in 0..3 {
-        let user_id = user(index);
-        let mut participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &user_id)
-            .unwrap()
-            .unwrap();
-        participant.readiness = Readiness::Ready;
-        ParticipantRepo::upsert(fixture.db.conn(), &participant).unwrap();
-    }
-    for track in TrackRepo::list_for_event(fixture.db.conn(), EVENT).unwrap() {
-        TrackRepo::set_state(fixture.db.conn(), EVENT, &track.code, TrackState::Final).unwrap();
-    }
+    assert!(fixture.active().is_empty());
     assert!(
         queue_done(&fixture.db, EVENT, T3).unwrap(),
-        "every track is settled"
+        "every turn is resolved and no wave can offer a track"
     );
     reveal(&fixture.db, EVENT, T3).expect("a finished queue can reveal");
 }
@@ -1153,6 +1194,43 @@ fn a_stop_after_the_claim_window_does_not_name_a_past_time() {
         .expect("the holder gets one stop DM");
     assert!(!dm.contains("<t:"), "{dm}");
     assert!(dm.contains("claim window has passed"), "{dm}");
+}
+
+// D-126/R9-3: a paused stop whose claim window already passed at the pause
+// clock says so. It must not promise a claim window that the pause cannot
+// move (R10-1).
+// scenario: A paused stop after the claim window does not name a time
+#[test]
+fn a_paused_stop_after_the_claim_window_does_not_name_a_time() {
+    let settings = EventSettings {
+        claim_window_secs: 60,
+        claim_reminder_secs: None,
+        ..queue_settings()
+    };
+    let fixture = Fixture::started(3, settings);
+    let offered = fixture
+        .active()
+        .into_iter()
+        .find(|turn| turn.status == AssignmentStatus::Offered)
+        .expect("an offered turn");
+    let deadline = offered.claim_deadline_at.or(offered.due_at).unwrap();
+    assert_eq!(deadline, T2 + 60);
+    // The pause starts after the claim window, so the window cannot move it.
+    pause_event(&fixture.db, EVENT, T2 + 120).unwrap();
+    let stop = stop_queue_event(&fixture.db, EVENT, T2 + 1_000).unwrap();
+    let dm = stop
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Dm {
+                user_id, content, ..
+            } if user_id == &offered.participant_id => Some(content.clone()),
+            _ => None,
+        })
+        .expect("the holder gets one stop DM");
+    assert!(!dm.contains("<t:"), "{dm}");
+    assert!(dm.contains("claim window has passed"), "{dm}");
+    assert!(!dm.contains("moves with the resume"), "{dm}");
 }
 
 // D-126: the title window is advisory. After it passes the host can publish,

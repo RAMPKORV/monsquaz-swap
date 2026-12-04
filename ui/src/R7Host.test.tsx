@@ -154,6 +154,31 @@ describe("the stopped queue keeps the title deadline and its open turns", () => 
   });
 });
 
+describe("the paused queue stop toast", () => {
+  // scenario: The paused stop toast names no absolute title deadline
+  it("omits the absolute time and says the deadline moves with the resume", async () => {
+    vi.mocked(stopQueueEvent).mockResolvedValueOnce({
+      tracksOut: 1,
+      openTurns: 1,
+      titlesAsked: 2,
+      titleDueAt: 1_800_000_000,
+      alreadyStopped: false,
+    } as never);
+    setUrl("?demo=1&state=queue&view=mission&paused=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
+    const banner = document.querySelector<HTMLElement>(".pause-banner")!;
+    fireEvent.click(within(banner).getByRole("button", { name: "Stop the queue" }));
+    const dialog = screen.getByRole("dialog", { name: "Stop the queue?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop the queue" }));
+    const toast = await screen.findByText(/Queue stopped\./);
+    expect(toast).toHaveTextContent(
+      "2 final editors were asked to name a track. The title deadline moves with the resume.",
+    );
+    expect(toast).not.toHaveTextContent(" by ");
+  });
+});
+
 describe("the Queue page is a real page", () => {
   // scenario: The Queue page offers the queue actions
   it("names a stopped queue and drops the running-batch claim", async () => {

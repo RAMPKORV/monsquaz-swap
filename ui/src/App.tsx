@@ -1754,6 +1754,7 @@ export default function App() {
       }
       // D-127: the open turns and the tracks that were still out are two
       // different counts. A track with no live turn does not finish anything.
+      const pausedStop = mission?.event?.stage === "Paused";
       const open =
         result.openTurns > 0
           ? `${countOf(result.openTurns, "open turn")} ${
@@ -1771,13 +1772,13 @@ export default function App() {
           ? `${countOf(result.titlesAsked, "final editor")} ${
               result.titlesAsked === 1 ? "was" : "were"
             } asked to name a track${
-              result.titleDueAt
+              !pausedStop && result.titleDueAt
                 ? ` by ${formatInstant(
                     result.titleDueAt,
                     mission?.event?.hostTimezone ?? settings?.timezone,
                   )}`
                 : ""
-            }.`
+            }.${pausedStop ? " The title deadline moves with the resume." : ""}`
           : null;
       setToast(["Queue stopped.", open, out, titles].filter(Boolean).join(" "));
       void refreshMission();

@@ -602,9 +602,30 @@ pub(crate) fn queue_wave_offers_in(
     event_id: &str,
     now: i64,
 ) -> Result<usize, EngineError> {
+    queue_wave_offers_gated_in(conn, event_id, now, false)
+}
+
+/// How many offers a paused event would send after a resume. The preview
+/// reads the same state as the active preview and rolls it back, so a
+/// finished queue is done before the host resumes it (R10-1).
+fn queue_wave_offers_while_paused_in(
+    conn: &Connection,
+    event_id: &str,
+    now: i64,
+) -> Result<usize, EngineError> {
+    queue_wave_offers_gated_in(conn, event_id, now, true)
+}
+
+fn queue_wave_offers_gated_in(
+    conn: &Connection,
+    event_id: &str,
+    now: i64,
+    allow_paused: bool,
+) -> Result<usize, EngineError> {
     conn.execute_batch("SAVEPOINT queue_preview")
         .map_err(DbError::from)?;
-    let result = dispatch_queue_wave_in(conn, event_id, now, "preview").map(|wave| wave.offers);
+    let result = dispatch_queue_wave_gated_in(conn, event_id, now, "preview", allow_paused)
+        .map(|wave| wave.offers);
     let rolled_back = conn.execute_batch("ROLLBACK TO queue_preview; RELEASE queue_preview");
     let offers = result?;
     rolled_back.map_err(DbError::from)?;
@@ -712,19 +733,18 @@ pub(crate) fn queue_done_in(
         return Ok(!active);
     }
     if state == EventState::Paused {
-        // A pause cannot preview a wave. A started queue whose turns are all
-        // resolved can still publish, but a paused signup cannot (D-126).
-        if active || !queue_started_in(conn, event_id)? {
+        // A started queue whose turns are all resolved can still publish, but
+        // a paused signup cannot (D-126). A finished queue keeps its tracks
+        // Submitted, so the same no-wave preview as the active branch decides
+        // (R10-1). A person who paused their own offers keeps the queue open.
+        if active || !queue_started_in(conn, event_id)? || queue_has_paused_people(conn, event_id)?
+        {
             return Ok(false);
         }
         if super::paused_signup_in(conn, event_id, state)? {
             return Ok(false);
         }
-        let tracks = TrackRepo::list_for_event(conn, event_id)?;
-        return Ok(!tracks.is_empty()
-            && tracks
-                .iter()
-                .all(|track| matches!(track.state, TrackState::Final | TrackState::Retired)));
+        return Ok(queue_wave_offers_while_paused_in(conn, event_id, now)? == 0);
     }
     if state != EventState::Active || active || queue_has_paused_people(conn, event_id)? {
         return Ok(false);
@@ -853,9 +873,22 @@ pub(super) fn dispatch_queue_wave_in(
     now: i64,
     actor: &str,
 ) -> Result<QueueWaveOutcome, EngineError> {
+    dispatch_queue_wave_gated_in(conn, event_id, now, actor, false)
+}
+
+/// [`dispatch_queue_wave_in`] with the state gate for a paused preview. The
+/// preview rolls every write back, so it can read a paused event as active
+/// without changing it (R10-1).
+fn dispatch_queue_wave_gated_in(
+    conn: &Connection,
+    event_id: &str,
+    now: i64,
+    actor: &str,
+    allow_paused: bool,
+) -> Result<QueueWaveOutcome, EngineError> {
     let event = EventRepo::get(conn, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
-    if event.state != EventState::Active {
+    if event.state != EventState::Active && !(allow_paused && event.state == EventState::Paused) {
         return Err(EngineError::WrongEventState {
             action: "queue dispatch",
             state: event.state,

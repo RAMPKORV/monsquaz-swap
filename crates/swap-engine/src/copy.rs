@@ -431,6 +431,10 @@ pub fn queue_stopped_turn(
 ) -> String {
     let Some(deadline) = deadline else {
         return match status {
+            swap_core::AssignmentStatus::Offered if passed => format!(
+                "The host stopped the queue. Your offer for {} stays open. The claim window has passed; press Claim or Skip when you can.",
+                turn.your()
+            ),
             swap_core::AssignmentStatus::Offered => format!(
                 "The host stopped the queue. Your offer for {} stays open. Press Claim or Skip when you can. The claim window moves with the resume.",
                 turn.your()
@@ -512,13 +516,49 @@ pub fn extension_ask(turn: TurnName, left: i64, approved_at_once: bool) -> Strin
     }
 }
 
+/// The deadline tail of an extension approval (D-126). While the event is
+/// paused, the resume moves the stored deadline and the resume DM names the
+/// real time, so the approval names no absolute time (R10-1).
+pub fn extension_window(due_at: i64, paused: bool) -> String {
+    if paused {
+        "The event is paused, so your new deadline moves with the resume. Send the edited file here when you can.".to_string()
+    } else {
+        format!("New deadline: <t:{due_at}:f>. Send the edited file here before then.")
+    }
+}
+
+/// The host alert for an approved extension (D-126). The pause copy names no
+/// time, for the same reason as [`extension_window`] (R10-1).
+pub fn extension_window_host_alert(hours: i64, due_at: i64, paused: bool) -> String {
+    if paused {
+        format!(
+            "A participant took {hours} more hours for a track. The event is paused, so the new deadline moves with the resume."
+        )
+    } else {
+        format!(
+            "A participant took {hours} more hours for a track. The new deadline is <t:{due_at}:f>."
+        )
+    }
+}
+
 /// The answer when a turn has no extension left. A deadline that has already
-/// passed at the judgement clock is not a future action. `now` is the real
-/// time and `clock` the pause start, so a paused event names the shifted
-/// deadline that the resume will keep.
-pub(crate) fn no_more_extensions(turn: TurnName, due_at: i64, now: i64, clock: i64) -> String {
+/// passed at the judgement clock is not a future action. While the event is
+/// paused, the resume moves the stored deadline and the resume DM names the
+/// real time, so the answer names no absolute time (R10-1).
+pub(crate) fn no_more_extensions(
+    turn: TurnName,
+    due_at: i64,
+    now: i64,
+    clock: i64,
+    paused: bool,
+) -> String {
     let track = turn.your();
     let shift = (now - clock).max(0);
+    if paused {
+        return format!(
+            "No more extensions for {track}. The event is paused, so the deadline moves with the resume. Send what you have when you can."
+        );
+    }
     if due_at > clock {
         format!(
             "No more extensions for {track}. Send what you have before <t:{}:f>.",
@@ -1149,6 +1189,7 @@ mod tests {
             1_764_412_800,
             1_764_400_000,
             1_764_400_000,
+            false,
         );
         assert_eq!(
             text,
@@ -1158,17 +1199,16 @@ mod tests {
     }
 
     #[test]
-    fn a_paused_deadline_names_the_shifted_time() {
+    fn a_paused_deadline_names_no_time() {
         let text = no_more_extensions(
             TurnName::Round(3),
             1_764_412_800,
             1_764_413_000,
             1_764_400_000,
+            true,
         );
-        assert!(
-            text.contains("<t:1764425800:f>"),
-            "the displayed time moves with the pause: {text}"
-        );
+        assert!(!text.contains("<t:"), "{text}");
+        assert!(text.contains("moves with the resume"), "{text}");
         assert!(!text.contains("deadline has passed"), "{text}");
     }
 
@@ -1179,6 +1219,7 @@ mod tests {
             1_764_400_000,
             1_764_412_800,
             1_764_412_800,
+            false,
         );
         assert_eq!(
             text,

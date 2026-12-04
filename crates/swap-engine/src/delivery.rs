@@ -949,6 +949,60 @@ fn with_current_deadline(
                 file_ask: *file_ask,
             }
         }
+        PendingDelivery::ActionPrompt {
+            user_id,
+            event_id,
+            content,
+            action:
+                PromptAction::Extend {
+                    assignment_id,
+                    due_at,
+                },
+            file_ask,
+        } => {
+            // R10-1: the resume moves the stored deadline, so a held edit
+            // reminder rebuilds both its text and its Extend token from the
+            // assignment at send time. The old token would be refused as an
+            // earlier deadline.
+            let rebuilt = (|| {
+                let assignment = AssignmentRepo::get(conn, assignment_id).ok().flatten()?;
+                let due = assignment.due_at?;
+                let turn = crate::copy::turn_name(conn, &assignment);
+                let mut content = if due > now {
+                    format!(
+                        "{} is due <t:{due}:F> (<t:{due}:R>). Send your edited file here.",
+                        turn.your_start()
+                    )
+                } else {
+                    format!(
+                        "The edit deadline for {} has passed. Send your file here to finish, or press Extend for more time.",
+                        turn.your()
+                    )
+                };
+                // The pause holds the skip time too, so rebuild the one
+                // sentence that names it (R3 S6).
+                if let Ok(Some(skip)) = crate::engine::auto_skip_at_in(conn, event_id, due) {
+                    content.push_str(&format!(
+                        " If no file arrives by <t:{skip}:F>, the bot skips this turn."
+                    ));
+                }
+                Some((due, content))
+            })();
+            let (current_due, rebuilt) = match rebuilt {
+                Some((due, content)) => (due, content),
+                None => (*due_at, content.clone()),
+            };
+            PendingDelivery::ActionPrompt {
+                user_id: user_id.clone(),
+                event_id: event_id.clone(),
+                content: rebuilt,
+                action: PromptAction::Extend {
+                    assignment_id: assignment_id.clone(),
+                    due_at: current_due,
+                },
+                file_ask: *file_ask,
+            }
+        }
         _ => delivery.clone(),
     }
 }
@@ -1356,6 +1410,7 @@ pub fn receipt_content(
     replacement: bool,
     due_at: Option<i64>,
     late: bool,
+    paused: bool,
 ) -> String {
     let track = turn.your();
     let got = if replacement {
@@ -1367,6 +1422,11 @@ pub fn receipt_content(
         // D-123: the submission closes the overdue decision, so the file
         // counts and the track goes on.
         return format!("{got} It arrived late but counts.");
+    }
+    // D-126/R10-1: the resume moves the stored deadline, so the paused
+    // receipt names no absolute time.
+    if paused {
+        return format!("{got} The event is paused, so the deadline moves with the resume.");
     }
     match due_at {
         Some(due) => format!(
@@ -1381,10 +1441,20 @@ pub fn receipt_content(
 ///
 /// R4 participant S3: a newer participant file counts only before the
 /// deadline and while the track waits, so a window is named only then. After
-/// the deadline the host's file closes the turn and counts.
-pub fn host_added_file(turn: crate::copy::TurnName, due_at: Option<i64>, now: i64) -> String {
+/// the deadline the host's file closes the turn and counts. While the event
+/// is paused, a deadline that has not passed yet moves with the resume, so
+/// the copy names no absolute time (D-126, R10-1).
+pub fn host_added_file(
+    turn: crate::copy::TurnName,
+    due_at: Option<i64>,
+    now: i64,
+    paused: bool,
+) -> String {
     let track = turn.your();
     let added = format!("The host added a file for {track} on your behalf.");
+    if paused && due_at.is_some_and(|due| due > now) {
+        return format!("{added} The event is paused, so the deadline moves with the resume.");
+    }
     match due_at {
         Some(due) if due > now => format!(
             "{added} You can send a newer file before <t:{due}:f> if the track has not gone on to the next person."
@@ -3492,7 +3562,13 @@ mod tests {
     fn a_late_receipt_says_the_file_counts() {
         // MSW-283: the track still travels, so the receipt must not say it is
         // the final version. D-123: the file counts.
-        let text = receipt_content(crate::copy::TurnName::Round(3), false, Some(10), true);
+        let text = receipt_content(
+            crate::copy::TurnName::Round(3),
+            false,
+            Some(10),
+            true,
+            false,
+        );
         assert_eq!(
             text,
             "Got your file for your Round 3 track. It arrived late but counts."
@@ -3510,6 +3586,7 @@ mod tests {
             false,
             Some(1_764_412_800),
             false,
+            false,
         );
         assert_eq!(
             text,
@@ -3517,7 +3594,7 @@ mod tests {
         );
         assert_eq!(text.matches("<t:").count(), 1);
         assert!(!text.contains("version"), "{text}");
-        let newer = receipt_content(crate::copy::TurnName::Turn(1), true, None, false);
+        let newer = receipt_content(crate::copy::TurnName::Turn(1), true, None, false, false);
         assert_eq!(newer, "Got your newer file for your turn 1.");
     }
 
@@ -4848,6 +4925,59 @@ mod worker_alerts {
         let sent = &discord.sent_dms()[0].message.content;
         assert!(sent.contains("<t:5000:f>"), "{sent}");
         assert!(!sent.contains("<t:1000:f>"), "{sent}");
+    }
+
+    // scenario: A held edit reminder names the deadline after the resume
+    #[tokio::test]
+    async fn a_held_edit_reminder_names_the_current_deadline() {
+        let delivery = PendingDelivery::ActionPrompt {
+            user_id: "u-mira".to_string(),
+            event_id: "evt-1".to_string(),
+            content: "Mira's track is due <t:1000:F>. Send your edited file here.".to_string(),
+            action: PromptAction::Extend {
+                assignment_id: "a0123456789abcdef".to_string(),
+                due_at: 1000,
+            },
+            file_ask: true,
+        };
+        let (db, store, _directory) = worker_with(&delivery);
+        {
+            let db = db.lock().unwrap();
+            host_turn(&db);
+            assert!(
+                AssignmentRepo::set_due(db.conn(), "a0123456789abcdef", 5000, 0, 20).unwrap(),
+                "the resumed turn has a new deadline"
+            );
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Paused, 20).unwrap();
+        }
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        let report = worker.drain(&discord, 30, 10).await.unwrap();
+        assert_eq!(report.sent, 0, "the pause holds the edit reminder");
+        {
+            let db = db.lock().unwrap();
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Active, 40).unwrap();
+        }
+        let report = worker.drain(&discord, 50, 10).await.unwrap();
+        assert_eq!(report.sent, 1, "the resume sends the held row");
+        let sent = &discord.sent_dms()[0].message;
+        assert!(sent.content.contains("<t:5000:F>"), "{}", sent.content);
+        assert!(!sent.content.contains("<t:1000:F>"), "{}", sent.content);
+        assert!(
+            sent.buttons
+                .iter()
+                .any(|button| button.custom_id.contains("a0123456789abcdef-5000")),
+            "the Extend token names the current deadline: {:?}",
+            sent.buttons
+        );
+        assert!(
+            !sent
+                .buttons
+                .iter()
+                .any(|button| button.custom_id.contains("a0123456789abcdef-1000")),
+            "the old Extend token is gone: {:?}",
+            sent.buttons
+        );
     }
 
     #[tokio::test]

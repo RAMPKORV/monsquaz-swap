@@ -21,7 +21,30 @@ Feature: The paused clock and the edges of a stop
     When the person sends a file after the stored edit deadline
     Then the app stores the file
     And the app does not mark the turn late
-    And the receipt names the deadline after the resume
+    And the receipt names no deadline
+    And the receipt says the deadline moves with the resume
+
+  # R10-1: a held edit reminder rebuilds its deadline and its Extend token.
+  Scenario: A held edit reminder names the deadline after the resume
+    Given a paused event with a claimed turn and a held edit reminder
+    When the host resumes the event
+    Then the reminder names the new deadline
+    And the Extend button carries the new deadline
+
+  # R10-1: a nudge during a pause names no deadline.
+  Scenario: A nudge during a pause names no deadline
+    Given a paused event and a person who holds a track
+    When the host sends a nudge
+    Then the nudge names no time
+    And the resume names the shifted deadline
+
+  # R10-1: a refusal during a pause names no deadline.
+  Scenario: A no-more-extensions answer during a pause names no deadline
+    Given a paused event and a person who holds a track with no extension left
+    When the person asks for more time
+    Then the answer names no time
+    And the answer says the deadline moves with the resume
+    And the resume names the shifted deadline
 
   # D-126/R9-1: the bot intake finds the paused signup for a newcomer.
   Scenario: A newcomer seed during a paused signup is stored

@@ -3,10 +3,11 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import App, { lifecycleState, mergeBotSettings, toastTone } from "./App";
 import type { HostSettings } from "./types";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { demoMissionControl, demoSetup } from "./data/demo";
+import { demoMissionControl, demoPeople, demoSetup } from "./data/demo";
 import { nowSecs, zonedEpoch } from "./format";
 import {
   loadMissionControl,
+  loadPeople,
   loadRevealPackage,
   resetDemoPlan,
   resetDemoReveal,
@@ -20,6 +21,7 @@ vi.mock("./data/client", async (importOriginal) => {
   return {
     ...original,
     loadMissionControl: vi.fn(original.loadMissionControl),
+    loadPeople: vi.fn(original.loadPeople),
     sendTestNotification: vi.fn(original.sendTestNotification),
   };
 });
@@ -959,6 +961,31 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
     expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+  });
+
+  // R13: after a publish, Participants must load the revealed stage at once.
+  // scenario: A publish closes the leave and remove actions on Participants
+  it("refreshes Participants after a publish so leave and remove close", async () => {
+    setUrl("?demo=1&state=reveal-ready&dialog=leave");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Reveal event" }));
+    const publish = await screen.findByRole("dialog", { name: "Publish the reveal?" });
+    const revealedPeople = await demoPeople("published");
+    vi.mocked(loadPeople).mockResolvedValueOnce(revealedPeople);
+    fireEvent.click(within(publish).getByRole("button", { name: "Publish reveal" }));
+    expect(await screen.findByText("Reveal published to the reveal channel.")).toBeInTheDocument();
+
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Event" })).getByRole("button", {
+        name: "Participants",
+      }),
+    );
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(screen.queryByRole("dialog", { name: /Mark .* as left/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    expect(screen.queryByRole("menuitem", { name: /Mark as left…/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Remove from the event…/ })).toBeNull();
   });
 
   it("gives the mission reveal the same untitled warning and inline naming", async () => {

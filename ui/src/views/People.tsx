@@ -217,9 +217,9 @@ export function PeopleView({
     if (kind !== "remove" && kind !== "link") {
       return null;
     }
-    // R12: the engine refuses a removal after the reveal, so the link opens
-    // no dead destructive dialog.
-    if (kind === "remove" && restoreRefusal(data.event) !== null) {
+    // R12/R13: the engine refuses removal, a link, and a file after the
+    // reveal, so the links open no dead dialog.
+    if (restoreRefusal(data.event) !== null) {
       return null;
     }
     const id = params.get("person");
@@ -1630,7 +1630,7 @@ export function PeopleView({
         </Dialog>
       ) : null}
 
-      {personDialog && (personDialog.kind === "link" || restoreRefusalNow === null) ? (
+      {personDialog && restoreRefusalNow === null ? (
         <Dialog
           title={
             personDialog.kind === "remove"
@@ -2371,7 +2371,9 @@ function RowActions({
                   ? `The person asked to come back. The ask expires ${formatInstant(row.restoreExpiresAt, timezone)}.`
                   : "The person asked to come back.",
             },
-            { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
+            ...(restoreRefusal
+              ? []
+              : [{ ...addFileItem, disabled: true, hint: "No turn to add a file to" }]),
             // R12: after the reveal leave and remove are dead. Only Block stays.
             ...(restoreRefusal
               ? []
@@ -2405,7 +2407,9 @@ function RowActions({
                     hint: restoreRefusal,
                   }
                 : { label: "Restore", icon: "users" as const, run: onRestore },
-            { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
+            ...(restoreRefusal
+              ? []
+              : [{ ...addFileItem, disabled: true, hint: "No turn to add a file to" }]),
             // R12: after the reveal leave and remove are dead. Only Block stays.
             ...(restoreRefusal
               ? []
@@ -2450,22 +2454,27 @@ function RowActions({
             icon: row.status === "Paused" ? ("play" as const) : ("pause" as const),
             run: onPause,
           },
-          // R12: after the reveal leave and remove are dead.
+          // R12/R13: after the reveal leave, remove, link, and add file are
+          // dead. Only Block stays.
           ...(restoreRefusal
             ? []
             : [{ label: "Mark as left…", icon: "minus" as const, run: onLeave }]),
-          row.linkedName
-            ? {
-                label: `Unlink ${row.linkedName}`,
-                icon: "minus" as const,
-                run: onUnlink,
-              }
-            : {
-                label: "Link another account…",
-                icon: "users" as const,
-                run: onLink,
-              },
-          addFileItem,
+          ...(restoreRefusal
+            ? []
+            : [
+                row.linkedName
+                  ? {
+                      label: `Unlink ${row.linkedName}`,
+                      icon: "minus" as const,
+                      run: onUnlink,
+                    }
+                  : {
+                      label: "Link another account…",
+                      icon: "users" as const,
+                      run: onLink,
+                    },
+              ]),
+          ...(restoreRefusal ? [] : [addFileItem]),
           { label: "Compare before/after", icon: "play" as const, run: onCompare },
           {
             label: "Copy Discord ID (for support)",

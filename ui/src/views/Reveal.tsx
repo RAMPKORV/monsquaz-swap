@@ -196,6 +196,18 @@ export function RevealView({
       new URLSearchParams(window.location.search).get("dialog") === "stop-queue" && canStopQueue,
   );
   const [stopBusy, setStopBusy] = useState(false);
+  // R13: a refused stop link must not survive a remount or reload. Drop the
+  // query parameter, so a later start cannot reopen the destructive dialog.
+  useEffect(() => {
+    if (canStopQueue) {
+      return;
+    }
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("dialog") === "stop-queue") {
+      url.searchParams.delete("dialog");
+      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, [canStopQueue]);
   // R10 #5: a queue before its first batch has nothing to stop and nothing to
   // publish. The gate says so instead of naming a Stop that is not there.
   const queueNotStarted =

@@ -227,6 +227,19 @@ export function MissionControlView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // R13: a refused stop link must not survive a remount or reload. Drop the
+  // query parameter, so a later start cannot reopen the destructive dialog.
+  useEffect(() => {
+    if (canStopQueue) {
+      return;
+    }
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("dialog") === "stop-queue") {
+      url.searchParams.delete("dialog");
+      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, [canStopQueue]);
+
   if (data.firstRun || !data.event) {
     return (
       <FirstRun botConfigured={botConfigured} channelsReady={channelsReady} onAction={onAction} />

@@ -2302,6 +2302,25 @@ impl DeliveryRepo {
         Ok(rows)
     }
 
+    /// The unsent rows of one kind for one event, oldest first.
+    pub fn pending_of_kind_for_event(
+        conn: &Connection,
+        event_id: &str,
+        kind: &str,
+        limit: usize,
+    ) -> Result<Vec<DeliveryRecord>, DbError> {
+        let mut statement = conn.prepare(&format!(
+            "SELECT {DELIVERY_COLUMNS}
+             FROM deliveries
+             WHERE status = 'pending' AND event_id = ?1 AND kind = ?2
+             ORDER BY updated_at, rowid LIMIT ?3"
+        ))?;
+        let rows = statement
+            .query_map(params![event_id, kind, limit as i64], row_to_delivery)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
     pub fn delete_for_recipient(conn: &Connection, recipient_id: &str) -> Result<usize, DbError> {
         Ok(conn.execute(
             "DELETE FROM deliveries WHERE recipient_id = ?1",

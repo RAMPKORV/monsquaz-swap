@@ -234,6 +234,43 @@ describe("the stopped queue keeps the title deadline and its open turns", () => 
       spy.mockRestore();
     }
   });
+
+  // R13: the refused link must not survive a remount or reload. The first
+  // mount drops `dialog=stop-queue`, so a later mount on a started queue has
+  // no request to honour.
+  // scenario: A remount after the queue starts keeps the refused stop link closed
+  it("drops a refused stop link so a remount after the start opens nothing", async () => {
+    setUrl("?demo=1&state=queue&view=mission&queueBeforeStart=1&dialog=stop-queue");
+    const first = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
+    expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+    await waitFor(() => expect(window.location.search).not.toContain("dialog=stop-queue"));
+    first.unmount();
+
+    const started = new URLSearchParams(window.location.search);
+    started.delete("queueBeforeStart");
+    window.history.pushState({}, "", `/?${started.toString()}`);
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
+    expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+  });
+
+  it("drops a refused reveal stop link so a remount opens nothing", async () => {
+    setUrl("?demo=1&state=queue&view=reveal&queueBeforeStart=1&dialog=stop-queue&stream=0");
+    const first = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+    await waitFor(() => expect(window.location.search).not.toContain("dialog=stop-queue"));
+    first.unmount();
+
+    const started = new URLSearchParams(window.location.search);
+    started.delete("queueBeforeStart");
+    window.history.pushState({}, "", `/?${started.toString()}`);
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    await screen.findByText(/The queue is still running/, { selector: ".reveal-gate *" });
+    expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+  });
 });
 
 describe("the paused queue stop toast", () => {

@@ -11,7 +11,7 @@ use super::{
     EngineError, HOST_COMMENT_AUTHOR, begin_transition, commit, load_event, parse_settings,
     pass_stranded_round, queue_done_in, queue_tracks_out_in,
 };
-use crate::delivery::enqueue_effect;
+use crate::delivery::{cancel_pending_title_asks, enqueue_effect};
 use crate::effects::Effect;
 use crate::settings::Mode;
 use crate::status_post;
@@ -478,6 +478,9 @@ fn reveal_with_album(
         )?;
     }
     EventRepo::set_state(&transaction, event_id, next, now)?;
+    // R13: the reveal ends every title. Cancel a queued title ask so nobody
+    // gets a dead "Name the track" button after the album is out.
+    cancel_pending_title_asks(&transaction, event_id, now)?;
     AuditRepo::insert(
         &transaction,
         event_id,

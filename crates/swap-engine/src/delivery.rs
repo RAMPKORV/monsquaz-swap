@@ -787,6 +787,30 @@ pub(crate) fn enqueue_effect(
     enqueue_pending(conn, event_id, &delivery, now)
 }
 
+/// Drop the unsent title asks of one event. The reveal ends every title, so
+/// a queued "Name the track" button would be dead (R13). The row stays as a
+/// cancelled record.
+pub(crate) fn cancel_pending_title_asks(
+    conn: &Connection,
+    event_id: &str,
+    now: i64,
+) -> Result<usize, DeliveryError> {
+    let mut cancelled = 0;
+    for row in DeliveryRepo::pending_of_kind_for_event(conn, event_id, "prompt", 1_000)? {
+        let Ok(PendingDelivery::ActionPrompt {
+            action: PromptAction::Title { .. },
+            ..
+        }) = PendingDelivery::decode(&row.payload)
+        else {
+            continue;
+        };
+        if DeliveryRepo::cancel(conn, &row.id, now, "the event revealed")? {
+            cancelled += 1;
+        }
+    }
+    Ok(cancelled)
+}
+
 /// Drop the unsent copies of one file (MSW-127). A version that left the
 /// chain must not reach anyone. The row stays as a cancelled record.
 pub(crate) fn cancel_pending_file(
@@ -1695,6 +1719,17 @@ impl DeliveryWorker {
         let Some(channel) = &self.fallback_channel else {
             return Ok(false);
         };
+        let after_reveal = {
+            let db = db_guard(self);
+            title_ask_after_reveal(db.conn(), &row.event_id, delivery)
+                .map_err(|error| DiscordError::Other(error.to_string()))?
+        };
+        if after_reveal {
+            let db = db_guard(self);
+            DeliveryRepo::cancel(db.conn(), &row.id, now, "the event revealed")
+                .map_err(|error| DiscordError::Other(error.to_string()))?;
+            return Ok(false);
+        }
         let delivery = {
             let db = db_guard(self);
             with_current_deadline(db.conn(), delivery, now)
@@ -2239,6 +2274,10 @@ impl DeliveryWorker {
                             now,
                             "the turn is no longer open",
                         )?;
+                        report.cancelled += 1;
+                        true
+                    } else if title_ask_after_reveal(db.conn(), &row.event_id, delivery)? {
+                        DeliveryRepo::cancel(db.conn(), &row.id, now, "the event revealed")?;
                         report.cancelled += 1;
                         true
                     } else {
@@ -3478,6 +3517,24 @@ fn reminder_for_closed_offer(
         }
         _ => Ok(false),
     }
+}
+
+/// True when a queued title ask belongs to an event that already revealed.
+/// The title modal is closed then, so the button would be dead (R13).
+fn title_ask_after_reveal(
+    conn: &Connection,
+    event_id: &str,
+    delivery: &PendingDelivery,
+) -> Result<bool, DeliveryError> {
+    let PendingDelivery::ActionPrompt {
+        action: PromptAction::Title { .. },
+        ..
+    } = delivery
+    else {
+        return Ok(false);
+    };
+    Ok(EventRepo::get(conn, event_id)?
+        .is_some_and(|event| matches!(event.state, EventState::Reveal | EventState::Archived)))
 }
 
 fn permanent(error: &DiscordError) -> bool {
@@ -5286,6 +5343,33 @@ mod worker_alerts {
         }
         let report = worker.drain(&discord, 60, 10).await.unwrap();
         assert_eq!(report.sent, 0, "the prompt for turn A is stale");
+        assert_eq!(report.cancelled, 1);
+        assert!(discord.sent_dms().is_empty());
+    }
+
+    // scenario: A queued title ask is dropped after the reveal
+    #[tokio::test]
+    async fn a_queued_title_ask_is_dropped_after_the_reveal() {
+        let delivery = PendingDelivery::ActionPrompt {
+            user_id: "u1".to_string(),
+            event_id: "evt-1".to_string(),
+            content: "Press Name the track before the reveal.".to_string(),
+            action: PromptAction::Title {
+                track_code: "a1".to_string(),
+            },
+            file_ask: false,
+        };
+        let (db, store, _directory) = worker_with(&delivery);
+        {
+            let db = db.lock().unwrap();
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Reveal, 20).unwrap();
+        }
+        let discord = FakeDiscord::new();
+        let report = DeliveryWorker::new(db.clone(), store)
+            .drain(&discord, 30, 10)
+            .await
+            .unwrap();
+        assert_eq!(report.sent, 0, "the revealed event sends no title ask");
         assert_eq!(report.cancelled, 1);
         assert!(discord.sent_dms().is_empty());
     }

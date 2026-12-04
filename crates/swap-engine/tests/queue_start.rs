@@ -5,14 +5,15 @@ use swap_core::{AssignmentStatus, TrackState};
 use swap_db::{
     AssignmentRepo, Db, DeliveryRepo, EventRepo, PackRecord, PackRepo, SeenRepo, TrackRepo,
 };
+use swap_discord::FakeDiscord;
 use swap_engine::{
     Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, claim,
-    create_event_with_secret, dispatch_queue_release, dispatch_queue_wave, join_with_seed,
-    link_accounts, lock_roster, next_queue_release, open_decisions, open_seed_round, pause_event,
-    queue_coverage, queue_done, queue_phase, queue_title_deadline, queue_title_window_passed,
-    queue_tracks_out, resume_event, reveal, set_track_title_for_user_on_track, start_queue_event,
-    status_post_text, stop_queue_event, submit, tick_deadlines, title_candidates, titles_waiting,
-    update_event_settings,
+    create_event_with_secret, dispatch_pending, dispatch_queue_release, dispatch_queue_wave,
+    join_with_seed, link_accounts, lock_roster, next_queue_release, open_decisions,
+    open_seed_round, pause_event, queue_coverage, queue_done, queue_phase, queue_title_deadline,
+    queue_title_window_passed, queue_tracks_out, resume_event, reveal,
+    set_track_title_for_user_on_track, start_queue_event, status_post_text, stop_queue_event,
+    submit, tick_deadlines, title_candidates, titles_waiting, update_event_settings,
 };
 use swap_files::BlobStore;
 
@@ -529,6 +530,80 @@ fn a_paused_finished_queue_asks_for_titles() {
         .count();
     assert_eq!(asks, 2, "both final editors are asked before any tick");
     reveal(&fixture.db, EVENT, T2 + 150).expect("the host can publish at once");
+}
+
+// R13: a reveal before the worker drains cancels the queued title asks, so
+// nobody gets a dead "Name the track" button.
+// scenario: A reveal cancels queued title asks
+#[tokio::test]
+async fn a_reveal_cancels_queued_title_asks() {
+    let settings = EventSettings {
+        mode: swap_engine::Mode::Queue,
+        queue_claims_per_participant: Some(1),
+        ..queue_settings()
+    };
+    let fixture = Fixture::started(2, settings);
+    let offers = fixture.active();
+    assert_eq!(offers.len(), 2, "each person gets one offer");
+    for (index, turn) in offers.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            &turn.id,
+            &turn.participant_id,
+            T2 + 60,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &swap_engine::SubmitRequest {
+                event_id: EVENT,
+                user_id: &turn.participant_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(180 + index as u8),
+            },
+            T2 + 120,
+        )
+        .unwrap();
+    }
+    pause_event(&fixture.db, EVENT, T2 + 140).unwrap();
+    let asks = DeliveryRepo::pending(fixture.db.conn(), 100)
+        .unwrap()
+        .iter()
+        .filter(|row| row.kind == "prompt")
+        .count();
+    assert_eq!(asks, 2, "the pause queues both title asks");
+    reveal(&fixture.db, EVENT, T2 + 150).expect("the settled pause can publish");
+    let left = DeliveryRepo::pending(fixture.db.conn(), 100)
+        .unwrap()
+        .iter()
+        .filter(|row| row.kind == "prompt")
+        .count();
+    assert_eq!(left, 0, "the reveal cancels the queued title asks");
+    let discord = FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, T2 + 160, 100)
+        .await
+        .unwrap();
+    let sent = discord.sent_dms();
+    assert!(
+        sent.iter()
+            .all(|sent| !sent.message.content.contains("Name the track")),
+        "no title ask is sent: {sent:?}"
+    );
+    assert!(
+        sent.iter().all(|sent| {
+            !sent.message.content.contains("Name the track")
+                || sent
+                    .message
+                    .buttons
+                    .iter()
+                    .all(|button| !button.custom_id.contains(":title:"))
+        }),
+        "no title-ask button remains: {sent:?}"
+    );
 }
 
 // D-126/R9-3: a seed-only signup has no queue to stop. A stop there would

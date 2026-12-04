@@ -1584,6 +1584,9 @@ export default function App() {
       }
       setToast("Reveal published to the reveal channel.");
       setView("reveal");
+      // R13: Participants must see the revealed stage at once, so Leave,
+      // Remove, and their deep links close without a reload.
+      void refreshPeople();
       // Mission control still shows the pre-reveal next step until it loads
       // again. Refresh it quietly; the reveal view is already current.
       void loadMissionControl(scenario)

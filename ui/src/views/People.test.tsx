@@ -343,6 +343,38 @@ describe("People after the reveal", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     window.history.pushState({}, "", "/");
   });
+
+  // R13: the engine refuses a link and a new file after the reveal too.
+  // scenario: People after the reveal offers no link, unlink, or add file
+  it("offers no link, unlink, or add file after the reveal", () => {
+    renderPeople({
+      event: event({ stage: "Reveal" }),
+      rows: [
+        row({ id: "ana", displayName: "Ana", submitted: held }),
+        row({ id: "bo", displayName: "Bo", linkedName: "Ana" }),
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Ana" }));
+    expect(screen.queryByRole("menuitem", { name: /Link another account…/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Replace their file…/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Add their file…/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Ana" }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Bo" }));
+    expect(screen.queryByRole("menuitem", { name: /Unlink Ana/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Add their file…/ })).toBeNull();
+  });
+
+  // scenario: A link dialog after the reveal opens no dialog
+  it("opens no link dialog from the link after the reveal", () => {
+    window.history.pushState({}, "", "/?dialog=link&person=ana");
+    renderPeople({
+      event: event({ stage: "Reveal" }),
+      rows: [row({ id: "ana", displayName: "Ana" })],
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    window.history.pushState({}, "", "/");
+  });
 });
 
 // R9 #7: before the roster lock a restore returns through the signup path.

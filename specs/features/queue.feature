@@ -181,6 +181,18 @@ Feature: Queue mode per-person queue
     Then the final editors are asked to name their tracks
     And the host can publish at once
 
+  # R13: a reveal cancels queued title asks.
+  Scenario: A reveal cancels queued title asks
+    Given a paused finished queue with title asks queued
+    When the host publishes the reveal before the bot sends them
+    Then the bot sends no title ask
+    And no title button remains
+
+  Scenario: A queued title ask is dropped after the reveal
+    Given a revealed event with a queued title ask
+    When the worker drains the outbox
+    Then the bot sends no title ask
+
   # D-126/R9-3: a seed-only signup was never a started queue.
   Scenario: A seed-only signup cannot be stopped
     Given a paused signup with seeds and no started queue

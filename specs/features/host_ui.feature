@@ -664,6 +664,13 @@ Feature: Host interface
     When the queue starts
     Then no stop dialog opens without a click
 
+  Scenario: A remount after the queue starts keeps the refused stop link closed
+    Given a queue event before its first batch and the stop dialog link
+    When the host opens mission control
+    Then the app drops the stop dialog link
+    When the host opens mission control again after the queue starts
+    Then no stop dialog opens without a click
+
   Scenario: The publish dialog blocks a reveal with no tracks
     Given an event with no tracks
     When the host opens the publish dialog link
@@ -858,6 +865,26 @@ Feature: Host interface
     When the host opens an active person's row menu
     Then the menu offers no "Mark as left" action
     And the menu offers no "Remove from the event" action
+
+  Scenario: People after the reveal offers no link, unlink, or add file
+    Given a published event
+    When the host opens an active person's row menu
+    Then the menu offers no "Link another account" action
+    And the menu offers no "Add their file" action
+    When the host opens a linked person's row menu
+    Then the menu offers no "Unlink" action
+
+  Scenario: A link dialog after the reveal opens no dialog
+    Given a published event
+    When the host opens the link dialog link for a person
+    Then no dialog opens
+
+  Scenario: A publish closes the leave and remove actions on Participants
+    Given an event that is ready to reveal
+    When the host publishes the reveal
+    And the host opens the Participants page
+    Then the page names no leave action
+    And the page names no remove action
 
   Scenario: A leave link after the reveal opens no dialog
     Given a published event

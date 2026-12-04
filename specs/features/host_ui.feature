@@ -650,6 +650,20 @@ Feature: Host interface
     When the host opens the stop dialog link
     Then no stop dialog opens
 
+  Scenario: A start clears a pre-start stop link on Mission control
+    Given a queue event before its first batch and the stop dialog link
+    When the host opens mission control
+    Then no stop dialog opens
+    When the queue starts
+    Then no stop dialog opens without a click
+
+  Scenario: A start clears a pre-start stop link on the reveal page
+    Given a queue event before its first batch and the stop dialog link
+    When the host opens the reveal preview
+    Then no stop dialog opens
+    When the queue starts
+    Then no stop dialog opens without a click
+
   Scenario: The publish dialog blocks a reveal with no tracks
     Given an event with no tracks
     When the host opens the publish dialog link
@@ -821,6 +835,12 @@ Feature: Host interface
     And the confirmation says that no further offers come
     And the confirmation promises no next batch
 
+  Scenario: A restore in a stopped, done queue says the queue is done
+    Given a stopped queue that has finished and a person who left
+    When the host asks the person to return
+    Then the confirmation says that the queue is done
+    And the confirmation does not say that the queue is stopped
+
   Scenario: A queue schedule-review restore asks for a first track
     Given a queue event in schedule review and a person who left with no first track
     When the host asks the person to return
@@ -832,6 +852,22 @@ Feature: Host interface
     When the host opens the Participants page
     Then the status legend does not say that a left person can be asked back
     And the page does not say that a removed person can be restored
+
+  Scenario: People after the reveal offers no leave or remove
+    Given a published event
+    When the host opens an active person's row menu
+    Then the menu offers no "Mark as left" action
+    And the menu offers no "Remove from the event" action
+
+  Scenario: A leave link after the reveal opens no dialog
+    Given a published event
+    When the host opens the leave link for a person
+    Then no dialog opens
+
+  Scenario: A remove link after the reveal opens no dialog
+    Given a published event
+    When the host opens the remove link for a person
+    Then no dialog opens
 
   Scenario: A pending restore after the reveal names no expiry
     Given a left person with a pending restore and a published event

@@ -7831,6 +7831,16 @@ fn the_host_add_copy_has_no_second_sentence_without_a_deadline() {
         ),
         "The host added a file for your Round 3 track on your behalf. The deadline has passed, so this file counts."
     );
+    // R12: a paused host add names the fixed deadline and its condition.
+    assert_eq!(
+        swap_engine::delivery::host_added_file(
+            swap_engine::copy::TurnName::Round(3),
+            Some(due),
+            due - 60,
+            true
+        ),
+        "The host added a file for your Round 3 track on your behalf. The edit deadline is fixed at <t:1764412800:f>. You can send a newer file before then while the track waits."
+    );
     assert_eq!(
         swap_engine::delivery::host_added_file(
             swap_engine::copy::TurnName::Round(3),

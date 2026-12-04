@@ -170,6 +170,10 @@ export function MissionControlView({
   // D-113: every card names the seed owner, never the track code.
   const track = useTrackName();
   const names = track.names;
+  // D-126: the host can stop a running or a paused queue; a paused signup has
+  // no queue. R12: a link request is honored only when the queue can stop now,
+  // so a later start cannot open the destructive dialog without a click.
+  const canStopQueue = onStopQueue !== undefined && queueCanStop(data.event, data.queueOverview);
   const [handoverOpen, setHandoverOpen] = useState(() => query.get("dialog") === "handover");
   const [compareOpen, setCompareOpen] = useState(() => query.get("dialog") === "compare");
   const [closeRequest, setCloseRequest] = useState(0);
@@ -187,7 +191,7 @@ export function MissionControlView({
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
   const [pauseBusy, setPauseBusy] = useState(false);
   const [confirmStopQueue, setConfirmStopQueue] = useState(
-    () => query.get("dialog") === "stop-queue",
+    () => query.get("dialog") === "stop-queue" && canStopQueue,
   );
   const [stopBusy, setStopBusy] = useState(false);
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
@@ -373,9 +377,6 @@ export function MissionControlView({
     (row) => row.kind === "exchange" && row.cells.includes("submitted"),
   );
   const canPause = event.stage === "Active" || event.stage === "Join phase";
-  // D-126: the host can stop a running or a paused queue. A paused signup
-  // has not started a queue, so it offers no stop.
-  const canStopQueue = onStopQueue !== undefined && queueCanStop(event, data.queueOverview);
 
   const handlers: QueueHandlers = {
     onNextStep: (item) => {

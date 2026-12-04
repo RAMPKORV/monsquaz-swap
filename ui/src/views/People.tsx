@@ -160,9 +160,9 @@ export function PeopleView({
     if (dialog !== "leave" && dialog !== "restore") {
       return null;
     }
-    // D-127: the engine refuses a restore after the reveal, so the link opens
-    // no dialog that promises turns that cannot come.
-    if (dialog === "restore" && restoreRefusal(data.event) !== null) {
+    // D-127/R12: after the reveal the engine refuses a restore, and leave and
+    // remove are dead too, so the links open no dialog.
+    if (restoreRefusal(data.event) !== null) {
       return null;
     }
     const rows = data.rows;
@@ -215,6 +215,11 @@ export function PeopleView({
     const params = new URLSearchParams(window.location.search);
     const kind = params.get("dialog");
     if (kind !== "remove" && kind !== "link") {
+      return null;
+    }
+    // R12: the engine refuses a removal after the reveal, so the link opens
+    // no dead destructive dialog.
+    if (kind === "remove" && restoreRefusal(data.event) !== null) {
       return null;
     }
     const id = params.get("person");
@@ -1287,7 +1292,7 @@ export function PeopleView({
           onClose={() => setCompareFor(null)}
         />
       ) : null}
-      {leaveFor && (leaveFor.leave || restoreRefusalNow === null) ? (
+      {leaveFor && restoreRefusalNow === null ? (
         <Dialog
           title={
             leaveFor.leave
@@ -1377,11 +1382,7 @@ export function PeopleView({
                   <li>This person has no personal seed track.</li>
                 )}
                 <li>Past credits keep the name.</li>
-                {restoreRefusalNow ? (
-                  <li>The event is revealed, so nobody can return.</li>
-                ) : (
-                  <li>You can ask them to return; they must accept.</li>
-                )}
+                <li>You can ask them to return; they must accept.</li>
               </ul>
             ) : (
               <p>
@@ -1629,7 +1630,7 @@ export function PeopleView({
         </Dialog>
       ) : null}
 
-      {personDialog ? (
+      {personDialog && (personDialog.kind === "link" || restoreRefusalNow === null) ? (
         <Dialog
           title={
             personDialog.kind === "remove"
@@ -2084,11 +2085,11 @@ function restoreAskCopy(
     if (preLock) {
       return `Only a confirm returns the person to the queue.${seed} The queue has not started, so no offers come yet. A skipped turn stays skipped.`;
     }
-    if (queueStopped) {
-      return "Only a confirm returns the person to the queue. The queue is stopped. No offers will come unless you start a new queue. A skipped turn stays skipped.";
-    }
     if (queueDone) {
       return "Only a confirm returns the person to the queue. The queue is done, so no further offers will come. A skipped turn stays skipped.";
+    }
+    if (queueStopped) {
+      return "Only a confirm returns the person to the queue. The queue is stopped. No offers will come unless you start a new queue. A skipped turn stays skipped.";
     }
     return "Only a confirm returns the person to the queue. Offers resume at the next batch. A skipped turn stays skipped.";
   }
@@ -2371,12 +2372,17 @@ function RowActions({
                   : "The person asked to come back.",
             },
             { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
-            {
-              label: "Remove from the event…",
-              icon: "trash" as const,
-              run: onRemove,
-              danger: true,
-            },
+            // R12: after the reveal leave and remove are dead. Only Block stays.
+            ...(restoreRefusal
+              ? []
+              : [
+                  {
+                    label: "Remove from the event…",
+                    icon: "trash" as const,
+                    run: onRemove,
+                    danger: true,
+                  },
+                ]),
             { label: "Block…", icon: "lock" as const, run: onBan, danger: true },
           ]
         : [
@@ -2400,12 +2406,17 @@ function RowActions({
                   }
                 : { label: "Restore", icon: "users" as const, run: onRestore },
             { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
-            {
-              label: "Remove from the event…",
-              icon: "trash" as const,
-              run: onRemove,
-              danger: true,
-            },
+            // R12: after the reveal leave and remove are dead. Only Block stays.
+            ...(restoreRefusal
+              ? []
+              : [
+                  {
+                    label: "Remove from the event…",
+                    icon: "trash" as const,
+                    run: onRemove,
+                    danger: true,
+                  },
+                ]),
             { label: "Block…", icon: "lock" as const, run: onBan, danger: true },
           ]
       : [
@@ -2439,7 +2450,10 @@ function RowActions({
             icon: row.status === "Paused" ? ("play" as const) : ("pause" as const),
             run: onPause,
           },
-          { label: "Mark as left…", icon: "minus" as const, run: onLeave },
+          // R12: after the reveal leave and remove are dead.
+          ...(restoreRefusal
+            ? []
+            : [{ label: "Mark as left…", icon: "minus" as const, run: onLeave }]),
           row.linkedName
             ? {
                 label: `Unlink ${row.linkedName}`,
@@ -2472,7 +2486,17 @@ function RowActions({
             },
           },
           // The two actions that take the person out come last, after a divider.
-          { label: "Remove from the event…", icon: "trash" as const, run: onRemove, danger: true },
+          // R12: after the reveal only Block stays.
+          ...(restoreRefusal
+            ? []
+            : [
+                {
+                  label: "Remove from the event…",
+                  icon: "trash" as const,
+                  run: onRemove,
+                  danger: true,
+                },
+              ]),
           { label: "Block…", icon: "lock" as const, run: onBan, danger: true },
         ];
 

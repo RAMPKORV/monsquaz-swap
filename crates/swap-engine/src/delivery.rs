@@ -201,12 +201,22 @@ pub enum PendingDelivery {
     /// The one answer to a restore ask or invite (R8 delivery, D-127). A
     /// decline goes to a person who stays `Left`, so the leaver block must
     /// let it through. The row is keyed by the restore request, so a second
-    /// cycle sends a second answer. It is last, because the payload encodes
-    /// the variant index.
+    /// cycle sends a second answer.
     RestoreAnswer {
         user_id: String,
         event_id: String,
         content: String,
+    },
+    /// A no-more-extensions prompt (R12). It carries the assignment, so the
+    /// worker rebuilds or cancels that turn only, never the person's latest
+    /// turn. It is last, because the payload encodes the variant index.
+    NoMoreExtensions {
+        user_id: String,
+        event_id: String,
+        assignment_id: String,
+        content: String,
+        #[serde(default)]
+        file_ask: bool,
     },
 }
 
@@ -496,6 +506,19 @@ impl PendingDelivery {
                 content: content.clone(),
                 step: *step,
             },
+            Effect::NoMoreExtensions {
+                user_id,
+                event_id,
+                assignment_id,
+                content,
+                file_ask,
+            } => Self::NoMoreExtensions {
+                user_id: user_id.clone(),
+                event_id: event_id.clone(),
+                assignment_id: assignment_id.clone(),
+                content: content.clone(),
+                file_ask: *file_ask,
+            },
             Effect::RevealDm {
                 user_id,
                 event_id,
@@ -518,6 +541,7 @@ impl PendingDelivery {
             | Self::ActionPrompt { user_id, .. }
             | Self::ButtonDm { user_id, .. }
             | Self::ClaimReminder { user_id, .. }
+            | Self::NoMoreExtensions { user_id, .. }
             | Self::Restore { user_id, .. }
             | Self::RevealDm { user_id, .. }
             | Self::TrackCard { user_id, .. }
@@ -543,7 +567,9 @@ impl PendingDelivery {
             Self::Pack { .. } => "pack",
             Self::Channel { .. } => "channel",
             Self::HostAlert { .. } => "host_alert",
-            Self::Prompt { .. } | Self::ActionPrompt { .. } => "prompt",
+            Self::Prompt { .. } | Self::ActionPrompt { .. } | Self::NoMoreExtensions { .. } => {
+                "prompt"
+            }
             Self::Restore { .. } => "restore",
             Self::Left { .. } => "left",
             Self::Removed { .. } => "removed",
@@ -602,6 +628,11 @@ impl PendingDelivery {
             | Self::ActionPrompt {
                 user_id, content, ..
             } => format!("prompt:{user_id}:{now}:{}", sha256_hex(content.as_bytes())),
+            Self::NoMoreExtensions {
+                user_id,
+                assignment_id,
+                ..
+            } => format!("no_more_extensions:{user_id}:{assignment_id}:{now}"),
             Self::ClaimReminder {
                 event_id,
                 assignment_id,
@@ -1004,39 +1035,45 @@ fn with_current_deadline(
                 file_ask: *file_ask,
             })
         }
-        PendingDelivery::Prompt {
+        PendingDelivery::NoMoreExtensions {
             user_id,
             event_id,
-            content,
+            assignment_id,
+            content: _,
             file_ask,
-        } if content.starts_with("No more extensions for") => {
-            // R11: a held no-more-extensions prompt rebuilds its due and skip
-            // time after the resume. A turn that is gone or no longer open
-            // makes the prompt stale.
-            let held = AssignmentRepo::latest_for_participant(conn, event_id, user_id)
-                .ok()
-                .flatten()
-                .filter(|assignment| {
-                    matches!(
-                        assignment.status,
-                        AssignmentStatus::Claimed | AssignmentStatus::Overdue
-                    )
-                });
-            let assignment = held.as_ref()?;
+        } => {
+            // R12: rebuild or cancel that turn only. The row carries the
+            // assignment id, so another turn of the same person cannot make
+            // it look open.
+            let assignment = AssignmentRepo::get(conn, assignment_id).ok().flatten()?;
+            if !matches!(
+                assignment.status,
+                AssignmentStatus::Claimed | AssignmentStatus::Overdue
+            ) {
+                return None;
+            }
             let due = assignment.due_at?;
-            let turn = crate::copy::turn_name(conn, assignment);
+            let turn = crate::copy::turn_name(conn, &assignment);
             let mut rebuilt = crate::copy::no_more_extensions(turn, due, now, now, false);
             if let Ok(Some(skip)) = crate::engine::auto_skip_at_in(conn, event_id, due) {
                 rebuilt.push_str(&format!(
                     " If no file arrives by <t:{skip}:F>, the bot skips this turn."
                 ));
             }
-            Some(PendingDelivery::Prompt {
+            Some(PendingDelivery::NoMoreExtensions {
                 user_id: user_id.clone(),
                 event_id: event_id.clone(),
+                assignment_id: assignment_id.clone(),
                 content: rebuilt,
                 file_ask: *file_ask,
             })
+        }
+        PendingDelivery::Prompt { content, .. }
+            if content.starts_with("No more extensions for") =>
+        {
+            // An older build stored this prompt without the assignment id. It
+            // cannot be rebuilt for one turn, so never send its stale time.
+            None
         }
         _ => Some(delivery.clone()),
     }
@@ -1464,7 +1501,7 @@ pub fn receipt_content(
     if paused {
         return match due_at {
             Some(due) => format!(
-                "{got} The edit deadline is fixed at <t:{due}:f>. You can send a newer file while the track waits."
+                "{got} The edit deadline is fixed at <t:{due}:f>. You can send a newer file before then while the track waits."
             ),
             None => got,
         };
@@ -1496,7 +1533,7 @@ pub fn host_added_file(
     if paused && due_at.is_some_and(|due| due > now) {
         return match due_at {
             Some(due) => format!(
-                "{added} The edit deadline is fixed at <t:{due}:f>. You can send a newer file while the track waits."
+                "{added} The edit deadline is fixed at <t:{due}:f>. You can send a newer file before then while the track waits."
             ),
             None => added,
         };
@@ -1767,6 +1804,7 @@ impl DeliveryWorker {
         let file_ask = match delivery {
             PendingDelivery::Dm { file_ask, .. }
             | PendingDelivery::Prompt { file_ask, .. }
+            | PendingDelivery::NoMoreExtensions { file_ask, .. }
             | PendingDelivery::ActionPrompt { file_ask, .. }
             | PendingDelivery::ButtonDm { file_ask, .. } => *file_ask,
             PendingDelivery::File { .. } | PendingDelivery::Pack { .. } => true,
@@ -1873,6 +1911,7 @@ impl DeliveryWorker {
                 named(content)
             }
             PendingDelivery::Prompt { content, .. }
+            | PendingDelivery::NoMoreExtensions { content, .. }
             | PendingDelivery::RevealDm { content, .. }
             | PendingDelivery::RestoreAnswer { content, .. } => named(content),
             PendingDelivery::Left { event_id, .. } => {
@@ -2979,6 +3018,23 @@ async fn deliver(
             )
             .await
             .map(Some),
+        PendingDelivery::NoMoreExtensions {
+            user_id,
+            event_id,
+            content,
+            ..
+        } => discord
+            .send_dm(
+                &DiscordUserId::new(user_id.clone()),
+                OutboundMessage {
+                    selects: Vec::new(),
+                    nonce: nonce.clone(),
+                    content: named(content),
+                    buttons: leave_button(event_id),
+                },
+            )
+            .await
+            .map(Some),
         PendingDelivery::ClaimReminder {
             user_id,
             event_id,
@@ -3341,6 +3397,7 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::File { user_id, .. }
         | PendingDelivery::Pack { user_id, .. }
         | PendingDelivery::Prompt { user_id, .. }
+        | PendingDelivery::NoMoreExtensions { user_id, .. }
         | PendingDelivery::ActionPrompt { user_id, .. }
         | PendingDelivery::ButtonDm { user_id, .. }
         | PendingDelivery::ClaimReminder { user_id, .. }
@@ -3409,6 +3466,16 @@ fn reminder_for_closed_offer(
                 )
             }),
         ),
+        PendingDelivery::NoMoreExtensions { assignment_id, .. } => {
+            Ok(
+                !AssignmentRepo::get(conn, assignment_id)?.is_some_and(|assignment| {
+                    matches!(
+                        assignment.status,
+                        AssignmentStatus::Claimed | AssignmentStatus::Overdue
+                    )
+                }),
+            )
+        }
         _ => Ok(false),
     }
 }
@@ -5098,9 +5165,10 @@ mod worker_alerts {
     // scenario: A held no-more-extensions prompt names the new deadline
     #[tokio::test]
     async fn a_held_no_more_extensions_prompt_names_the_new_deadline() {
-        let delivery = PendingDelivery::Prompt {
+        let delivery = PendingDelivery::NoMoreExtensions {
             user_id: "u-mira".to_string(),
             event_id: "evt-1".to_string(),
+            assignment_id: "a0123456789abcdef".to_string(),
             content: "No more extensions for Mira's track. Send what you have before <t:1000:f>."
                 .to_string(),
             file_ask: false,
@@ -5135,6 +5203,91 @@ mod worker_alerts {
             sent.contains("<t:12200:F>"),
             "the skip time follows the stored deadline: {sent}"
         );
+    }
+
+    // scenario: A held no-more-extensions prompt stays with its own turn
+    #[tokio::test]
+    async fn a_held_no_more_extensions_prompt_does_not_use_another_turn() {
+        let delivery = PendingDelivery::NoMoreExtensions {
+            user_id: "u-mira".to_string(),
+            event_id: "evt-1".to_string(),
+            assignment_id: "a0123456789abcdef".to_string(),
+            content: "No more extensions for Mira's track. Send what you have before <t:1000:f>."
+                .to_string(),
+            file_ask: false,
+        };
+        let (db, store, _directory) = worker_with(&delivery);
+        {
+            let db = db.lock().unwrap();
+            host_turn(&db);
+            // A newer claimed turn for the same person exists before the
+            // held prompt is sent. It must not make the prompt for turn A
+            // look open.
+            swap_db::ParticipantRepo::upsert(
+                db.conn(),
+                &swap_db::ParticipantRecord {
+                    event_id: "evt-1".to_string(),
+                    user_id: "u-seed-2".to_string(),
+                    display_name: "Seed owner 2".to_string(),
+                    role: swap_core::Role::Participant,
+                    membership: swap_core::Membership::Active,
+                    readiness: swap_core::Readiness::Ready,
+                    timezone: "UTC".to_string(),
+                    max_handoffs: 20,
+                    created_at: 2,
+                    updated_at: 2,
+                },
+            )
+            .unwrap();
+            swap_db::TrackRepo::insert(
+                db.conn(),
+                &swap_db::TrackRecord {
+                    event_id: "evt-1".to_string(),
+                    code: "S7F3B".to_string(),
+                    owner_id: "u-seed-2".to_string(),
+                    state: swap_core::TrackState::InCustody,
+                    created_at: 2,
+                },
+            )
+            .unwrap();
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Paused, 30).unwrap();
+        }
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        let report = worker.drain(&discord, 40, 10).await.unwrap();
+        assert_eq!(report.sent, 0, "the pause holds the prompt");
+        {
+            let db = db.lock().unwrap();
+            // Turn A is submitted during the pause. Then a newer turn B is
+            // claimed for the same person before the drain.
+            assert!(AssignmentRepo::submit(db.conn(), "a0123456789abcdef", 45, 45, false).unwrap());
+            swap_db::AssignmentRepo::insert(
+                db.conn(),
+                &swap_db::AssignmentRecord {
+                    id: "a-turn-b".to_string(),
+                    event_id: "evt-1".to_string(),
+                    track_code: "S7F3B".to_string(),
+                    participant_id: "u-mira".to_string(),
+                    round: 2,
+                    status: AssignmentStatus::Claimed,
+                    offered_at: 2,
+                    claimed_at: Some(2),
+                    due_at: Some(2_000),
+                    submitted_at: None,
+                    created_at: 20,
+                    updated_at: 20,
+                    extension_secs: 0,
+                    claim_deadline_at: Some(2_000),
+                    late_by_host: false,
+                },
+            )
+            .unwrap();
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Active, 50).unwrap();
+        }
+        let report = worker.drain(&discord, 60, 10).await.unwrap();
+        assert_eq!(report.sent, 0, "the prompt for turn A is stale");
+        assert_eq!(report.cancelled, 1);
+        assert!(discord.sent_dms().is_empty());
     }
 
     #[tokio::test]

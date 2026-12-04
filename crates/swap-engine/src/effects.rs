@@ -81,6 +81,15 @@ pub enum Effect {
         content: String,
         step: u8,
     },
+    /// A no-more-extensions prompt that names its turn (R12), so the worker
+    /// can rebuild or cancel that turn only.
+    NoMoreExtensions {
+        user_id: String,
+        event_id: String,
+        assignment_id: String,
+        content: String,
+        file_ask: bool,
+    },
 }
 
 /// The buttons that a prompt carries besides Leave (D-086).
@@ -160,6 +169,24 @@ pub async fn dispatch(
                             nonce: None,
                             content: content.clone(),
                             buttons: prompt_buttons(event_id, action.as_ref()),
+                        },
+                    )
+                    .await
+            }
+            Effect::NoMoreExtensions {
+                user_id,
+                event_id,
+                content,
+                ..
+            } => {
+                discord
+                    .send_dm(
+                        &DiscordUserId::new(user_id.clone()),
+                        OutboundMessage {
+                            selects: Vec::new(),
+                            nonce: None,
+                            content: content.clone(),
+                            buttons: prompt_buttons(event_id, None),
                         },
                     )
                     .await

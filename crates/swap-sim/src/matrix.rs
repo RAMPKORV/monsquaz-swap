@@ -3037,6 +3037,7 @@ impl<'a> CaseRunner<'a> {
                 }
                 Effect::Dm { content, .. }
                 | Effect::Prompt { content, .. }
+                | Effect::NoMoreExtensions { content, .. }
                 | Effect::ClaimReminder { content, .. }
                 | Effect::RevealDm { content, .. }
                 | Effect::Channel { content, .. }

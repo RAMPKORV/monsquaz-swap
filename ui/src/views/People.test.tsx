@@ -302,16 +302,46 @@ describe("People after the reveal", () => {
     expect(item).not.toHaveTextContent("expires");
   });
 
-  it("does not promise a return in the leave dialog", () => {
+  // R12 #3: leave and remove are dead after the reveal, so the menu does not
+  // offer them. The old test opened the dead leave dialog.
+  // scenario: People after the reveal offers no leave or remove
+  it("offers no leave or remove after the reveal", () => {
+    renderPeople({
+      event: event({ stage: "Reveal" }),
+      rows: [
+        row({ id: "ana", displayName: "Ana" }),
+        row({ id: "fay", displayName: "Fay", status: "Left", seedTrack: null }),
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Ana" }));
+    expect(screen.queryByRole("menuitem", { name: /Mark as left…/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Remove from the event…/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Ana" }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Fay" }));
+    expect(screen.queryByRole("menuitem", { name: /Remove from the event…/ })).toBeNull();
+  });
+
+  // scenario: A leave link after the reveal opens no dialog
+  it("opens no leave dialog from the link after the reveal", () => {
+    window.history.pushState({}, "", "/?dialog=leave&person=ana");
     renderPeople({
       event: event({ stage: "Reveal" }),
       rows: [row({ id: "ana", displayName: "Ana" })],
     });
-    fireEvent.click(screen.getByRole("button", { name: "Actions for Ana" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Mark as left…/ }));
-    const dialog = screen.getByRole("dialog", { name: "Mark Ana as left" });
-    expect(dialog).not.toHaveTextContent("ask them to return");
-    expect(dialog).toHaveTextContent("The event is revealed, so nobody can return.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    window.history.pushState({}, "", "/");
+  });
+
+  // scenario: A remove link after the reveal opens no dialog
+  it("opens no remove dialog from the link after the reveal", () => {
+    window.history.pushState({}, "", "/?dialog=remove&person=ana");
+    renderPeople({
+      event: event({ stage: "Reveal" }),
+      rows: [row({ id: "ana", displayName: "Ana" })],
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    window.history.pushState({}, "", "/");
   });
 });
 
@@ -519,6 +549,22 @@ describe("queue-mode destructive dialogs name the step and the track", () => {
     const dialog = screen.getByRole("dialog", { name: "Restore Fay" });
     expect(dialog).toHaveTextContent("The queue is done, so no further offers will come.");
     expect(dialog).not.toHaveTextContent("Offers resume at the next batch");
+    window.history.pushState({}, "", "/");
+  });
+
+  // R12 #2: a stopped queue that has also finished reads as done.
+  // scenario: A restore in a stopped, done queue says the queue is done
+  it("says the queue is done when a stopped queue has also finished", () => {
+    window.history.pushState({}, "", "/?dialog=restore&person=fay");
+    renderQueuePeople(
+      [row({ id: "fay", displayName: "Fay", status: "Left", seedTrack: null })],
+      true,
+      { stage: "Active" },
+      true,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Restore Fay" });
+    expect(dialog).toHaveTextContent("The queue is done, so no further offers will come.");
+    expect(dialog).not.toHaveTextContent("The queue is stopped");
     window.history.pushState({}, "", "/");
   });
 

@@ -2,7 +2,9 @@
 //! (MSW-279, MSW-280).
 
 use swap_core::{AssignmentStatus, TrackState};
-use swap_db::{AssignmentRepo, Db, EventRepo, PackRecord, PackRepo, SeenRepo, TrackRepo};
+use swap_db::{
+    AssignmentRepo, Db, DeliveryRepo, EventRepo, PackRecord, PackRepo, SeenRepo, TrackRepo,
+};
 use swap_engine::{
     Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, claim,
     create_event_with_secret, dispatch_queue_release, dispatch_queue_wave, join_with_seed,
@@ -515,15 +517,18 @@ fn a_paused_finished_queue_asks_for_titles() {
         .unwrap();
     }
     pause_event(&fixture.db, EVENT, T2 + 140).unwrap();
-    let report = tick_deadlines(&fixture.db, T2 + 200).unwrap();
-    assert_eq!(report.titles_asked, 2, "both final editors are asked");
     assert_eq!(
         queue_title_deadline(&fixture.db, EVENT).unwrap(),
         Some(T2 + 140 + DAY),
-        "the title window starts at the pause clock"
+        "the pause opens the title round"
     );
-    let again = tick_deadlines(&fixture.db, T2 + 210).unwrap();
-    assert_eq!(again.titles_asked, 0, "the title round opens once");
+    let asks = DeliveryRepo::pending(fixture.db.conn(), 100)
+        .unwrap()
+        .iter()
+        .filter(|row| row.kind == "prompt")
+        .count();
+    assert_eq!(asks, 2, "both final editors are asked before any tick");
+    reveal(&fixture.db, EVENT, T2 + 150).expect("the host can publish at once");
 }
 
 // D-126/R9-3: a seed-only signup has no queue to stop. A stop there would

@@ -147,6 +147,9 @@ export function RevealView({
   /** D-126: the queue state, so a stopped queue never reads as still running. */
   queue?: QueueOverview | null;
 }) {
+  // R12: a link request is honored only when the queue can stop now, so a
+  // later start cannot open the destructive dialog without a click.
+  const canStopQueue = onStopQueue !== undefined && queueCanStop(event, queue);
   const [selectedCode, setSelectedCode] = useState(
     () =>
       new URLSearchParams(window.location.search).get("track") ?? data.album[0]?.trackCode ?? "",
@@ -189,7 +192,8 @@ export function RevealView({
     () => new URLSearchParams(window.location.search).get("dialog") === "publish",
   );
   const [confirmStopQueue, setConfirmStopQueue] = useState(
-    () => new URLSearchParams(window.location.search).get("dialog") === "stop-queue",
+    () =>
+      new URLSearchParams(window.location.search).get("dialog") === "stop-queue" && canStopQueue,
   );
   const [stopBusy, setStopBusy] = useState(false);
   // R10 #5: a queue before its first batch has nothing to stop and nothing to
@@ -287,7 +291,6 @@ export function RevealView({
   const queueStopped = event?.mode === "Queue" && queue?.stopped === true;
   const queuePaused = event?.mode === "Queue" && event.stage === "Paused";
   const titlesPassed = queueTitlePassed(event, queue);
-  const canStopQueue = onStopQueue !== undefined && queueCanStop(event, queue);
   const lastWord = roundsRemain ? "Latest" : "Final";
   const label = (track: RevealAlbumTrack) => trackLabel(track, streamSafe);
   // D-113: stream-safe masks "Mira's seed" in the server's blocker lines too.

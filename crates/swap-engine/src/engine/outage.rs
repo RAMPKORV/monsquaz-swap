@@ -744,6 +744,15 @@ fn pause_event_in(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, Eng
         });
     }
     EventRepo::set_state(&transaction, event_id, next, now)?;
+    // R12: a queue that is already done opens its title round in the same
+    // transaction, so the host cannot publish before the final editors are
+    // asked. The deadline-bearing text then follows the normal resume shift.
+    if next == EventState::Paused
+        && parse_settings(&current)?.mode == Mode::Queue
+        && super::queue::queue_done_in(&transaction, event_id, next, now)?
+    {
+        super::titles::start_queue_title_round_in(&transaction, event_id, now)?;
+    }
     AuditRepo::insert(
         &transaction,
         event_id,

@@ -439,6 +439,7 @@ fn run_inner(
         match effect {
             Effect::Dm { .. }
             | Effect::Prompt { .. }
+            | Effect::NoMoreExtensions { .. }
             | Effect::ClaimReminder { .. }
             | Effect::RevealDm { .. }
             | Effect::CoHostInvite { .. } => summary.dms += 1,
@@ -746,6 +747,7 @@ fn audit_outbound(
             }
             Effect::Dm { content, .. }
             | Effect::Prompt { content, .. }
+            | Effect::NoMoreExtensions { content, .. }
             | Effect::ClaimReminder { content, .. }
             | Effect::RevealDm { content, .. }
             | Effect::Channel { content, .. }

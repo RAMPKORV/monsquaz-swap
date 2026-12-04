@@ -979,7 +979,36 @@ fn a_submission_during_a_pause_is_on_time() {
         "the paused receipt names the fixed deadline: {receipt}"
     );
     assert!(receipt.contains("fixed"), "{receipt}");
+    assert!(
+        receipt.contains("before then while the track waits"),
+        "the receipt names the deadline condition: {receipt}"
+    );
     assert!(!receipt.contains("moves with the resume"), "{receipt}");
+    // Resume: the submitted turn keeps its fixed deadline, and a newer file
+    // after that deadline is refused as the receipt says.
+    resume_event(&fixture.db, EVENT, T4 + 7_200).unwrap();
+    let after = AssignmentRepo::get(fixture.db.conn(), &offer.id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .expect("the submitted turn keeps its deadline");
+    assert_eq!(after, due, "a submitted turn is not shifted on resume");
+    let newer = submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &offer.participant_id,
+            filename: "newer.it",
+            bytes: &seed_bytes(78),
+        },
+        T4 + 7_300,
+    );
+    assert!(
+        matches!(newer, Err(swap_engine::EngineError::DeadlinePassed)),
+        "the newer file after the fixed deadline is refused: {newer:?}"
+    );
     let turn = AssignmentRepo::get(fixture.db.conn(), &offer.id)
         .unwrap()
         .unwrap();

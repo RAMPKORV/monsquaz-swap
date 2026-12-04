@@ -1566,18 +1566,23 @@ impl EventTick<'_> {
                     assignment_id: assignment.id.clone(),
                     due_at,
                 });
-                enqueue_effect(
-                    self.conn,
-                    self.event_id,
-                    &Effect::Prompt {
+                let effect = match action {
+                    Some(action) => Effect::Prompt {
                         user_id: assignment.participant_id.clone(),
                         event_id: self.event_id.to_string(),
                         content,
-                        action,
+                        action: Some(action),
                         file_ask: true,
                     },
-                    self.now,
-                )?;
+                    None => Effect::NoMoreExtensions {
+                        user_id: assignment.participant_id.clone(),
+                        event_id: self.event_id.to_string(),
+                        assignment_id: assignment.id.clone(),
+                        content,
+                        file_ask: true,
+                    },
+                };
+                enqueue_effect(self.conn, self.event_id, &effect, self.now)?;
                 report.reminders += 1;
             }
             return Ok(());
@@ -1642,12 +1647,21 @@ impl EventTick<'_> {
             enqueue_effect(
                 self.conn,
                 self.event_id,
-                &Effect::Prompt {
-                    user_id: assignment.participant_id.clone(),
-                    event_id: self.event_id.to_string(),
-                    content,
-                    action,
-                    file_ask: true,
+                &match action {
+                    Some(action) => Effect::Prompt {
+                        user_id: assignment.participant_id.clone(),
+                        event_id: self.event_id.to_string(),
+                        content,
+                        action: Some(action),
+                        file_ask: true,
+                    },
+                    None => Effect::NoMoreExtensions {
+                        user_id: assignment.participant_id.clone(),
+                        event_id: self.event_id.to_string(),
+                        assignment_id: assignment.id.clone(),
+                        content,
+                        file_ask: true,
+                    },
                 },
                 self.now,
             )?;

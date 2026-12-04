@@ -2,7 +2,7 @@
 // the state that the newcomer met and the sentence or control that replaces
 // it.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
 import { loadRevealPackage, resetDemoPlan, resetDemoReveal, stopQueueEvent } from "./data/client";
 import { resetDemoEvent } from "./data/demoStore";
@@ -33,6 +33,30 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 
 function setUrl(search: string) {
   window.history.pushState({}, "", `/${search}`);
+}
+
+/** Collect the 30 s polls so a test can run one refresh by hand. */
+function capturePolls() {
+  const polls: Array<() => void> = [];
+  const spy = vi.spyOn(window, "setInterval").mockImplementation(((
+    handler: TimerHandler,
+    timeout?: number,
+  ) => {
+    if (timeout === 30_000) {
+      polls.push(handler as () => void);
+    }
+    return 0;
+  }) as typeof window.setInterval);
+  return { polls, spy };
+}
+
+async function runPolls(polls: Array<() => void>) {
+  await act(async () => {
+    for (const poll of polls) {
+      poll();
+    }
+    await Promise.resolve();
+  });
 }
 
 beforeEach(() => {
@@ -161,6 +185,54 @@ describe("the stopped queue keeps the title deadline and its open turns", () => 
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Reveal show" });
     expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+  });
+
+  it("opens the stop dialog from the link when the queue can stop", async () => {
+    setUrl("?demo=1&state=queue&view=reveal&dialog=stop-queue&stream=0");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    expect(await screen.findByRole("dialog", { name: "Stop the queue?" })).toBeInTheDocument();
+  });
+
+  // R12 #1: a link request that could not stop the queue must be cleared, or
+  // a later start opens the destructive dialog without a click. The 30 s
+  // poll is the real refresh path; the test runs it once by hand.
+  // scenario: A start clears a pre-start stop link on Mission control
+  it("clears a pre-start stop link before a later start on Mission control", async () => {
+    const { polls, spy } = capturePolls();
+    try {
+      setUrl("?demo=1&state=queue&view=mission&queueBeforeStart=1&dialog=stop-queue");
+      render(<App />);
+      await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
+      expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+      expect(polls.length).toBeGreaterThan(0);
+
+      setUrl("?demo=1&state=queue&view=mission");
+      await runPolls(polls);
+      await screen.findByRole("button", { name: "Stop the queue" });
+      expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  // scenario: A start clears a pre-start stop link on the reveal page
+  it("clears a pre-start stop link before a later start on the reveal page", async () => {
+    const { polls, spy } = capturePolls();
+    try {
+      setUrl("?demo=1&state=queue&view=reveal&queueBeforeStart=1&dialog=stop-queue&stream=0");
+      render(<App />);
+      await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+      expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+      expect(polls.length).toBeGreaterThan(0);
+
+      setUrl("?demo=1&state=queue&view=reveal&stream=0");
+      await runPolls(polls);
+      await screen.findByText(/The queue is still running/, { selector: ".reveal-gate *" });
+      expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

@@ -21,7 +21,8 @@ Feature: The paused clock and the edges of a stop
     When the person sends a file after the stored edit deadline
     Then the app stores the file
     And the app does not mark the turn late
-    And the receipt names the fixed edit deadline
+    And the receipt names the fixed edit deadline and its condition
+    And a newer file after the fixed deadline is refused
 
   # R10-1: a held edit reminder rebuilds its deadline and its Extend token.
   Scenario: A held edit reminder names the deadline after the resume
@@ -43,6 +44,15 @@ Feature: The paused clock and the edges of a stop
     When the event resumes
     Then the prompt names the new deadline
     And the prompt names the new skip time
+
+  # R12: the prompt stays with its own turn.
+  Scenario: A held no-more-extensions prompt stays with its own turn
+    Given a paused event with a held no-more-extensions prompt for one turn
+    And a newer claimed turn for the same person
+    When the first turn is submitted during the pause
+    And the event resumes
+    Then the app cancels the old prompt
+    And the app does not send it for the newer turn
 
   # R10-1: a nudge during a pause names no deadline.
   Scenario: A nudge during a pause names no deadline

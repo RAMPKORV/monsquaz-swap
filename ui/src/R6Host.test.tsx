@@ -95,6 +95,13 @@ describe("Stop the queue (D-125)", () => {
     expect(screen.queryByRole("dialog", { name: "Stop the queue?" })).toBeNull();
     expect(vi.mocked(stopQueueEvent)).not.toHaveBeenCalled();
   });
+
+  it("opens the stop dialog from the mission link when the queue can stop", async () => {
+    setUrl("?demo=1&static=1&state=queue&dialog=stop-queue");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
+    expect(await screen.findByRole("dialog", { name: "Stop the queue?" })).toBeInTheDocument();
+  });
 });
 
 describe("away dates after the lock (D-125)", () => {

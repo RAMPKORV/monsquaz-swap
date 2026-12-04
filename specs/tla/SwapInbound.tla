@@ -230,10 +230,15 @@ OutageHold ==
     /\ LET from == lastOnline
            to == now
        IN /\ due' = due \* only a host action moves a deadline
-          /\ holds' = IF ~expired /\ ~submitted /\ from < due /\ due <= to
-                      THEN holds \cup {<< from, to >>} ELSE holds
-          /\ outages' = outages \cup {<< from, to >>}
-          /\ windows' = windows \cup {<< from, to, granted >>}
+          /\ LET held == ~expired /\ ~submitted /\ from < due /\ due <= to IN
+             /\ holds' = IF held THEN holds \cup {<< from, to >>} ELSE holds
+             /\ outages' = outages \cup {<< from, to >>}
+             \* Only a window that actually holds the deadline can excuse a
+             \* later expiry. A window recorded after the expiry (or for a
+             \* submitted turn) must not make NoPenaltyForOutage fail in
+             \* hindsight.
+             /\ windows' = IF held THEN windows \cup {<< from, to, granted >>}
+                             ELSE windows
           /\ lastOnline' = now
     /\ holdPending' = FALSE
     /\ UNCHANGED << now, up, online, gapPending, sentAt, offlineSent, live,

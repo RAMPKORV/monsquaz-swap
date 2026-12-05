@@ -292,6 +292,9 @@ export function RevealView({
 
   useEffect(() => {
     setTitleDraft(selected?.title ?? "");
+  }, [selected?.trackCode, selected?.title]);
+
+  useEffect(() => {
     setCommentAuthor(HOST_COMMENT_AUTHOR);
     setCommentBody("");
   }, [selected?.trackCode]);

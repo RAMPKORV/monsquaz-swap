@@ -294,7 +294,7 @@ export function RevealView({
     setTitleDraft(selected?.title ?? "");
     setCommentAuthor(HOST_COMMENT_AUTHOR);
     setCommentBody("");
-  }, [selected?.trackCode, selected?.title]);
+  }, [selected?.trackCode]);
 
   useEffect(() => {
     const section = new URLSearchParams(window.location.search).get("section");

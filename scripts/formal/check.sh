@@ -30,7 +30,8 @@ fi
 run_tlc() {
   local config="$1"
   local module="$2"
-  java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC \
+  # shellcheck disable=SC2086
+java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC \
     -workers "$TLA_WORKERS" -config "$config" "$module"
 }
 
@@ -75,7 +76,8 @@ PY
   done
   grep -v -e '^INVARIANT ' -e '^PROPERTY ' "$config" >"$work/$(basename "$config")"
   echo "${kind} ${expected}" >>"$work/$(basename "$config")"
-  if java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC \
+  if # shellcheck disable=SC2086
+java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC \
       -workers "$TLA_WORKERS" -config "$work/$(basename "$config")" "$work/$(basename "$module")" \
       >"$work/tlc.log" 2>&1; then
     echo "mutation '$label' did not fail" >&2
@@ -232,7 +234,8 @@ PY
   cp "$module" "$work/$(basename "$module")"
   grep -v -e '^INVARIANT ' -e '^PROPERTY ' "$config" >"$work/$(basename "$config")"
   echo "PROPERTY ${expected}" >>"$work/$(basename "$config")"
-  if java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC \
+  if # shellcheck disable=SC2086
+java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC \
       -workers "$TLA_WORKERS" -config "$work/$(basename "$config")" "$work/$(basename "$module")" \
       >"$work/tlc.log" 2>&1; then
     echo "mutation '$label' did not fail" >&2
@@ -284,7 +287,8 @@ run_guidance_witness() {
   cp specs/tla/SwapGuidance.tla specs/tla/SwapGuidanceMutation.tla "$work/"
   grep -v '^INVARIANT ' specs/tla/SwapGuidanceMutation.cfg >"$work/SwapGuidanceMutation.cfg"
   echo "INVARIANT ${witness}" >>"$work/SwapGuidanceMutation.cfg"
-  if java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC -workers "$TLA_WORKERS" \
+  if # shellcheck disable=SC2086
+java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC -workers "$TLA_WORKERS" \
       -config "$work/SwapGuidanceMutation.cfg" "$work/SwapGuidanceMutation.tla" \
       >"$work/tlc.log" 2>&1 || ! grep -q "Invariant $witness is violated" "$work/tlc.log"; then
     echo "witness '$witness' is not reachable" >&2

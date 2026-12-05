@@ -51,6 +51,19 @@ describe("the create review", () => {
     expect(await screen.findByLabelText("Event name")).toHaveValue("Winter Swap");
   });
 
+  // scenario: Advanced stays open while the host types a maximum
+  it("keeps Advanced open while the host types a multi-digit maximum", async () => {
+    await renderSetup("empty");
+    const details = screen
+      .getByText("Advanced", { selector: "summary" })
+      .closest("details") as HTMLDetailsElement;
+    details.open = true;
+    const input = screen.getByLabelText("Maximum rounds (optional)");
+    fireEvent.change(input, { target: { value: "1" } });
+    fireEvent.change(input, { target: { value: "10" } });
+    expect(details.open).toBe(true);
+  });
+
   it("calls the primary Review settings in every create case", async () => {
     await renderSetup("empty");
     expect(screen.getByRole("button", { name: "Review settings" })).toBeInTheDocument();
@@ -113,6 +126,9 @@ describe("the starter pack step", () => {
     });
     expect(screen.getByText("Preview the pack message")).toBeInTheDocument();
     expect(screen.getByText(/Open the zip and load the template/)).toBeInTheDocument();
+    expect(screen.getByText(/Open the zip and load the template/).closest("pre")).toHaveClass(
+      "preview-text",
+    );
   });
 });
 

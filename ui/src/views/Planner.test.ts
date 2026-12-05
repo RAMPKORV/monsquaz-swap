@@ -1,11 +1,11 @@
-import { createElement } from "react";
-import { render, screen } from "@testing-library/react";
+import { type ComponentProps, createElement } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoPlan } from "../data/demo";
 import type { PlanData } from "../types";
 import { infeasibleFix, planChip, planLegend, plannerGapCount, PlannerView } from "./Planner";
 
-function view(data: PlanData) {
+function view(data: PlanData, over: Partial<ComponentProps<typeof PlannerView>> = {}) {
   const noop = vi.fn();
   return createElement(PlannerView, {
     data,
@@ -21,6 +21,7 @@ function view(data: PlanData) {
     onRedactionChange: noop,
     onLoadHandover: vi.fn(async () => ({}) as never),
     onExportHandover: vi.fn(async () => true),
+    ...over,
   });
 }
 
@@ -123,5 +124,41 @@ describe("infeasibleFix", () => {
     expect(fix.label).toBe("Open participation settings");
     // R2 S5: the fix names the option label that the setup shows.
     expect(fix.detail).toBe('Set Participation to "Gaps allowed" in Event setup.');
+  });
+});
+
+describe("the manual plan edit", () => {
+  it("cannot save twice or close while the first save runs", async () => {
+    window.history.pushState({}, "", "/");
+    const data = await demoPlan("flexible");
+    let finish: () => void = () => undefined;
+    const onEditAssignment = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(
+      view(data, {
+        onEditAssignment,
+        onLoadCandidates: vi.fn(async () => [
+          { participantId: "u-mira", participantName: "Mira", currentTrack: "S00001" },
+        ]),
+      }),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: /^Edit R\d/ })[0]!);
+    const choose = await screen.findByLabelText("New person");
+    fireEvent.change(choose, { target: { value: "u-mira" } });
+    const save = screen.getByRole("button", { name: "Save change" });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    expect(onEditAssignment).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("dialog", { name: /Change who edits/ })).toBeInTheDocument();
+    await act(async () => finish());
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /Change who edits/ })).not.toBeInTheDocument(),
+    );
   });
 });

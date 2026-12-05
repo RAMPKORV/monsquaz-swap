@@ -1020,7 +1020,14 @@ impl E2eHost {
                         .get("beforeId")
                         .or_else(|| args.get("before_id"))
                         .and_then(Value::as_i64);
-                    to_value(audit_page(db, &self.settings, limit, before_id)?)
+                    let query = args.get("query").and_then(Value::as_str);
+                    to_value(audit_page_matching(
+                        db,
+                        &self.settings,
+                        limit,
+                        before_id,
+                        query,
+                    )?)
                 }
             })(),
             _ => return None,

@@ -282,6 +282,16 @@
       "focus": true
     },
     {
+      "id": "setup-new-advanced",
+      "query": "demo=1&static=1&view=setup&state=empty&advanced=1&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "setup-new-advanced-light",
+      "query": "demo=1&static=1&view=setup&state=empty&advanced=1&theme=light",
+      "contrast": true
+    },
+    {
       "id": "setup-new-light",
       "query": "demo=1&static=1&view=setup&state=empty&theme=light",
       "contrast": true

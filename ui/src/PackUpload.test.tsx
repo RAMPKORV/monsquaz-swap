@@ -1,15 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import App from "./App";
-import { uploadPack } from "./data/client";
+import { loadMissionControl, uploadPack } from "./data/client";
 
 // The pack upload fails in these tests; the rest of the client stays the demo
 // client. MSW-203.
-vi.mock("./data/client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./data/client")>()),
-  uploadPack: vi.fn(),
-}));
+vi.mock("./data/client", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./data/client")>();
+  return {
+    ...original,
+    loadMissionControl: vi.fn(original.loadMissionControl),
+    uploadPack: vi.fn(),
+  };
+});
 
 vi.mock("@tauri-apps/plugin-notification", () => ({
   isPermissionGranted: vi.fn().mockResolvedValue(true),
@@ -119,5 +123,28 @@ describe("starter pack picker", () => {
     }
     expect(extensions).not.toContain("7z");
     expect(extensions).not.toContain("rar");
+  });
+});
+
+describe("a finished pack upload", () => {
+  it("reloads the mission so the join message includes the pack", async () => {
+    vi.mocked(loadMissionControl).mockClear();
+    vi.mocked(uploadPack).mockResolvedValue({
+      id: "pack-1",
+      filename: "starter.zip",
+      sha256: "00".repeat(32),
+      size: 1024,
+      locked: false,
+    });
+    vi.mocked(openDialog).mockResolvedValue("/tmp/starter.zip");
+    window.history.pushState({}, "", "/?demo=1&state=seed-setup&view=mission");
+    render(<App />);
+    const upload = (await screen.findAllByRole("button", { name: /^Upload (a|the) / }))[0]!;
+    const before = vi.mocked(loadMissionControl).mock.calls.length;
+    fireEvent.click(upload);
+    await waitFor(() => expect(uploadPack).toHaveBeenCalledWith(expect.any(String)));
+    await waitFor(() =>
+      expect(vi.mocked(loadMissionControl).mock.calls.length).toBeGreaterThan(before),
+    );
   });
 });

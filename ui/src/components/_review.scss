@@ -1,4 +1,3 @@
-
 .review-grid dt {
   color: var(--faint);
   font-size: var(--text-xs);
@@ -6,10 +5,6 @@
 
 .review-section {
   min-width: 0;
-}
-
-.review-section + .review-section {
-  margin-top: var(--space-4);
 }
 
 .review-section__head {
@@ -40,3 +35,25 @@
   font-size: var(--text-sm);
 }
 
+/* One preview text surface for a message the bot will post. */
+.preview-text {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
+  overflow-x: auto;
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+/* The join preview is a preview inside the review card, not a second card. */
+.review-preview .join-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}

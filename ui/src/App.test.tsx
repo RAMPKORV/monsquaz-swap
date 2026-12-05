@@ -7,12 +7,15 @@ import { demoMissionControl, demoSetup } from "./data/demo";
 import { resetDemoEvent } from "./data/demoStore";
 import { nowSecs, zonedEpoch } from "./format";
 import {
+  createEvent,
+  loadAuditLog,
   loadMissionControl,
   loadRevealPackage,
   resetDemoPlan,
   resetDemoReveal,
   sendTestNotification,
 } from "./data/client";
+import type { AuditEntry } from "./types";
 
 // Keep every client call real, except that a test can make the notification
 // test succeed or fail on demand.
@@ -20,6 +23,8 @@ vi.mock("./data/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("./data/client")>();
   return {
     ...original,
+    createEvent: vi.fn(original.createEvent),
+    loadAuditLog: vi.fn(original.loadAuditLog),
     loadMissionControl: vi.fn(original.loadMissionControl),
     sendTestNotification: vi.fn(original.sendTestNotification),
   };
@@ -506,6 +511,23 @@ describe("App", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Add Mira" }));
     await screen.findByText("Mira is in for the rounds ahead.");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a person" })).toBeNull());
+  });
+
+  it("clears the picked person and the plan check when Add a person is cancelled", async () => {
+    setUrl("?demo=1&view=people&state=flexible&dialog=add-person&person=1184276030002");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
+    await within(dialog).findByText("Mira starts at Round 2.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    // The URL prefill is a review aid; a real host has none. Remove it so a
+    // stale pick would show itself when the dialog opens again.
+    const url = new URL(window.location.href);
+    url.searchParams.delete("person");
+    window.history.replaceState({}, "", `${url.pathname}${url.search}`);
+    fireEvent.click(screen.getByRole("button", { name: "Add a person" }));
+    const reopened = await screen.findByRole("dialog", { name: "Add a person" });
+    expect(within(reopened).getByRole("button", { name: "Add person" })).toBeDisabled();
+    expect(within(reopened).queryByText(/Mira starts at/)).toBeNull();
   });
 
   // TODO(scenario): map "Screen sharing hides the track code" after approval.
@@ -2058,6 +2080,43 @@ describe("App", () => {
     expect(screen.getByText(/^\d+ of \d+ entries$/)).toBeInTheDocument();
   });
 
+  it("searches the whole audit log on the server", async () => {
+    const actualAudit = vi.mocked(loadAuditLog).getMockImplementation()!;
+    const entry = (id: string, action: string, subject: string): AuditEntry => ({
+      id,
+      at: "17 Nov, 08:00",
+      atSeconds: 1_794_902_400,
+      actor: "Host",
+      action,
+      subject,
+      reason: "",
+      changes: [],
+      details: [],
+      code: "A-0009",
+    });
+    const visible = entry("audit-9", "Event created", "Night Shift Vol. 2");
+    const older = entry("audit-1", "Round opened", "Mira's track");
+    vi.mocked(loadAuditLog).mockImplementation(async (_scenario, _before, query) =>
+      query === "Mira"
+        ? { entries: [older], hasMore: false, total: 1, nextBeforeId: null }
+        : { entries: [visible], hasMore: true, total: 5000, nextBeforeId: 9 },
+    );
+    try {
+      setUrl("?demo=1&view=audit");
+      render(<App />);
+      expect((await screen.findAllByText("Event created")).length).toBeGreaterThan(0);
+      fireEvent.change(screen.getByLabelText("Search the audit log"), {
+        target: { value: "Mira" },
+      });
+      await waitFor(() => expect(loadAuditLog).toHaveBeenLastCalledWith("default", null, "Mira"));
+      expect((await screen.findAllByText("Round opened")).length).toBeGreaterThan(0);
+      expect(screen.queryAllByText("Event created")).toHaveLength(0);
+      expect(screen.getByText("1 of 1 entries")).toBeInTheDocument();
+    } finally {
+      vi.mocked(loadAuditLog).mockImplementation(actualAudit);
+    }
+  });
+
   it("prints no empty audit labels and shows the scroll cue", async () => {
     setUrl("?demo=1&view=audit");
     render(<App />);
@@ -2381,6 +2440,27 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Create event" }));
     expect(await screen.findByText(/Preview: First Swap is ready/i)).toBeInTheDocument();
+  });
+
+  it("creates one event when Create is pressed twice", async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    vi.mocked(createEvent).mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    setUrl("?demo=1&view=setup&state=empty&readiness=ready");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.change(screen.getByLabelText("Event name"), {
+      target: { value: "First Swap" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
+    const create = screen.getByRole("button", { name: "Create event" });
+    fireEvent.click(create);
+    fireEvent.click(create);
+    expect(createEvent).toHaveBeenCalledTimes(1);
+    await act(async () => fail(new Error("Stop the test.")));
   });
 
   it("shows the fixed expiry rule, the reminder, and the zoned release setting", async () => {

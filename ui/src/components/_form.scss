@@ -36,16 +36,19 @@
   @include mx.row(8px);
 }
 
-/* Cards side by side take their own height. Equal heights left half-empty
-   boxes beside short cards (visual review, cycle 5). */
+/* Cards in one row share its height, so a short card never leaves a tall
+   hole beside a tall one. Dense flow fills an earlier gap when a card is
+   absent, and the export card spans both columns instead of sitting alone in
+   a half-empty row (visual review, cycle 6). */
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
   gap: var(--space-4);
+  grid-auto-flow: row dense;
 
   > .card:first-child,
-  > .card:last-child {
+  > .card:last-child,
+  > .card[aria-labelledby="exports-title"] {
     grid-column: 1 / -1;
   }
 }

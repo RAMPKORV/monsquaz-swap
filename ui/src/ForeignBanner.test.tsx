@@ -1,13 +1,17 @@
 // MSW-271: a second computer cannot change the event, and every view says so.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
-import { loadAuditLog } from "./data/client";
-import type { AuditEntry } from "./types";
+import { loadAuditLog, loadBackupStatus } from "./data/client";
+import type { AuditEntry, BackupStatus } from "./types";
 
 vi.mock("./data/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("./data/client")>();
-  return { ...original, loadAuditLog: vi.fn(original.loadAuditLog) };
+  return {
+    ...original,
+    loadAuditLog: vi.fn(original.loadAuditLog),
+    loadBackupStatus: vi.fn(original.loadBackupStatus),
+  };
 });
 
 vi.mock("@tauri-apps/plugin-notification", () => ({
@@ -44,6 +48,61 @@ describe("a copy that another computer owns", () => {
       expect(banner.textContent).toContain("3f9c1a2e");
       expect(screen.getAllByTestId("read-only-banner")).toHaveLength(1);
       unmount();
+    }
+  });
+
+  it("clears the read-only gate when the other writer is gone", async () => {
+    const actual = vi.mocked(loadBackupStatus).getMockImplementation()!;
+    const status = (state: "foreign" | "free"): BackupStatus => ({
+      folderName: null,
+      folderError: null,
+      lastFailure: null,
+      checkedAt: 1_800_000_000,
+      keepTransition: 20,
+      keepDaily: 14,
+      backups: [],
+      writer:
+        state === "foreign"
+          ? {
+              state,
+              heartbeatAt: 1_800_000_000,
+              lostLockAt: null,
+              ownerName: "3f9c1a2e",
+              newerCopy: null,
+            }
+          : { state, heartbeatAt: null, lostLockAt: null },
+      restoreCheck: null,
+    });
+    vi.mocked(loadBackupStatus)
+      .mockResolvedValueOnce(status("foreign"))
+      .mockResolvedValue(status("free"));
+    const polls: Array<() => void> = [];
+    const spy = vi.spyOn(window, "setInterval").mockImplementation(((
+      handler: TimerHandler,
+      timeout?: number,
+    ) => {
+      if (timeout === 30_000) {
+        polls.push(handler as () => void);
+      }
+      return 0;
+    }) as typeof window.setInterval);
+    try {
+      setUrl("?demo=1&backup=foreign&view=people");
+      render(<App />);
+      await screen.findByTestId("read-only-banner");
+      expect(polls.length).toBeGreaterThan(0);
+      await act(async () => {
+        for (const poll of polls) {
+          poll();
+        }
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(screen.queryByTestId("read-only-banner")).not.toBeInTheDocument());
+      expect(await screen.findByRole("button", { name: "Add a person" })).toBeEnabled();
+    } finally {
+      spy.mockRestore();
+      vi.mocked(loadBackupStatus).mockReset();
+      vi.mocked(loadBackupStatus).mockImplementation(actual);
     }
   });
 

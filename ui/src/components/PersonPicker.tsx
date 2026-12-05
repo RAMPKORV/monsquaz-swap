@@ -55,10 +55,21 @@ export function PersonPicker({
   const [pasteProblem, setPasteProblem] = useState<string | null>(null);
   const request = useRef(0);
   const input = useRef<HTMLInputElement | null>(null);
+  const focusChange = useRef(false);
+  const changeId = `${id}-change`;
 
   const shown = people.filter((person) => !person.bot);
 
   useEffect(() => {
+    if (selected && selected.id === value && focusChange.current) {
+      focusChange.current = false;
+      window.requestAnimationFrame(() => document.getElementById(changeId)?.focus());
+    }
+  }, [selected, value, changeId]);
+
+  useEffect(() => {
+    const ticket = request.current + 1;
+    request.current = ticket;
     if (disabled || selected) {
       return;
     }
@@ -69,11 +80,10 @@ export function PersonPicker({
         setTruncated(false);
         setLoading(false);
         setProblem(null);
+        setActive(-1);
       });
       return;
     }
-    const ticket = request.current + 1;
-    request.current = ticket;
     const timer = window.setTimeout(() => {
       setLoading(true);
       setProblem(null);
@@ -119,6 +129,7 @@ export function PersonPicker({
     if (exclude?.has(person.id)) {
       return;
     }
+    focusChange.current = true;
     onChange(person);
     setQuery("");
     setOpen(false);
@@ -214,7 +225,12 @@ export function PersonPicker({
               <span className="field-help">This person has not finished the server screening.</span>
             ) : null}
           </span>
-          <Button variant="secondary" onClick={() => onChange(null)} disabled={disabled}>
+          <Button
+            id={changeId}
+            variant="secondary"
+            onClick={() => onChange(null)}
+            disabled={disabled}
+          >
             Change
           </Button>
         </div>
@@ -247,7 +263,13 @@ export function PersonPicker({
           placeholder={placeholder}
           value={query}
           onChange={(event) => {
+            // A new query owns the list. Old results never stand in for a
+            // query the host has already replaced.
             setQuery(event.target.value);
+            setPeople([]);
+            setTruncated(false);
+            setProblem(null);
+            setActive(-1);
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}

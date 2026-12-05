@@ -14,6 +14,10 @@ TLA_URL="https://github.com/RAMPKORV/monsquaz-swap/releases/download/tools-tla2t
 TLA_JAR="target/formal/tla2tools.jar"
 MODE="${1:-pr}"
 TLA_WORKERS="${TLA_WORKERS:-auto}"
+# Liveness checking on the deep nightly models needs more than the default
+# heap (the two-hour run died with java.lang.OutOfMemoryError). Callers can
+# override the limit.
+TLA_JAVA_OPTS="${TLA_JAVA_OPTS:--Xmx8g}"
 
 mkdir -p target/formal
 if [ ! -f "$TLA_JAR" ] || ! echo "${TLA_SHA256}  ${TLA_JAR}" | sha256sum -c - >/dev/null 2>&1; then
@@ -26,7 +30,7 @@ fi
 run_tlc() {
   local config="$1"
   local module="$2"
-  java -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC \
+  java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC \
     -workers "$TLA_WORKERS" -config "$config" "$module"
 }
 
@@ -71,7 +75,7 @@ PY
   done
   grep -v -e '^INVARIANT ' -e '^PROPERTY ' "$config" >"$work/$(basename "$config")"
   echo "${kind} ${expected}" >>"$work/$(basename "$config")"
-  if java -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC \
+  if java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC \
       -workers "$TLA_WORKERS" -config "$work/$(basename "$config")" "$work/$(basename "$module")" \
       >"$work/tlc.log" 2>&1; then
     echo "mutation '$label' did not fail" >&2
@@ -228,7 +232,7 @@ PY
   cp "$module" "$work/$(basename "$module")"
   grep -v -e '^INVARIANT ' -e '^PROPERTY ' "$config" >"$work/$(basename "$config")"
   echo "PROPERTY ${expected}" >>"$work/$(basename "$config")"
-  if java -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC \
+  if java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC \
       -workers "$TLA_WORKERS" -config "$work/$(basename "$config")" "$work/$(basename "$module")" \
       >"$work/tlc.log" 2>&1; then
     echo "mutation '$label' did not fail" >&2
@@ -280,7 +284,7 @@ run_guidance_witness() {
   cp specs/tla/SwapGuidance.tla specs/tla/SwapGuidanceMutation.tla "$work/"
   grep -v '^INVARIANT ' specs/tla/SwapGuidanceMutation.cfg >"$work/SwapGuidanceMutation.cfg"
   echo "INVARIANT ${witness}" >>"$work/SwapGuidanceMutation.cfg"
-  if java -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC -workers "$TLA_WORKERS" \
+  if java -XX:+UseParallelGC $TLA_JAVA_OPTS -cp "$TLA_JAR" tlc2.TLC -workers "$TLA_WORKERS" \
       -config "$work/SwapGuidanceMutation.cfg" "$work/SwapGuidanceMutation.tla" \
       >"$work/tlc.log" 2>&1 || ! grep -q "Invariant $witness is violated" "$work/tlc.log"; then
     echo "witness '$witness' is not reachable" >&2

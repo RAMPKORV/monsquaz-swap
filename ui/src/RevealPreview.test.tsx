@@ -246,4 +246,128 @@ describe("the blocked turns list", () => {
     fireEvent.click(within(list).getByRole("button", { name: "Extend 6 hours" }));
     expect(onDecision).toHaveBeenCalledWith(decision, "extend", 6);
   });
+
+  it("stops Extend after the two-extension limit", () => {
+    window.history.pushState({}, "", "/?demo=1");
+    const decision = {
+      id: "host-d1",
+      kind: "Deadline" as const,
+      title: "Priya missed the deadline for Ari's track",
+      detail: "",
+      due: "",
+      actionLabel: "Review",
+      trackCode: "S7F3A",
+      roundNo: 3,
+      extensionsUsed: 2,
+    };
+    render(
+      <RevealView
+        data={data}
+        event={
+          { mode: "Classic", phase: "exchange-round", round: 3, totalRounds: 12 } as EventSummary
+        }
+        mode="Classic"
+        streamSafe={false}
+        decisions={[decision]}
+        onStreamSafeChange={() => {}}
+        onSetTitle={vi.fn().mockResolvedValue(undefined)}
+        onAddComment={vi.fn().mockResolvedValue(undefined)}
+        onRedact={vi.fn().mockResolvedValue(undefined)}
+        onPublish={vi.fn().mockResolvedValue({ published: true, blocked: [] })}
+        onAction={() => {}}
+        onExport={vi.fn().mockResolvedValue(undefined)}
+        onGoToMission={() => {}}
+      />,
+    );
+    const list = document.getElementById("publish-blockers")!;
+    const extend = within(list).getByRole("button", { name: "Extend 6 hours" });
+    expect(extend).toBeDisabled();
+    expect(extend).toHaveAccessibleDescription("A turn can be extended 2 times only.");
+  });
+});
+
+describe("the reveal comment form follows the selected track", () => {
+  const track = (
+    position: number,
+    code: string,
+    owner: string,
+    credit?: string,
+  ): RevealAlbumTrack => ({
+    position,
+    trackCode: code,
+    title: `Track ${position}`,
+    seedOwnerId: `user-${owner.toLowerCase()}`,
+    seedOwnerName: owner,
+    credits: credit
+      ? [
+          {
+            round: 2,
+            participantId: `user-${credit.toLowerCase()}`,
+            displayName: credit,
+            status: "Submitted",
+            fillIn: false,
+          },
+        ]
+      : [],
+    comments: [],
+    versions: [],
+    stats: { edits: 1, fillIns: 0, skips: 0, contributors: 1 },
+  });
+  const first = track(1, "S7F3A", "Ari", "Mira");
+  const second = track(2, "S9X2Q", "Noor");
+  const pack = (album: RevealAlbumTrack[]): RevealPackage => ({
+    eventName: "Night Shift Vol. 2",
+    eventState: "Active",
+    published: false,
+    publishBlockers: [],
+    album,
+  });
+  const event = {
+    mode: "Classic",
+    phase: "rounds-complete",
+    round: 3,
+    totalRounds: 12,
+  } as EventSummary;
+
+  function view(album: RevealAlbumTrack[], onAddComment = vi.fn()) {
+    return (
+      <RevealView
+        data={pack(album)}
+        event={event}
+        mode="Classic"
+        streamSafe={false}
+        onStreamSafeChange={() => {}}
+        onSetTitle={vi.fn().mockResolvedValue(undefined)}
+        onAddComment={onAddComment}
+        onRedact={vi.fn().mockResolvedValue(undefined)}
+        onPublish={vi.fn().mockResolvedValue({ published: true, blocked: [] })}
+        onAction={() => {}}
+        onExport={vi.fn().mockResolvedValue(undefined)}
+        onGoToMission={() => {}}
+      />
+    );
+  }
+
+  it("clears the author and the body when the selected track changes", () => {
+    render(view([first, second]));
+    fireEvent.change(screen.getByLabelText("Author"), { target: { value: "user-mira" } });
+    fireEvent.change(screen.getByLabelText("Comment or answer"), {
+      target: { value: "Loved it." },
+    });
+    const album = screen.getByRole("navigation", { name: "Album order" });
+    fireEvent.click(within(album).getAllByRole("button")[1]!);
+    expect(screen.getByLabelText("Author")).toHaveValue("host");
+    expect(screen.getByLabelText("Comment or answer")).toHaveValue("");
+  });
+
+  it("disables Add when the chosen author is not on this track", () => {
+    const { rerender } = render(view([first, second]));
+    fireEvent.change(screen.getByLabelText("Author"), { target: { value: "user-mira" } });
+    fireEvent.change(screen.getByLabelText("Comment or answer"), {
+      target: { value: "Loved it." },
+    });
+    expect(screen.getByRole("button", { name: "Add comment" })).toBeEnabled();
+    rerender(view([{ ...first, credits: [] }, second]));
+    expect(screen.getByRole("button", { name: "Add comment" })).toBeDisabled();
+  });
 });

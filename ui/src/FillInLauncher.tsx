@@ -628,6 +628,8 @@ export function FillInLauncher({
       title="Assign a fill-in"
       initialFocusId="fill-in-cancel"
       onClose={onClose}
+      closeDisabled={busy}
+      busy={busy}
       footer={
         empty ? (
           <>

@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { EventSummary, PeopleData, PersonRow } from "../types";
 import {
   STATUS_FILTERS,
@@ -9,7 +10,33 @@ import {
   statusTone,
 } from "../peopleStatus";
 import { TrackNamesContext } from "../trackNames";
+import {
+  addSeedForParticipant,
+  cancelRestore,
+  claimForParticipant,
+  extendForParticipant,
+  skipForParticipant,
+} from "../data/client";
+import { pickFile } from "../pick";
 import { addPersonRefusal, PeopleView } from "./People";
+
+vi.mock("../data/client", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../data/client")>();
+  return {
+    ...original,
+    addSeedForParticipant: vi.fn(original.addSeedForParticipant),
+    cancelRestore: vi.fn(original.cancelRestore),
+    claimForParticipant: vi.fn(original.claimForParticipant),
+    extendForParticipant: vi.fn(original.extendForParticipant),
+    skipForParticipant: vi.fn(original.skipForParticipant),
+  };
+});
+
+vi.mock("../pick", () => ({ pickFile: vi.fn() }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 function event(over: Partial<EventSummary> = {}): EventSummary {
   return {
@@ -76,6 +103,7 @@ function people(rows: PersonRow[] = roster): PeopleData {
 function renderPeople(
   data: PeopleData = people(),
   onRestoreRemoved: (userId: string) => Promise<void> | void = vi.fn(),
+  over: Partial<ComponentProps<typeof PeopleView>> = {},
 ) {
   return render(
     <PeopleView
@@ -86,6 +114,7 @@ function renderPeople(
       onRemoveAvailability={vi.fn()}
       onRestoreRemoved={onRestoreRemoved}
       timezone="Europe/Stockholm"
+      {...over}
     />,
   );
 }
@@ -652,5 +681,156 @@ describe("People marks a late file and a Step in (D-123)", () => {
     renderPeople(people([row({ id: "kai", displayName: "Kai" })]));
     fireEvent.click(screen.getByRole("button", { name: "Actions for Kai" }));
     expect(screen.getByRole("menuitem", { name: /Compare before\/after/ })).toBeInTheDocument();
+  });
+});
+
+describe("row actions report their result", () => {
+  const offer = {
+    trackCode: "SUENNZ",
+    roundNo: 3,
+    state: "Offered",
+    dueAt: null,
+    lateAddedByHost: false,
+  };
+
+  it("shows a claim failure next to the row", async () => {
+    vi.mocked(claimForParticipant).mockRejectedValue("The offer expired.");
+    renderPeople(people([row({ id: "noor", displayName: "Noor", offer })]));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Claim their offer/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The offer expired.");
+    expect(screen.getByRole("row", { name: /Noor/ })).toContainElement(alert);
+  });
+
+  it("shows an extension failure next to the row", async () => {
+    vi.mocked(extendForParticipant).mockRejectedValue("Discord did not answer.");
+    renderPeople(people([row({ id: "noor", displayName: "Noor", holding: held })]));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Ask for 6 more hours" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Discord did not answer.");
+    expect(screen.getByRole("row", { name: /Noor/ })).toContainElement(alert);
+  });
+
+  it("shows an add-seed failure next to the row", async () => {
+    vi.mocked(pickFile).mockResolvedValue("/tmp/seed.it");
+    vi.mocked(addSeedForParticipant).mockRejectedValue("That file is not a module.");
+    // The add-seed action is offered only before the roster lock.
+    const data = people([row({ id: "noor", displayName: "Noor", seedTrack: null })]);
+    data.event = event({ stage: "Join phase", phase: "seed-round", seedRoundOpen: true });
+    renderPeople(data);
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add their seed…" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("That file is not a module.");
+    expect(screen.getByRole("row", { name: /Noor/ })).toContainElement(alert);
+  });
+
+  it("shows a cancel-restore failure next to the row", async () => {
+    vi.mocked(cancelRestore).mockRejectedValue("The restore ask already ended.");
+    renderPeople(
+      people([
+        row({
+          id: "fay",
+          displayName: "Fay",
+          status: "Left",
+          seedTrack: null,
+          restorePending: true,
+        }),
+      ]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Fay" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Cancel the restore ask/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The restore ask already ended.");
+    expect(screen.getByRole("row", { name: /Fay/ })).toContainElement(alert);
+  });
+
+  it("reports the fresh roster after a successful claim", async () => {
+    const before = people([row({ id: "noor", displayName: "Noor", offer })]);
+    const after = people([row({ id: "noor", displayName: "Noor", status: "Paused" })]);
+    vi.mocked(claimForParticipant).mockResolvedValue(after);
+    const onRosterChanged = vi.fn();
+    renderPeople(before, vi.fn(), { onRosterChanged });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Claim their offer/ }));
+    await waitFor(() => expect(onRosterChanged).toHaveBeenCalledWith(after));
+  });
+
+  it("reports the fresh roster after a successful skip", async () => {
+    const before = people([row({ id: "noor", displayName: "Noor", holding: held })]);
+    const after = people([row({ id: "noor", displayName: "Noor", holding: null })]);
+    vi.mocked(skipForParticipant).mockResolvedValue(after);
+    const onRosterChanged = vi.fn();
+    renderPeople(before, vi.fn(), { onRosterChanged });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Skip their turn…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip the turn" }));
+    await waitFor(() => expect(onRosterChanged).toHaveBeenCalledWith(after));
+  });
+});
+
+describe("the leave request keeps its confirmation", () => {
+  it("stays open while the request runs and on a failure, and carries no track", async () => {
+    let reject: (error: unknown) => void = () => undefined;
+    const onLeaveChange = vi.fn(
+      () =>
+        new Promise<void>((_resolve, fail) => {
+          reject = fail;
+        }),
+    );
+    const onCarryFillIn = vi.fn();
+    renderPeople(people([row({ id: "noor", displayName: "Noor", holding: held })]), vi.fn(), {
+      onLeaveChange,
+      onCarryFillIn,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark as left" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark as left and choose a fill-in" }));
+    expect(onLeaveChange).toHaveBeenCalledWith("noor", true);
+    // Escape cannot dismiss the dialog while the request runs.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("dialog", { name: "Mark Noor as left" })).toBeInTheDocument();
+    reject("Discord did not answer.");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Discord did not answer.");
+    expect(screen.getByRole("dialog", { name: "Mark Noor as left" })).toBeInTheDocument();
+    expect(onCarryFillIn).not.toHaveBeenCalled();
+  });
+});
+
+describe("the actions menu keeps focus across a refresh", () => {
+  it("does not jump back to the first item when the roster reloads", () => {
+    const view = (data: PeopleData) =>
+      render(
+        <PeopleView
+          data={data}
+          onAction={vi.fn()}
+          onSetPaused={vi.fn()}
+          onAddAvailability={vi.fn()}
+          onRemoveAvailability={vi.fn()}
+          timezone="Europe/Stockholm"
+        />,
+      );
+    const { rerender } = view(people());
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Ana" }));
+    const menu = screen.getByRole("menu");
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    const focused = document.activeElement as HTMLElement;
+    expect(menu).toContainElement(focused);
+    expect(focused).not.toBe(within(menu).getAllByRole("menuitem")[0]);
+    rerender(
+      <PeopleView
+        data={people()}
+        onAction={vi.fn()}
+        onSetPaused={vi.fn()}
+        onAddAvailability={vi.fn()}
+        onRemoveAvailability={vi.fn()}
+        timezone="Europe/Stockholm"
+      />,
+    );
+    expect(document.activeElement).toBe(focused);
   });
 });

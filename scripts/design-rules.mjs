@@ -401,6 +401,9 @@ export function collectBlockRhythmInPage(rule) {
           container: describe(box),
           a: describe(a),
           b: describe(b),
+          bHeading: (rule.headings ?? "")
+            .split(",")
+            .some((selector) => b.matches(selector.trim())),
           gap: Math.round((bRect.top - aRect.bottom) * 10) / 10,
         });
       }
@@ -449,6 +452,16 @@ export function blockRhythmVerdicts(records, rule) {
           record,
         });
       }
+      continue;
+    }
+    // A section heading needs real air above it. A zero gap is a valid step
+    // for text lines, but not for a heading that starts a new block.
+    if (record.bHeading && record.gap < standard - tolerance) {
+      failures.push({
+        kind: "heading",
+        reason: `heading gap ${record.gap} < ${standard}`,
+        record,
+      });
       continue;
     }
     if (!scale.some((step) => Math.abs(record.gap - step) <= tolerance)) {

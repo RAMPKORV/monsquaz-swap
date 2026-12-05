@@ -127,10 +127,12 @@
   font-weight: var(--weight-semibold);
 }
 
-/* The app moves focus here after a check, so the ring shows for that too. */
-.dialog__step-title:focus {
-  outline: 2px solid var(--action-text);
-  outline-offset: 2px;
+/* The app moves focus here after a check so a screen reader reads the result.
+   It is a heading, not a field, so it must not draw the control ring that made
+   it look like a text input. */
+.dialog__step-title:focus,
+.dialog__step-title:focus-visible {
+  outline: none;
 }
 
 .restore-check__actions {

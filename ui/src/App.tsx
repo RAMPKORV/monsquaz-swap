@@ -292,6 +292,8 @@ export default function App() {
   const [auditHasMore, setAuditHasMore] = useState(false);
   const [auditTotal, setAuditTotal] = useState(0);
   const [auditBeforeId, setAuditBeforeId] = useState<number | null>(null);
+  const [auditQuery, setAuditQuery] = useState("");
+  const auditSearchId = useRef(0);
   const [botLock, setBotLock] = useState<WriterStatus | "unknown" | null>(null);
   // A restore or a takeover stops the bot here until the host reconnects:
   // the pill and the Settings card say so, not only the restore dialog.
@@ -309,6 +311,7 @@ export default function App() {
   const [takeoverBusy, setTakeoverBusy] = useState(false);
   const [takeoverProblem, setTakeoverProblem] = useState<HostProblem | null>(null);
   const [reloadBusy, setReloadBusy] = useState(false);
+  const createBusy = useRef(false);
   const readOnlyGate = useRef<HTMLFieldSetElement | null>(null);
   // Turn every control that changes the event off, and name the reason on it,
   // so a screen-reader user meets the reason at the control and not only in
@@ -683,6 +686,8 @@ export default function App() {
             setAuditHasMore(nextAudit.hasMore);
             setAuditTotal(nextAudit.total);
             setAuditBeforeId(nextAudit.nextBeforeId);
+            setAuditQuery("");
+            auditSearchId.current += 1;
             setSetup(nextSetup);
             setPeople(nextPeople);
             setPlan(nextPlan);
@@ -767,6 +772,12 @@ export default function App() {
   useEffect(() => {
     const timer = window.setInterval(() => {
       void refreshMission({ quiet: true });
+      // The writer lock is a live fact too. Without this refresh the read-only
+      // gate stayed on after the other computer stopped.
+      void loadBackupStatus().then(
+        (status) => setBotLock(status.writer),
+        () => undefined,
+      );
     }, 30_000);
     return () => window.clearInterval(timer);
   }, [scenario]);
@@ -882,12 +893,40 @@ export default function App() {
 
   async function loadOlderAudit() {
     await refreshRegion("audit", async () => {
-      const page = await loadAuditLog(scenario, auditBeforeId);
+      const page = auditQuery.trim()
+        ? await loadAuditLog(scenario, auditBeforeId, auditQuery)
+        : await loadAuditLog(scenario, auditBeforeId);
       setAudit((current) => [...(current ?? []), ...page.entries]);
       setAuditHasMore(page.hasMore);
       setAuditTotal(page.total);
       setAuditBeforeId(page.nextBeforeId);
     });
+  }
+
+  /** The full log is searched on the host, not only the loaded page. */
+  async function searchAudit(query: string) {
+    const ticket = ++auditSearchId.current;
+    setBusyRegion("audit");
+    try {
+      const page = query.trim()
+        ? await loadAuditLog(scenario, null, query)
+        : await loadAuditLog(scenario);
+      if (ticket !== auditSearchId.current) {
+        return;
+      }
+      setAudit(page.entries);
+      setAuditHasMore(page.hasMore);
+      setAuditTotal(page.total);
+      setAuditBeforeId(page.nextBeforeId);
+    } catch (error) {
+      if (ticket === auditSearchId.current) {
+        showError(`Could not search the audit log. ${errorDetail(error)}`);
+      }
+    } finally {
+      if (ticket === auditSearchId.current) {
+        setBusyRegion((current) => (current === "audit" ? null : current));
+      }
+    }
   }
 
   async function notify(label: string) {
@@ -1249,6 +1288,7 @@ export default function App() {
     } catch (error) {
       showError(`Could not update the participant. ${errorDetail(error)}`);
       void refreshPeople();
+      throw error;
     }
   }
 
@@ -1607,6 +1647,10 @@ export default function App() {
   }
 
   async function handleCreateEvent(draft: EventDraft) {
+    if (createBusy.current) {
+      return;
+    }
+    createBusy.current = true;
     try {
       const created = await createEvent(draft);
       setToast(
@@ -1619,6 +1663,8 @@ export default function App() {
       reloadView();
     } catch (error) {
       showError(`Could not create the event. ${errorDetail(error)}`);
+    } finally {
+      createBusy.current = false;
     }
   }
 
@@ -1637,7 +1683,11 @@ export default function App() {
   }
 
   async function handleUploadPack(path: string) {
-    return uploadPack(path);
+    const pack = await uploadPack(path);
+    // The join message names the pack. Reload the mission so the draft the
+    // host reads next already includes it.
+    void refreshMission({ quiet: true });
+    return pack;
   }
 
   async function handleOpenSeedRound(deadlineAt: number, channelId: string | null) {
@@ -1999,6 +2049,13 @@ export default function App() {
         onNudgeNeeding={handleNudgeNeeding}
         onCheckAddPerson={handleCheckAddPerson}
         onAddPerson={handleAddPerson}
+        onRosterChanged={(next) => {
+          // Keep the shell's copy in step, or Mission → Participants reverts
+          // to the roster from before the action. The mission totals read the
+          // same event, so refresh them too.
+          setPeople(next);
+          void refreshMission({ quiet: true });
+        }}
         onOpenSettings={() => setView("settings")}
         timezone={settings?.timezone}
         queueStopped={mission?.queueOverview?.stopped === true}
@@ -2142,6 +2199,13 @@ export default function App() {
             reloadView();
           }
         }}
+        onReconnected={(next) => {
+          setBotStopped(false);
+          setSettings((current) => (current ? mergeBotSettings(current, next) : next));
+          setOriginalSettings((current) => (current ? mergeBotSettings(current, next) : current));
+          setToast("The bot is starting with the saved key and channels.");
+          void refreshMission({ quiet: true });
+        }}
         onBotStopped={handleBotStopped}
         onBotLock={handleBotLock}
         onOpenDecisions={() => setView("mission")}
@@ -2161,6 +2225,10 @@ export default function App() {
         <AuditLogView
           entries={audit}
           total={auditTotal || audit.length}
+          query={auditQuery}
+          onQueryChange={setAuditQuery}
+          onSearch={(query) => void searchAudit(query)}
+          searching={busyRegion === "audit"}
           hasEvent={Boolean(mission?.event)}
           timezone={settings?.timezone ?? localZone()}
           onExport={() => {
@@ -2179,7 +2247,8 @@ export default function App() {
         {auditHasMore ? (
           <div className="view">
             <p className="muted">
-              Showing {audit.length} of {auditTotal} entries, newest first.
+              Showing {audit.length} of {auditTotal}{" "}
+              {auditQuery.trim() ? "matching entries" : "entries"}, newest first.
             </p>
             <div>
               <Button

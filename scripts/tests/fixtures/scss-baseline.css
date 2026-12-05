@@ -287,10 +287,47 @@ textarea {
   caret-color: var(--action-text);
 }
 
+/* One disclosure look: no native marker, one chevron that turns, and no
+   second chevron from an icon in the summary markup. */
 summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   min-height: 24px;
   cursor: pointer;
   padding-block: var(--space-1);
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: var(--border-thin) solid currentColor;
+  border-bottom: var(--border-thin) solid currentColor;
+  transition: transform 120ms ease;
+  transform: rotate(-45deg);
+  content: "";
+}
+
+details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+summary > svg {
+  display: none;
+}
+
+/* The audit Subject cell names an editor and a round. A floor keeps the round
+   suffix from wrapping alone in a narrow auto-layout column (visual
+   review, cycle 6). */
+.cell-subject {
+  display: inline-block;
+  min-width: 12rem;
 }
 
 .visually-hidden {
@@ -414,6 +451,16 @@ summary {
   border-top-color: var(--action);
 }
 
+/* A narrow window keeps the band one line high: a long phase label trims
+   with an ellipsis instead of wrapping and growing the row (visual review,
+   cycle 6). */
+@media (max-width: 720px) {
+  .phase-stepper__step {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 .brand {
   display: flex;
   align-items: center;
@@ -812,6 +859,26 @@ kbd,
   gap: var(--space-2);
 }
 
+/* An action cluster that wraps to its own line still sits at the header's
+   end. Without this it starts at the left edge and leaves a wide empty
+   gutter (visual review, cycle 6). */
+.page-header__actions,
+.reveal-header__actions {
+  margin-inline-start: auto;
+}
+
+/* The stacked headers keep their actions at the start edge (responsive-1180
+   and responsive-1100). */
+@media (max-width: 1180px) {
+  .page-header__actions {
+    margin-inline-start: 0;
+  }
+}
+@media (max-width: 1100px) {
+  .reveal-header__actions {
+    margin-inline-start: 0;
+  }
+}
 /* --------------------------------------------------------------- buttons */
 .button {
   display: inline-flex;
@@ -1376,6 +1443,11 @@ button.status-chip:hover {
   border-left: var(--border-hairline) solid var(--line);
 }
 
+/* A step title is a card heading, not a browser h2 (visual review, cycle 6). */
+.setup-steps h2 {
+  font-size: var(--text-lg);
+}
+
 .setup-steps li:first-child {
   padding-left: 0;
   border-left: 0;
@@ -1596,16 +1668,19 @@ button.status-chip:hover {
   gap: 8px;
 }
 
-/* Cards side by side take their own height. Equal heights left half-empty
-   boxes beside short cards (visual review, cycle 5). */
+/* Cards in one row share its height, so a short card never leaves a tall
+   hole beside a tall one. Dense flow fills an earlier gap when a card is
+   absent, and the export card spans both columns instead of sitting alone in
+   a half-empty row (visual review, cycle 6). */
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
   gap: var(--space-4);
+  grid-auto-flow: row dense;
 }
 .settings-grid > .card:first-child,
-.settings-grid > .card:last-child {
+.settings-grid > .card:last-child,
+.settings-grid > .card[aria-labelledby=exports-title] {
   grid-column: 1/-1;
 }
 
@@ -3220,10 +3295,6 @@ select.input {
   min-width: 0;
 }
 
-.review-section + .review-section {
-  margin-top: var(--space-4);
-}
-
 .review-section__head {
   display: flex;
   align-items: baseline;
@@ -3250,6 +3321,29 @@ select.input {
 .page-header__note {
   color: var(--faint);
   font-size: var(--text-sm);
+}
+
+/* One preview text surface for a message the bot will post. */
+.preview-text {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
+  overflow-x: auto;
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+/* The join preview is a preview inside the review card, not a second card. */
+.review-preview .join-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
 
 .readiness {
@@ -3803,8 +3897,8 @@ select.input {
 }
 
 .person-picker__option:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: calc(-1 * var(--border-thick));
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .person-picker__option:disabled {
@@ -5068,10 +5162,6 @@ select.input {
   transform: rotate(180deg);
 }
 
-.advanced-settings .form-grid {
-  margin-top: var(--space-3);
-}
-
 .field-help--danger {
   color: var(--danger);
 }
@@ -5088,6 +5178,28 @@ select.input {
 
 .advanced-settings > summary + * {
   margin-top: var(--space-2);
+}
+
+.advanced-settings__body > * {
+  margin-block: 0;
+}
+
+.advanced-settings__body > .wizard-grid,
+.advanced-settings__body > .form-grid {
+  margin-top: 0;
+}
+
+/* One stack owns the spacing inside Advanced. Every section gap is the same
+   rhythm step, and the block-rhythm gate fails a heading with less than the
+   standard step above it. */
+.advanced-settings__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.advanced-settings__body > h3 {
+  margin: 0;
 }
 
 /* A fieldset body follows the card rhythm. */
@@ -5510,6 +5622,13 @@ select.input {
   font-weight: var(--weight-regular);
 }
 
+/* A narrow window stacks each choice above its consequence; the two-column
+   grid squeezed the consequence to a few words (visual review, cycle 6). */
+@media (max-width: 720px) {
+  .queue__choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* ------------------------------------------------------ round patterns */
 /* One column set for every row, so each round's cells have the same width. */
 .rounds__list {
@@ -6437,6 +6556,32 @@ select.input {
   overflow-wrap: anywhere;
 }
 
+/* The restore loss groups are labels over their list, not browser h4 boxes.
+   The list keeps 12 px from the paragraph above, and each next group keeps
+   12 px from the group before it (visual review, cycle 6). */
+[id=restore-loss] {
+  margin-top: var(--space-3);
+}
+
+[id=restore-loss] > div + div {
+  margin-top: var(--space-3);
+}
+
+[id=restore-loss] h4 {
+  margin: 0 0 var(--space-1);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* The "Check result" heading is announced, not pressed. A programmatic focus
+   must not paint an input-like ring on it (DESIGN.md false positives). The
+   element name outranks the shared programmatic-focus ring. */
+.dialog__body h3.dialog__step-title:focus,
+.dialog__body h3.dialog__step-title:focus-visible {
+  outline: none;
+}
+
 .restore-options {
   display: flex;
   flex-direction: column;
@@ -6563,10 +6708,12 @@ select.input {
   font-weight: var(--weight-semibold);
 }
 
-/* The app moves focus here after a check, so the ring shows for that too. */
-.dialog__step-title:focus {
-  outline: 2px solid var(--action-text);
-  outline-offset: 2px;
+/* The app moves focus here after a check so a screen reader reads the result.
+   It is a heading, not a field, so it must not draw the control ring that made
+   it look like a text input. */
+.dialog__step-title:focus,
+.dialog__step-title:focus-visible {
+  outline: none;
 }
 
 .restore-check__actions {

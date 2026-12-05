@@ -1070,7 +1070,9 @@ export function Queue({
       onSeedReview: rawHandlers.onSeedReview
         ? (trackCode, keep) => {
             const item = items.find(
-              (candidate) => candidate.kind === "Pack review" && candidate.trackCode === trackCode,
+              (candidate) =>
+                candidate.kind === "Pack review" &&
+                (candidate.reviews ?? []).some((review) => review.trackCode === trackCode),
             );
             if (item) {
               guarded(item, () => rawHandlers.onSeedReview?.(trackCode, keep));

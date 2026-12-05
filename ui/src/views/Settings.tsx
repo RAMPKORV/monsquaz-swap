@@ -7,7 +7,7 @@ import { Icon } from "../icons";
 import { BackupCard } from "./Backups";
 import { ExportsCard } from "../components/ExportsCard";
 import { BlockedPeopleCard } from "./Blocks";
-import { backupNow, describeHostError, isDemoMode } from "../data/client";
+import { backupNow, describeHostError, isDemoMode, saveBotSetup } from "../data/client";
 
 /** Every IANA zone the platform knows, with the saved zone first if missing. */
 export function timezoneOptions(current: string): string[] {
@@ -37,6 +37,7 @@ export function SettingsView({
   onDiscard,
   onTestNotification,
   onRestored,
+  onReconnected,
   onBotStopped,
   onBotLock,
   onOpenDecisions,
@@ -57,6 +58,8 @@ export function SettingsView({
   onDiscard: () => void;
   onTestNotification: () => void;
   onRestored: () => void;
+  /** The saved connection started the gateway again. */
+  onReconnected?: (next: HostSettings) => void;
   onBotStopped: () => void;
   onBotLock: (writer: WriterStatus | "unknown") => void;
   onOpenDecisions: () => void;
@@ -73,6 +76,8 @@ export function SettingsView({
   const [deleteTyped, setDeleteTyped] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [reconnectProblem, setReconnectProblem] = useState<string | null>(null);
   const [deleteProblem, setDeleteProblem] = useState<string | null>(null);
   const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
   const [deleteWarning, setDeleteWarning] = useState<string | null>(null);
@@ -127,6 +132,31 @@ export function SettingsView({
     }
   }
 
+  // Settings → Reconnect bot starts the gateway with the saved key and
+  // channels. It must not only open the setup summary, which left the bot off.
+  async function reconnectBot() {
+    if (reconnecting) {
+      return;
+    }
+    setReconnecting(true);
+    setReconnectProblem(null);
+    try {
+      const next = await saveBotSetup({
+        token: "",
+        guildId: settings.guildId,
+        announcementChannelId: settings.announcementChannelId,
+        revealChannelId: settings.revealChannelId,
+        hostChannelId: settings.hostChannelId,
+        allowSessionOnly: false,
+      });
+      onReconnected?.(next);
+    } catch (error) {
+      setReconnectProblem(describeHostError(error).message);
+    } finally {
+      setReconnecting(false);
+    }
+  }
+
   // One place says how the bot is: the shell derives it once, and the chip,
   // the Bot row, the Backups card, and the top-bar pill render that value
   // (MSW-207, MSW-228).
@@ -159,8 +189,20 @@ export function SettingsView({
               <Button
                 variant={settings.botConfigured ? "secondary" : "primary"}
                 icon="bot"
-                onClick={() => onConfigureBot(bot.kind === "rejected-key" ? "replace" : undefined)}
-                disabled={backupDialogOpen}
+                onClick={() => {
+                  // A rejected key cannot heal: ask for a new one. An offline
+                  // bot with a saved connection starts now from here.
+                  if (
+                    !settings.botConfigured ||
+                    bot.kind === "rejected-key" ||
+                    bot.kind === "online"
+                  ) {
+                    onConfigureBot(bot.kind === "rejected-key" ? "replace" : undefined);
+                  } else {
+                    void reconnectBot();
+                  }
+                }}
+                disabled={backupDialogOpen || reconnecting}
               >
                 {/* R1 #13: a connected bot needs no reconnect; the button opens
                     the bot dialog. */}
@@ -168,7 +210,9 @@ export function SettingsView({
                   ? "Add bot key"
                   : bot.kind === "online"
                     ? "Manage bot"
-                    : "Reconnect bot"}
+                    : reconnecting
+                      ? "Reconnecting…"
+                      : "Reconnect bot"}
               </Button>
             )
           }
@@ -182,6 +226,17 @@ export function SettingsView({
               ? "Settings are saved. The bot key lasts for this session only."
               : "Your data stays on this computer."}
         </p>
+        {reconnecting ? (
+          <p className="save-state" role="status">
+            <Icon name="clock" size={16} />
+            Starting the bot with the saved key and channels…
+          </p>
+        ) : null}
+        {reconnectProblem ? (
+          <p className="field-error" role="alert">
+            {reconnectProblem}
+          </p>
+        ) : null}
 
         <div className="settings-grid">
           <section className="card" aria-labelledby="connection-title" data-bot-state={bot.kind}>

@@ -184,6 +184,9 @@ export function PlannerView({
   const [editCandidate, setEditCandidate] = useState("");
   const [editError, setEditError] = useState("");
   const [editBusy, setEditBusy] = useState(false);
+  // A pointer can fire a second click before React renders the busy state.
+  const editSaving = useRef(false);
+  const savedEditVersion = useRef<number | null>(null);
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
     if (new URLSearchParams(window.location.search).get("dialog") !== "fillin") {
       return null;
@@ -299,6 +302,14 @@ export function PlannerView({
     (candidate) => candidate.participantId === editCandidate,
   );
   const noSwap = !editCandidatesLoading && editCandidates.length === 0;
+
+  function closeEdit() {
+    if (editSaving.current) {
+      return;
+    }
+    setEditCell(null);
+    setEditError("");
+  }
   const matrixRounds = data.matrix.reduce((most, track) => Math.max(most, track.cells.length), 0);
 
   useEffect(() => {
@@ -1123,26 +1134,19 @@ export function PlannerView({
         <Dialog
           title={`Change who edits in Round ${editCell.round + 2}`}
           initialFocusId="edit-holder"
-          onClose={() => {
-            setEditCell(null);
-            setEditError("");
-          }}
+          onClose={closeEdit}
+          closeDisabled={editBusy}
+          busy={editBusy}
           footer={
             <>
-              <Button
-                id="edit-cancel"
-                variant="secondary"
-                onClick={() => {
-                  setEditCell(null);
-                  setEditError("");
-                }}
-              >
+              <Button id="edit-cancel" variant="secondary" disabled={editBusy} onClick={closeEdit}>
                 Cancel
               </Button>
               {noSwap ? (
                 <Button
                   variant="primary"
                   icon="refresh"
+                  disabled={editBusy}
                   onClick={() => {
                     setEditCell(null);
                     setConfirmReplace(true);
@@ -1162,15 +1166,22 @@ export function PlannerView({
                       : undefined
                 }
                 disabled={
+                  editBusy ||
                   editCandidatesLoading ||
                   !editTarget ||
                   editCandidates.length === 0 ||
                   editCandidate.length === 0
                 }
                 onClick={async () => {
-                  if (!editCell || !editCandidate) {
+                  if (
+                    !editCell ||
+                    !editCandidate ||
+                    editSaving.current ||
+                    savedEditVersion.current === data.version
+                  ) {
                     return;
                   }
+                  editSaving.current = true;
                   setEditBusy(true);
                   setEditError("");
                   try {
@@ -1180,10 +1191,12 @@ export function PlannerView({
                       editCandidate,
                       data.version,
                     );
+                    savedEditVersion.current = data.version;
                     setEditCell(null);
                   } catch (error) {
                     setEditError(error instanceof Error ? error.message : String(error));
                   } finally {
+                    editSaving.current = false;
                     setEditBusy(false);
                   }
                 }}

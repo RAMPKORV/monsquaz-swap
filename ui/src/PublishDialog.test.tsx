@@ -3,7 +3,7 @@
 // engine does not run.
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PublishDialog } from "./PublishDialog";
 import type { RevealAlbumTrack } from "./types";
 
@@ -73,6 +73,25 @@ describe("the publish dialog ordering", () => {
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save title" }));
     expect(onSetTitle).toHaveBeenCalledWith("S4K2M", "Low Tide");
+  });
+
+  it("cannot be dismissed while the publish runs", async () => {
+    let finish: (result: { published: boolean; blocked: [] }) => void = () => undefined;
+    const onClose = vi.fn();
+    const dialog = renderDialog({
+      album: [track(1, "S4K2M", "Low Tide")],
+      onClose,
+      onPublish: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish reveal" }));
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("dialog", { name: "Publish the reveal?" })).toBeInTheDocument();
+    await act(async () => finish({ published: true, blocked: [] }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 });
 

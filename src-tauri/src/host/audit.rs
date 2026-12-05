@@ -60,15 +60,17 @@ pub async fn host_audit_log(
     app: AppHandle,
     limit: Option<u32>,
     before_id: Option<i64>,
+    query: Option<String>,
 ) -> Result<AuditPageDto, String> {
     crate::off_main_thread(move || {
         let db = open_db_read(&app)?;
         let settings = read_settings(&app).unwrap_or_default();
-        audit_page(
+        audit_page_matching(
             &db,
             &settings,
             limit.map(|limit| limit as usize).unwrap_or(AUDIT_PAGE_SIZE),
             before_id,
+            query.as_deref(),
         )
     })
     .await
@@ -88,11 +90,24 @@ pub struct AuditPageDto {
     pub(super) next_before_id: Option<i64>,
 }
 
+#[cfg(test)]
 pub(super) fn audit_page(
     db: &Db,
     settings: &SettingsDto,
     limit: usize,
     before_id: Option<i64>,
+) -> Result<AuditPageDto, String> {
+    audit_page_matching(db, settings, limit, before_id, None)
+}
+
+/// A page of the log, newest first. A search reads every entry before it
+/// pages, so a match anywhere in the log is found and counted (MSW-285).
+pub(super) fn audit_page_matching(
+    db: &Db,
+    settings: &SettingsDto,
+    limit: usize,
+    before_id: Option<i64>,
+    query: Option<&str>,
 ) -> Result<AuditPageDto, String> {
     let Some(event) = current_event(db)? else {
         return Ok(AuditPageDto {
@@ -102,21 +117,89 @@ pub(super) fn audit_page(
             next_before_id: None,
         });
     };
-    // One extra row tells whether an older page exists, with no count query.
-    // The repository caps a page at 1000 rows, so the probe fits.
     let limit = limit.clamp(1, 999);
-    let mut records = AuditRepo::page(db.conn(), &event.id, limit + 1, before_id)
-        .map_err(|error| error.to_string())?;
-    let has_more = records.len() > limit;
-    records.truncate(limit);
-    let next_before_id = records.last().map(|record| record.id);
-    let total = AuditRepo::count(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let needle = query
+        .map(str::trim)
+        .filter(|query| !query.is_empty())
+        .map(str::to_lowercase);
+    let Some(needle) = needle else {
+        // One extra row tells whether an older page exists, with no count query.
+        // The repository caps a page at 1000 rows, so the probe fits.
+        let mut records = AuditRepo::page(db.conn(), &event.id, limit + 1, before_id)
+            .map_err(|error| error.to_string())?;
+        let has_more = records.len() > limit;
+        records.truncate(limit);
+        let next_before_id = records.last().map(|record| record.id);
+        let total = AuditRepo::count(db.conn(), &event.id).map_err(|error| error.to_string())?;
+        return Ok(AuditPageDto {
+            entries: audit_entries(db, settings, &event.id, records)?,
+            has_more,
+            total,
+            next_before_id,
+        });
+    };
+    let records =
+        AuditRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let ids: Vec<i64> = records.iter().map(|record| record.id).collect();
+    let entries = audit_entries(db, settings, &event.id, records)?;
+    let matched: Vec<(i64, AuditEntryDto)> = ids
+        .into_iter()
+        .zip(entries)
+        .filter(|(_, entry)| audit_matches(entry, &needle))
+        .collect();
+    let total = matched.len();
+    let mut page: Vec<(i64, AuditEntryDto)> = matched
+        .into_iter()
+        .filter(|(id, _)| before_id.is_none_or(|before| *id < before))
+        .collect();
+    let has_more = page.len() > limit;
+    page.truncate(limit);
+    let next_before_id = page.last().map(|(id, _)| *id);
     Ok(AuditPageDto {
-        entries: audit_entries(db, settings, &event.id, records)?,
+        entries: page.into_iter().map(|(_, entry)| entry).collect(),
         has_more,
         total,
         next_before_id,
     })
+}
+
+/// The text that the audit view searches: the words the host reads. A round
+/// code is also matched as words, because the view renders "R01" as "Round 1".
+fn audit_matches(entry: &AuditEntryDto, needle: &str) -> bool {
+    let text = [
+        entry.actor.as_str(),
+        entry.action.as_str(),
+        entry.subject.as_str(),
+        entry.reason.as_str(),
+        entry.code.as_str(),
+    ]
+    .join(" ")
+    .to_lowercase();
+    text.contains(needle) || round_words(&text).contains(needle)
+}
+
+/// The view's round text, applied to a lower-case search string.
+fn round_words(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('r') {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let digits: String = rest[1..]
+            .chars()
+            .take_while(|character| character.is_ascii_digit())
+            .collect();
+        if digits.is_empty() || digits.len() > 2 {
+            out.push('r');
+            rest = &rest[1..];
+            continue;
+        }
+        let number = digits.parse::<u32>().unwrap_or(0);
+        out.push_str(&format!("round {number}"));
+        rest = &rest[1 + digits.len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Every entry of the current event, for the tests. The audit view loads one
@@ -794,6 +877,58 @@ mod tests {
                 .map(|entry| entry.action.clone())
                 .unwrap_or_default()
         );
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // The search covers the whole log, not only the page on screen, and it
+    // pages and counts the matches.
+    #[test]
+    fn the_audit_search_filters_the_whole_log_before_it_pages() {
+        let (db, directory) = test_db("audit-search");
+        let event_id = synthetic_event(&db, 2);
+        let now = now_secs();
+        for index in 0..250 {
+            AuditRepo::insert(
+                db.conn(),
+                &event_id,
+                now + 100 + index,
+                "Host",
+                if index < 3 {
+                    "Mira note"
+                } else {
+                    "Deadline kept"
+                },
+                Some("R01"),
+                &serde_json::json!({ "reason": "A reason that is searchable." }).to_string(),
+            )
+            .unwrap();
+        }
+        let settings = SettingsDto::default();
+        // The first page alone cannot see a match at the oldest row when the
+        // log is longer than a page.
+        let first = audit_page(&db, &settings, AUDIT_PAGE_SIZE, None).unwrap();
+        assert!(first.has_more);
+        let all = audit_page_matching(&db, &settings, 999, None, Some("mira")).unwrap();
+        assert_eq!(all.total, 3);
+        assert_eq!(all.entries.len(), 3);
+        assert!(!all.has_more);
+        assert!(all.entries.iter().all(|entry| entry.action == "Mira note"));
+
+        let page = audit_page_matching(&db, &settings, 2, None, Some("Mira")).unwrap();
+        assert_eq!(page.total, 3);
+        assert_eq!(page.entries.len(), 2);
+        assert!(page.has_more);
+        let older =
+            audit_page_matching(&db, &settings, 2, page.next_before_id, Some("Mira")).unwrap();
+        assert_eq!(older.total, 3);
+        assert_eq!(older.entries.len(), 1);
+        assert!(!older.has_more);
+
+        // The search reads the text the host sees: the round is words, not R01.
+        let round = audit_page_matching(&db, &settings, 10, None, Some("Round 1")).unwrap();
+        assert!(round.total >= 250, "{} matches", round.total);
+
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }

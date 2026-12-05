@@ -116,10 +116,47 @@ textarea {
   caret-color: var(--action-text);
 }
 
+/* One disclosure look: no native marker, one chevron that turns, and no
+   second chevron from an icon in the summary markup. */
 summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   min-height: 24px;
   cursor: pointer;
   padding-block: var(--space-1);
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: var(--border-thin) solid currentColor;
+  border-bottom: var(--border-thin) solid currentColor;
+  transition: transform 120ms ease;
+  transform: rotate(-45deg);
+  content: "";
+}
+
+details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+summary > svg {
+  display: none;
+}
+
+/* The audit Subject cell names an editor and a round. A floor keeps the round
+   suffix from wrapping alone in a narrow auto-layout column (visual
+   review, cycle 6). */
+.cell-subject {
+  display: inline-block;
+  min-width: 12rem;
 }
 
 .visually-hidden {

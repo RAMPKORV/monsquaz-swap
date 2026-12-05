@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SettingsView } from "./Settings";
-import { botState } from "../botState";
+import { botState, type BotState } from "../botState";
 import type { BackupStatus, HostSettings } from "../types";
 import { demoSettings } from "../data/demo";
-import { backupNow, isDemoMode, loadBackupStatus, loadExportReadiness } from "../data/client";
+import {
+  backupNow,
+  isDemoMode,
+  loadBackupStatus,
+  loadExportReadiness,
+  saveBotSetup,
+} from "../data/client";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("../data/client", () => ({
@@ -38,6 +44,7 @@ vi.mock("../data/client", () => ({
   purgeBackups: vi.fn(),
   restoreBackup: vi.fn(),
   revealBackupFolder: vi.fn(),
+  saveBotSetup: vi.fn(),
   sendToOthers: vi.fn(),
   takeOverWriter: vi.fn(),
 }));
@@ -77,16 +84,20 @@ beforeEach(async () => {
 function renderSettings({
   mode = "Classic" as const,
   onRestored = vi.fn(),
+  onReconnected = vi.fn(),
   eventName = "Night Shift Vol. 2",
+  bot = botState({ configured: true, restored: false }),
 }: {
   mode?: "Classic" | "Queue";
   onRestored?: () => void;
+  onReconnected?: (next: HostSettings) => void;
   eventName?: string;
+  bot?: BotState;
 } = {}) {
   return render(
     <SettingsView
       settings={settings}
-      bot={botState({ configured: true, restored: false })}
+      bot={bot}
       dirty={false}
       onSettings={vi.fn()}
       onSave={vi.fn()}
@@ -95,6 +106,7 @@ function renderSettings({
       onDiscard={vi.fn()}
       onTestNotification={vi.fn()}
       onRestored={onRestored}
+      onReconnected={onReconnected}
       onBotStopped={vi.fn()}
       onBotLock={vi.fn()}
       onOpenDecisions={vi.fn()}
@@ -182,5 +194,51 @@ describe("delete event data", () => {
     expect(
       await screen.findByText("The backup is saved. You can delete the event now."),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Settings reconnect starts the bot with the saved connection", () => {
+  const offline = botState({
+    configured: true,
+    restored: false,
+    gateway: {
+      state: "failed",
+      attempt: 1,
+      lastError: "The gateway stopped.",
+      connectedAt: null,
+      handlerErrors: 0,
+    },
+  });
+
+  it("starts the gateway with the saved key and channels, and shows progress", async () => {
+    let finish: (next: HostSettings) => void = () => undefined;
+    vi.mocked(saveBotSetup).mockReturnValue(
+      new Promise<HostSettings>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const onReconnected = vi.fn();
+    renderSettings({ bot: offline, onReconnected });
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    expect(screen.getByRole("button", { name: "Reconnecting…" })).toBeDisabled();
+    expect(saveBotSetup).toHaveBeenCalledWith({
+      token: "",
+      guildId: settings.guildId,
+      announcementChannelId: settings.announcementChannelId,
+      revealChannelId: settings.revealChannelId,
+      hostChannelId: settings.hostChannelId,
+      allowSessionOnly: false,
+    });
+    finish(settings);
+    await waitFor(() => expect(onReconnected).toHaveBeenCalledWith(settings));
+    expect(screen.getByRole("button", { name: "Reconnect bot" })).toBeEnabled();
+  });
+
+  it("shows a plain reason when the saved connection cannot start", async () => {
+    vi.mocked(saveBotSetup).mockRejectedValue(new Error("Discord did not answer."));
+    renderSettings({ bot: offline });
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Discord did not answer.");
+    expect(screen.getByRole("button", { name: "Reconnect bot" })).toBeEnabled();
   });
 });

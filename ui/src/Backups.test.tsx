@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BackupCard } from "./views/Backups";
@@ -1752,5 +1755,14 @@ describe("BackupCard", () => {
     expect(screen.getAllByText("Loading").length).toBeGreaterThan(0);
     expect(container.querySelector(".backup-card")).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
+  });
+});
+
+describe("the restore check heading", () => {
+  it("does not draw the control focus ring on its programmatic focus", () => {
+    const ui = join(dirname(fileURLToPath(import.meta.url)), "..");
+    const scss = readFileSync(join(ui, "src/views/_restore.scss"), "utf8");
+    const rule = /\.dialog__step-title:focus[^{]*\{([^}]*)\}/.exec(scss);
+    expect(rule?.[1]).toMatch(/outline:\s*none/);
   });
 });

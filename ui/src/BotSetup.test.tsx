@@ -421,6 +421,68 @@ describe("bot join detection", () => {
     ).toBeInTheDocument();
   });
 
+  it("scrolls and focuses the remove question and hides the footer trigger", async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      open("Robin");
+      fireEvent.click(screen.getByRole("button", { name: "Remove connection" }));
+
+      const question = await screen.findByRole("heading", {
+        name: "Remove the bot connection?",
+      });
+      await waitFor(() => expect(question).toHaveFocus());
+      expect(scroll).toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: "Remove connection" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Confirm remove connection" })).toBeInTheDocument();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  // TODO(scenario): map "A new server arrives while the host edits the channel picks" after approval.
+  it("keeps unsaved channel picks on the same server after a refresh", async () => {
+    vi.mocked(loadBotGuilds).mockResolvedValue([{ id: "900", name: "The Night Shift" }]);
+    vi.mocked(validateBotToken).mockResolvedValue({
+      botId: "900",
+      identity: "Monsquaz Bot (900)",
+      inviteUrl: "https://discord.com/oauth2/authorize",
+    });
+    vi.mocked(loadBotChannels).mockResolvedValue([
+      { id: "9001", name: "swap-announcements" },
+      { id: "9002", name: "swap-reveal" },
+      { id: "9003", name: "swap-host" },
+    ]);
+    render(
+      <BotSetupDialog settings={noToken()} lockReason={null} onClose={vi.fn()} onSaved={vi.fn()} />,
+    );
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
+      target: { value: TOKEN },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByRole("combobox", { name: "Announcement channel" });
+
+    fireEvent.change(screen.getByLabelText("Announcement channel"), {
+      target: { value: "9003" },
+    });
+    fireEvent.change(screen.getByLabelText("Reveal channel"), {
+      target: { value: "9001" },
+    });
+    fireEvent.change(screen.getByLabelText("Host channel"), {
+      target: { value: "9002" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Check for new servers" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save connection" })).toBeEnabled(),
+    );
+
+    expect(screen.getByLabelText("Announcement channel")).toHaveValue("9003");
+    expect(screen.getByLabelText("Reveal channel")).toHaveValue("9001");
+    expect(screen.getByLabelText("Host channel")).toHaveValue("9002");
+  });
+
   it("cancels the remove confirmation before it closes the bot dialog", async () => {
     const dialog = open("Robin");
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove connection" }));

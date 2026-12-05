@@ -51,6 +51,17 @@
   border-top-color: var(--action);
 }
 
+/* A narrow window keeps the band one line high: a long phase label trims
+   with an ellipsis instead of wrapping and growing the row (visual review,
+   cycle 6). */
+@media (max-width: 720px) {
+  .phase-stepper__step {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 .brand {
   @include mx.cluster(8px);
   min-width: 0;

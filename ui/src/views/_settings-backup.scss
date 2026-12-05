@@ -159,3 +159,29 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+
+/* The restore loss groups are labels over their list, not browser h4 boxes.
+   The list keeps 12 px from the paragraph above, and each next group keeps
+   12 px from the group before it (visual review, cycle 6). */
+[id="restore-loss"] {
+  margin-top: var(--space-3);
+}
+
+[id="restore-loss"] > div + div {
+  margin-top: var(--space-3);
+}
+
+[id="restore-loss"] h4 {
+  margin: 0 0 var(--space-1);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* The "Check result" heading is announced, not pressed. A programmatic focus
+   must not paint an input-like ring on it (DESIGN.md false positives). The
+   element name outranks the shared programmatic-focus ring. */
+.dialog__body h3.dialog__step-title:focus,
+.dialog__body h3.dialog__step-title:focus-visible {
+  outline: none;
+}

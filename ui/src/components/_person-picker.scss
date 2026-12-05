@@ -74,8 +74,8 @@
 }
 
 .person-picker__option:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: calc(-1 * var(--border-thick));
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .person-picker__option:disabled {

@@ -179,10 +179,11 @@ export function PublishDialog({
       title="Publish the reveal?"
       initialFocusId="publish-cancel"
       onClose={onClose}
+      closeDisabled={busy}
       busy={busy}
       footer={
         <>
-          <Button id="publish-cancel" variant="secondary" onClick={onClose}>
+          <Button id="publish-cancel" variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FillInLauncher } from "./FillInLauncher";
 import type { FillInReview } from "./types";
 import { formatInstant, formatZonedField, nowSecs } from "./format";
@@ -127,5 +127,38 @@ describe("FillInLauncher", () => {
       target: { value: formatZonedField(deadlineAt - 3_600) },
     });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("the fill-in request cannot be dismissed while it runs", () => {
+  it("stays open until the offer settles", async () => {
+    let finish: () => void = () => undefined;
+    const onClose = vi.fn();
+    const onOffer = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(
+      <FillInLauncher
+        target={{ trackCode: "SP6SB8", roundNo: 3 }}
+        flow="host_appoints"
+        editWindowHours={24}
+        claimWindowHours={6}
+        onLoadReview={vi.fn().mockResolvedValue(review)}
+        onOffer={onOffer}
+        onStartList={vi.fn()}
+        onClose={onClose}
+        onPassUnchanged={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Offer to Tove" }));
+    expect(onOffer).toHaveBeenCalledWith("p1", undefined);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("dialog", { name: "Assign a fill-in" })).toBeInTheDocument();
+    await act(async () => finish());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 });

@@ -391,7 +391,13 @@ export const pendingFields: readonly { file: string; count: number; reason: stri
  * render, so the scan cannot read it here; the count is pinned so an added one
  * fails until it is recorded.
  */
-export const dynamicFields: readonly { file: string; count: number; reason: string }[] = [];
+export const dynamicFields: readonly { file: string; count: number; reason: string }[] = [
+  {
+    file: "views/Setup.tsx",
+    count: 1,
+    reason: "One NumberInput helper forwards the static field id of every number field.",
+  },
+];
 
 /** Files that the provenance scan reads. */
 export const scannedFiles: readonly string[] = [

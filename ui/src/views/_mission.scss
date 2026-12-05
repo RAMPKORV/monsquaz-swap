@@ -141,6 +141,11 @@
   border-left: var(--border-hairline) solid var(--line);
 }
 
+/* A step title is a card heading, not a browser h2 (visual review, cycle 6). */
+.setup-steps h2 {
+  font-size: var(--text-lg);
+}
+
 .setup-steps li:first-child {
   padding-left: 0;
   border-left: 0;

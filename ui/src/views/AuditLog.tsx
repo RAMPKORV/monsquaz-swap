@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AuditEntry } from "../types";
 import { Button, Dialog, EmptyState, NoEventState, PageHeader, Skeleton } from "../components";
 import { Icon } from "../icons";
@@ -44,14 +44,23 @@ export function actionFilter(action: string): string {
 export function AuditLogView({
   entries: stored,
   total = stored.length,
+  query: controlledQuery,
+  onQueryChange,
+  onSearch,
+  searching = false,
   hasEvent,
   timezone,
   onExport,
   onNavigate,
 }: {
   entries: AuditEntry[];
-  /** The true number of entries, which can be more than this page. */
+  /** The true number of entries, or of matches while a search runs. */
   total?: number;
+  /** The host searches the full log on the server, not this page. */
+  query?: string;
+  onQueryChange?: (query: string) => void;
+  onSearch?: (query: string) => void;
+  searching?: boolean;
   hasEvent: boolean;
   timezone: string;
   onExport: () => void;
@@ -59,12 +68,34 @@ export function AuditLogView({
 }) {
   const names = useTrackNames();
   const entries = useMemo(() => stored.map((entry) => maskEntry(names, entry)), [names, stored]);
-  const [query, setQuery] = useState("");
+  const [ownQuery, setOwnQuery] = useState("");
+  const query = controlledQuery ?? ownQuery;
+  const setQuery = (value: string) => {
+    if (controlledQuery === undefined) {
+      setOwnQuery(value);
+    }
+    onQueryChange?.(value);
+  };
   const [action, setAction] = useState("all");
   const [openEntry, setOpenEntry] = useState<AuditEntry | null>(null);
   // One tab stop for the whole list. Arrow Up and Down move between rows, so
   // 5,000 entries are not 5,000 tab stops (MSW-300).
   const [focusedRow, setFocusedRow] = useState(0);
+  // Start a server search only after the host stops typing. The ref keeps a
+  // parent re-render from cancelling the pending timer.
+  const onSearchRef = useRef(onSearch);
+  useEffect(() => {
+    onSearchRef.current = onSearch;
+  }, [onSearch]);
+  const searchedQuery = useRef(query);
+  useEffect(() => {
+    if (!onSearchRef.current || searchedQuery.current === query) {
+      return;
+    }
+    searchedQuery.current = query;
+    const timer = window.setTimeout(() => onSearchRef.current?.(query), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   const ordered = useMemo(
     () => [...entries].sort((left, right) => (right.atSeconds ?? 0) - (left.atSeconds ?? 0)),
@@ -180,6 +211,7 @@ export function AuditLogView({
             <p className="filter-count" role="status">
               {filtered.length} of {total} entries
               {total > entries.length ? ` · loaded ${entries.length}` : ""}
+              {searching && query.trim() ? " · searching the full log…" : ""}
             </p>
           </section>
 

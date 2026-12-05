@@ -419,6 +419,7 @@ export async function clearBotSetup(): Promise<HostSettings> {
 export async function loadAuditLog(
   scenario: Scenario,
   beforeId?: number | null,
+  query?: string,
 ): Promise<AuditPage> {
   if (scenario === "loading") {
     return forceLoading<AuditPage>();
@@ -428,7 +429,22 @@ export async function loadAuditLog(
   }
   if (isDemoMode()) {
     await pause(180);
-    const entries = await demoAuditLog(scenario);
+    const all = await demoAuditLog(scenario);
+    const needle = query?.trim().toLowerCase() ?? "";
+    const entries = needle
+      ? all.filter((entry) =>
+          [
+            roundWords(entry.actor),
+            entry.action,
+            roundWords(entry.subject),
+            roundWords(entry.reason),
+            entry.code,
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(needle),
+        )
+      : all;
     return {
       entries,
       hasMore: false,
@@ -436,7 +452,10 @@ export async function loadAuditLog(
       nextBeforeId: null,
     };
   }
-  return invoke<AuditPage>("host_audit_log", beforeId == null ? {} : { beforeId });
+  return invoke<AuditPage>(
+    "host_audit_log",
+    query?.trim() ? { beforeId: beforeId ?? null, query } : beforeId == null ? {} : { beforeId },
+  );
 }
 
 /** Every entry, for the CSV export. The view itself loads pages. */

@@ -35,10 +35,6 @@
   transform: rotate(180deg);
 }
 
-.advanced-settings .form-grid {
-  margin-top: var(--space-3);
-}
-
 .field-help--danger {
   color: var(--danger);
 }
@@ -55,6 +51,28 @@
 
 .advanced-settings > summary + * {
   margin-top: var(--space-2);
+}
+
+.advanced-settings__body > * {
+  margin-block: 0;
+}
+
+.advanced-settings__body > .wizard-grid,
+.advanced-settings__body > .form-grid {
+  margin-top: 0;
+}
+
+/* One stack owns the spacing inside Advanced. Every section gap is the same
+   rhythm step, and the block-rhythm gate fails a heading with less than the
+   standard step above it. */
+.advanced-settings__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.advanced-settings__body > h3 {
+  margin: 0;
 }
 
 /* A fieldset body follows the card rhythm. */

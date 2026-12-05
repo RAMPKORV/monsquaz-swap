@@ -155,7 +155,8 @@
     "rule-self-test": {
       "status": "locked",
       "description": "Each fixture page in design/pages.json must produce the result its fixture field names. The overlap rule is proven on every run: overlap-fail must report a collision and overlap-pass must report none."
-    },    "pink-scope": {
+    },
+    "pink-scope": {
       "status": "locked",
       "description": "The --brand-pink tokens may appear only in rules whose selectors contain .brand or .reveal. Token definitions are allowed."
     },
@@ -251,7 +252,9 @@
       "containers": [
         "main.content",
         "main.content > .view",
-        ".card"
+        ".card",
+        ".advanced-settings",
+        ".advanced-settings__body"
       ],
       "banner": [
         ".banner",

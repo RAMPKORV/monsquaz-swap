@@ -157,6 +157,13 @@ export function RevealView({
   // One tab stop for the album: the arrow keys move between tracks.
   const [albumFocus, setAlbumFocus] = useState(0);
   const albumItems = useRef<(HTMLButtonElement | null)[]>([]);
+  // The author and the body belong to one track. A new track starts blank and
+  // on the host, so a comment never lands on the wrong person.
+  function resetCommentDraft() {
+    setCommentBody("");
+    setCommentKind("comment");
+    setCommentAuthor(HOST_COMMENT_AUTHOR);
+  }
   const focusAlbum = (index: number) => {
     const next = Math.max(0, Math.min(index, data.album.length - 1));
     setAlbumFocus(next);
@@ -164,6 +171,7 @@ export function RevealView({
     const track = data.album[next];
     if (track) {
       setSelectedCode(track.trackCode);
+      resetCommentDraft();
     }
   };
   const [confirmStreamOff, setConfirmStreamOff] = useState(false);
@@ -259,6 +267,9 @@ export function RevealView({
   const commentChoices = (trackPeople.length > 0 ? trackPeople : people).filter(
     (person) => person.id !== HOST_COMMENT_AUTHOR,
   );
+  const commentAuthorValid =
+    commentAuthor === HOST_COMMENT_AUTHOR ||
+    commentChoices.some((person) => person.id === commentAuthor);
   const previewOnly = !data.published;
   const blockedTurns = publishBlocked.filter((blocked) => blocked.trackCode !== null).length;
   // D-124: a queue blocker names one track still out, so the count is the
@@ -281,6 +292,8 @@ export function RevealView({
 
   useEffect(() => {
     setTitleDraft(selected?.title ?? "");
+    setCommentAuthor(HOST_COMMENT_AUTHOR);
+    setCommentBody("");
   }, [selected?.trackCode, selected?.title]);
 
   useEffect(() => {
@@ -661,6 +674,7 @@ export function RevealView({
                     onClick={() => {
                       setAlbumFocus(index);
                       setSelectedCode(track.trackCode);
+                      resetCommentDraft();
                     }}
                     onKeyDown={(event) => {
                       const step =
@@ -1020,10 +1034,20 @@ export function RevealView({
                       <Button
                         variant="secondary"
                         type="submit"
-                        disabled={commentBody.trim().length === 0 || commentAuthor.length === 0}
+                        disabled={
+                          commentBody.trim().length === 0 ||
+                          commentAuthor.length === 0 ||
+                          !commentAuthorValid
+                        }
+                        describedBy={!commentAuthorValid ? "reveal-comment-author-help" : undefined}
                       >
                         Add comment
                       </Button>
+                      {!commentAuthorValid ? (
+                        <span id="reveal-comment-author-help" className="reveal-tool__hint">
+                          Choose a person on this track, or the host.
+                        </span>
+                      ) : null}
                     </fieldset>
                   </form>
                 </div>
@@ -1052,6 +1076,7 @@ export function RevealView({
               .filter((blocked) => blocked.trackCode)
               .map((blocked) => {
                 const decision = decisionFor(blocked);
+                const extensionLimit = (decision?.extensionsUsed ?? 0) >= 2;
                 return (
                   <li key={blocked.message} className="publish-blocker">
                     <span className="publish-blocker__text">
@@ -1077,6 +1102,10 @@ export function RevealView({
                               onChoose={(hours) => onDecision?.(decision, "extend", hours)}
                               variant="quiet"
                               icon="clock"
+                              disabled={extensionLimit}
+                              help={
+                                extensionLimit ? "A turn can be extended 2 times only." : undefined
+                              }
                             />
                             <Button variant="quiet" onClick={() => setMissTarget(decision)}>
                               Mark missed…

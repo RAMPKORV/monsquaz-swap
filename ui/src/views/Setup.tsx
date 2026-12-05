@@ -102,6 +102,126 @@ function outOfRange(value: number | null, min: number, max: number): boolean {
   return value !== null && (!Number.isInteger(value) || value < min || value > max);
 }
 
+function shownNumber(value: number | null, offset: number, fallback?: number): string {
+  if (value !== null) {
+    return String(value + offset);
+  }
+  return fallback === undefined ? "" : String(fallback);
+}
+
+/**
+ * A number field that keeps the text the host typed (MSW-276, UI review).
+ * The browser gives an empty string while the host clears a field, so the
+ * draft must never be rebuilt from `Number("") || default`. An empty field
+ * stays empty until it loses focus. The value commits when it parses, and a
+ * range clamps only on blur; typing never rewrites the text under the cursor.
+ */
+function NumberInput({
+  id,
+  value,
+  onChange,
+  min,
+  max,
+  field,
+  optional = false,
+  offset = 0,
+  fallback,
+  disabled = false,
+  className = "input",
+  placeholder,
+  describedBy,
+  invalid = false,
+  ariaLabel,
+}: {
+  id: string;
+  value: number | null;
+  onChange: (next: number | null) => void;
+  min: number;
+  max: number;
+  /** The stable data-field name, for scripts and design evidence. */
+  field?: string;
+  /** True when the field can be empty and means null. */
+  optional?: boolean;
+  /** Added to the stored value to show it: the rounds field counts Round 1. */
+  offset?: number;
+  /** A value to show while the stored value is null: the round window. */
+  fallback?: number;
+  disabled?: boolean;
+  className?: string;
+  placeholder?: string;
+  describedBy?: string;
+  invalid?: boolean;
+  ariaLabel?: string;
+}) {
+  const [text, setText] = useState(() => shownNumber(value, offset, fallback));
+  const focused = useRef(false);
+
+  useEffect(() => {
+    if (focused.current) {
+      return;
+    }
+    setText(shownNumber(value, offset, fallback));
+  }, [value, offset, fallback]);
+
+  function commit(raw: string) {
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      if (optional) {
+        onChange(null);
+      }
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (Number.isFinite(parsed)) {
+      onChange(parsed - offset);
+    }
+  }
+
+  function blur() {
+    focused.current = false;
+    const trimmed = text.trim();
+    const parsed = trimmed === "" ? null : Number(trimmed);
+    if (parsed === null || !Number.isFinite(parsed)) {
+      if (optional) {
+        onChange(null);
+        setText(fallback === undefined ? "" : String(fallback));
+      } else {
+        setText(shownNumber(value, offset, fallback));
+      }
+      return;
+    }
+    const high = Math.max(min, max);
+    const display = Math.min(high, Math.max(min, Math.round(parsed)));
+    onChange(display - offset);
+    setText(String(display));
+  }
+
+  return (
+    <input
+      id={id}
+      data-field={field}
+      className={className}
+      type="number"
+      min={min}
+      max={max}
+      disabled={disabled}
+      placeholder={placeholder}
+      value={text}
+      aria-label={ariaLabel}
+      aria-describedby={describedBy}
+      aria-invalid={invalid || undefined}
+      onFocus={() => {
+        focused.current = true;
+      }}
+      onBlur={blur}
+      onChange={(event) => {
+        setText(event.target.value);
+        commit(event.target.value);
+      }}
+    />
+  );
+}
+
 /**
  * The most editing rounds the event can hold: the other seeded tracks, and the
  * participation limit. A strict event edits every track in every round.
@@ -241,7 +361,7 @@ export function SetupView({
   onAction: (label: string) => void;
   /** A refusal or a failure from the last save (MSW-202). */
   problem?: string | null;
-  onCreate: (draft: EventDraft) => void;
+  onCreate: (draft: EventDraft) => void | Promise<unknown>;
   onSave: (draft: EventDraft) => void;
 }) {
   const editing = data.event !== null;
@@ -274,6 +394,10 @@ export function SetupView({
       firstStep.current = false;
       return;
     }
+    // A step is a new page position. Move the heading into view first, then
+    // give it focus without a second scroll, so the focused control is on
+    // screen (UI review, step-change focus).
+    titleRef.current?.scrollIntoView?.({ block: "start" });
     titleRef.current?.focus({ preventScroll: true });
   }, [step]);
 
@@ -299,15 +423,60 @@ export function SetupView({
   const queueStarted =
     draft.mode === "Queue" && (data.event?.stage === "Active" || data.event?.stage === "Paused");
 
+  // A queue draft that starts with no reminder already means "No reminder".
+  // The 6-hour default only applies when a classic draft first enters Queue.
+  const reminderTouched = useRef(draft.mode === "Queue");
+  const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (!data.locked) {
       window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
     }
   }, [draft, draftKey, data.locked]);
 
-  function startAnotherEvent() {
-    window.sessionStorage.removeItem(draftKey);
-    onCreate(draft);
+  async function createEvent() {
+    if (creatingRef.current) {
+      return;
+    }
+    // The draft stays until the create succeeds. A failure keeps the form and
+    // the values, so the host can change one field and send it again.
+    creatingRef.current = true;
+    setCreating(true);
+    try {
+      await onCreate(draft);
+      window.setTimeout(() => {
+        if (!mounted.current) {
+          window.sessionStorage.removeItem(draftKey);
+        }
+      }, 0);
+    } catch {
+      // The parent shows the error. Keep the form and the draft.
+    } finally {
+      creatingRef.current = false;
+      if (mounted.current) {
+        setCreating(false);
+      }
+    }
+  }
+
+  function changeMode(mode: EventDraft["mode"]) {
+    update("mode", mode);
+    if (mode === "Queue" && draft.claimReminderHours === null && !reminderTouched.current) {
+      update("claimReminderHours", 6);
+    }
+  }
+
+  function changeReminder(value: number | null) {
+    reminderTouched.current = true;
+    update("claimReminderHours", value);
   }
 
   useEffect(() => {
@@ -323,11 +492,31 @@ export function SetupView({
 
   function update<K extends keyof EventDraft>(key: K, value: EventDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
+    // A refused value lives in Advanced. Open the disclosure that holds it in
+    // the same event, so the host sees the field and the sentence together.
+    if (!locked && shapeFailureOf({ ...draft, [key]: value }) !== null) {
+      setAdvancedOpen(true);
+    }
   }
 
   // The app derives the editing rounds from the seeded tracks: one round per
   // other track. A stored cap wins, and the field stays editable.
   const derivedRounds = data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
+  // One test for every field that Advanced holds, used both to open the
+  // disclosure and to describe the shape line.
+  function shapeFailureOf(next: EventDraft): string | null {
+    if (locked) {
+      return null;
+    }
+    return (
+      roundsFailure(next, data.minExchangeRounds, derivedRounds) ??
+      claimCapFailure(next) ??
+      groupsFailure(next) ??
+      timingFailure(next) ??
+      claimReminderFailure(next) ??
+      (releaseTimeInvalid(next) ? RELEASE_FAILURE : null)
+    );
+  }
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
   const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds, derivedRounds);
@@ -339,6 +528,13 @@ export function SetupView({
       claimCapFailure(draft) ??
       groupsFailure(draft) ??
       timingFailure(draft));
+  const shapeFailure = shapeFailureOf(draft);
+  const [advancedOpen, setAdvancedOpen] = useState(
+    () =>
+      locked ||
+      shapeFailure !== null ||
+      new URLSearchParams(window.location.search).get("advanced") === "1",
+  );
   const nameMissing = draft.name.trim().length === 0;
   const isLast = locked || step === steps.length - 1;
   // A refused round length belongs at its field, where the fix is.
@@ -463,6 +659,8 @@ export function SetupView({
           <CreateStartStep
             draft={draft}
             update={update}
+            onModeChange={changeMode}
+            onReminderChange={changeReminder}
             timezone={timezone}
             minExchangeRounds={data.minExchangeRounds}
             derivedRounds={derivedRounds}
@@ -471,6 +669,8 @@ export function SetupView({
             tracks={data.event?.tracks ?? null}
             maxMib={data.maxFileMib}
             lock={lock}
+            advancedOpen={advancedOpen}
+            onAdvancedToggle={setAdvancedOpen}
           />
         ) : (
           <CreateReviewStep
@@ -517,11 +717,11 @@ export function SetupView({
                   variant="primary"
                   actionId={editing ? "save-event-settings" : "create-event"}
                   icon="check"
-                  onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
-                  disabled={saveDisabled}
+                  onClick={() => (editing ? onSave(draft) : void createEvent())}
+                  disabled={saveDisabled || creating}
                   describedBy={blocker ? "wizard-blocker" : undefined}
                 >
-                  {editing ? "Save changes" : "Create event"}
+                  {creating ? "Creating…" : editing ? "Save changes" : "Create event"}
                 </Button>
               ) : (
                 <Button
@@ -529,7 +729,7 @@ export function SetupView({
                   actionId="continue-setup"
                   icon="arrow-right"
                   onClick={() => setStep(1)}
-                  disabled={Boolean(blocker)}
+                  disabled={Boolean(blocker) || creating}
                   describedBy={blocker ? "wizard-blocker" : undefined}
                 >
                   Review settings
@@ -579,20 +779,18 @@ function LockedRoundWindow({
         help={lengthHelp}
       >
         <div className="number-control">
-          <input
+          <NumberInput
             id="locked-round-window"
-            data-field="locked-round-window"
-            aria-describedby={
-              lengthFailure ? "locked-round-help locked-round-window-error" : "locked-round-help"
-            }
-            aria-invalid={lengthFailure ? true : undefined}
-            className="input"
-            type="number"
+            field="locked-round-window"
+            value={draft.roundWindowHours}
             min={minHours}
             max={maxHours}
             disabled={!lengthEditable}
-            value={draft.roundWindowHours}
-            onChange={(event) => update("roundWindowHours", Number(event.target.value) || minHours)}
+            describedBy={
+              lengthFailure ? "locked-round-help locked-round-window-error" : "locked-round-help"
+            }
+            invalid={Boolean(lengthFailure)}
+            onChange={(next) => update("roundWindowHours", next ?? minHours)}
           />
           <span>hours</span>
         </div>
@@ -705,10 +903,12 @@ function NameField({
 function ModeField({
   draft,
   update,
+  onModeChange,
   disabled = false,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  onModeChange?: (mode: EventDraft["mode"]) => void;
   disabled?: boolean;
 }) {
   return (
@@ -729,9 +929,10 @@ function ModeField({
               value={mode}
               checked={draft.mode === mode}
               onChange={() => {
-                update("mode", mode);
-                if (mode === "Queue" && draft.claimReminderHours === null) {
-                  update("claimReminderHours", 6);
+                if (onModeChange) {
+                  onModeChange(mode);
+                } else {
+                  update("mode", mode);
                 }
               }}
             />
@@ -807,18 +1008,14 @@ function TurnRulesFields({
             help="Hours after the deadline."
           >
             <div className="number-control">
-              <input
+              <NumberInput
                 id="auto-skip-hours"
-                data-field="auto-skip-hours"
-                className="input"
-                type="number"
+                field="auto-skip-hours"
+                value={grace}
                 min={1}
                 max={168}
-                aria-describedby="auto-skip-help"
-                value={grace}
-                onChange={(event) =>
-                  update("autoSkipGraceHours", Math.max(1, Number(event.target.value) || 1))
-                }
+                describedBy="auto-skip-help"
+                onChange={(next) => update("autoSkipGraceHours", next ?? 1)}
               />
               <span>hours</span>
             </div>
@@ -833,6 +1030,8 @@ function TurnRulesFields({
 function BasicsFields({
   draft,
   update,
+  onModeChange,
+  onReminderChange,
   timezone,
   minExchangeRounds,
   derivedRounds,
@@ -844,6 +1043,8 @@ function BasicsFields({
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  onModeChange: (mode: EventDraft["mode"]) => void;
+  onReminderChange: (value: number | null) => void;
   /** False where the page already shows the mode choice above. */
   showMode?: boolean;
   /** D-122: a locked event shows the same fields; only the open ones change. */
@@ -879,7 +1080,9 @@ function BasicsFields({
           : "custom";
   return (
     <div className="wizard-grid">
-      {showMode ? <ModeField draft={draft} update={update} disabled={locked} /> : null}
+      {showMode ? (
+        <ModeField draft={draft} update={update} onModeChange={onModeChange} disabled={locked} />
+      ) : null}
 
       <fieldset className="form-grid form-grid--pairs" disabled={locked}>
         {draft.mode !== "Queue" ? (
@@ -893,22 +1096,20 @@ function BasicsFields({
                 : `Leave it empty for ${countOf(derivedRounds + 1, "round")}, one per track. Enter 2 to ${roundsLimit(draft, derivedRounds) + 1} to set a maximum.`
             }
           >
-            <input
+            <NumberInput
               id="rounds"
-              data-field="rounds"
-              aria-describedby={roundsMessage ? "rounds-help rounds-error" : "rounds-help"}
-              aria-invalid={roundsMessage ? true : undefined}
-              className="input"
-              type="number"
+              field="rounds"
+              value={draft.rounds}
+              offset={1}
+              optional
               min={2}
               max={roundsLimit(draft, derivedRounds) + 1}
-              value={draft.rounds === null ? "" : draft.rounds + 1}
               placeholder={
                 derivedRounds === null ? "Follows the participants" : String(derivedRounds + 1)
               }
-              onChange={(event) =>
-                update("rounds", event.target.value ? Number(event.target.value) - 1 : null)
-              }
+              describedBy={roundsMessage ? "rounds-help rounds-error" : "rounds-help"}
+              invalid={Boolean(roundsMessage)}
+              onChange={(next) => update("rounds", next)}
             />
             {roundsMessage ? (
               <div className="field-error" id="rounds-error" role="alert">
@@ -1022,23 +1223,19 @@ function BasicsFields({
                 help="Hours to claim an offer before the bot moves to the next person."
               >
                 <div className="number-control">
-                  <input
+                  <NumberInput
                     id="fill-in-claim-window"
-                    data-field="fill-in-claim-window"
-                    aria-describedby={
+                    field="fill-in-claim-window"
+                    value={draft.fillInClaimWindowHours}
+                    min={1}
+                    max={48}
+                    describedBy={
                       fillInClaimWindowError
                         ? "fill-in-claim-window-help fill-in-claim-window-error"
                         : "fill-in-claim-window-help"
                     }
-                    aria-invalid={fillInClaimWindowError ? true : undefined}
-                    className="input"
-                    type="number"
-                    min={1}
-                    max={48}
-                    value={draft.fillInClaimWindowHours}
-                    onChange={(event) =>
-                      update("fillInClaimWindowHours", Number(event.target.value) || 6)
-                    }
+                    invalid={Boolean(fillInClaimWindowError)}
+                    onChange={(next) => update("fillInClaimWindowHours", next ?? 6)}
                   />
                   <span>hours</span>
                 </div>
@@ -1055,23 +1252,19 @@ function BasicsFields({
                 help="Hours to edit after an offer is claimed."
               >
                 <div className="number-control">
-                  <input
+                  <NumberInput
                     id="fill-in-window"
-                    data-field="fill-in-window"
-                    aria-describedby={
+                    field="fill-in-window"
+                    value={draft.fillInWindowHours}
+                    min={1}
+                    max={336}
+                    describedBy={
                       fillInWindowError
                         ? "fill-in-window-help fill-in-window-error"
                         : "fill-in-window-help"
                     }
-                    aria-invalid={fillInWindowError ? true : undefined}
-                    className="input"
-                    type="number"
-                    min={1}
-                    max={336}
-                    value={draft.fillInWindowHours}
-                    onChange={(event) =>
-                      update("fillInWindowHours", Number(event.target.value) || 24)
-                    }
+                    invalid={Boolean(fillInWindowError)}
+                    onChange={(next) => update("fillInWindowHours", next ?? 24)}
                   />
                   <span>hours</span>
                 </div>
@@ -1089,140 +1282,126 @@ function BasicsFields({
         <summary>
           <Icon name="chevron-down" size={16} /> Advanced timing
         </summary>
-        {locked ? null : (
-          <p className="field-help">Change these only when the group needs a different rhythm.</p>
-        )}
-        <div className="form-grid">
-          {draft.mode === "Queue" ? (
-            <Field
-              label="Claim window"
-              htmlFor="claim-window"
-              helpId="claim-help"
-              help="Time to accept an offer, in hours, before the track returns to the queue."
-            >
-              <div className="number-control">
-                <input
-                  id="claim-window"
-                  data-field="claim-window"
-                  aria-describedby={
-                    claimWindowError ? "claim-help claim-window-error" : "claim-help"
-                  }
-                  aria-invalid={claimWindowError ? true : undefined}
-                  className="input"
-                  type="number"
-                  min={1}
-                  max={48}
-                  disabled={Boolean(lock) && !lock!.editable.has("claim_window")}
-                  value={draft.claimWindowHours}
-                  onChange={(event) => update("claimWindowHours", Number(event.target.value) || 1)}
-                />
-                <span>hours</span>
-              </div>
-              {claimWindowError ? (
-                <div className="field-error" id="claim-window-error" role="alert">
-                  {claimWindowError}
-                </div>
-              ) : null}
-            </Field>
-          ) : null}
-          {lock ? (
-            <LockedRoundWindow draft={draft} update={update} lock={lock} />
-          ) : (
-            <Field
-              label={draft.mode === "Queue" ? "Edit window" : "Round window"}
-              htmlFor="round-window"
-              helpId="round-help"
-              help={
-                draft.mode === "Queue"
-                  ? "Hours to edit and submit after the person claims a track."
-                  : "Hours from when the round opens. The whole round shares one deadline, and everyone editing sees it."
-              }
-            >
-              <div className="number-control">
-                <input
-                  id="round-window"
-                  data-field="round-window"
-                  aria-describedby={
-                    roundWindowError ? "round-help round-window-error" : "round-help"
-                  }
-                  aria-invalid={roundWindowError ? true : undefined}
-                  className="input"
-                  type="number"
-                  min={12}
-                  max={336}
-                  value={draft.roundWindowHours}
-                  onChange={(event) => update("roundWindowHours", Number(event.target.value) || 12)}
-                />
-                <span>hours</span>
-              </div>
-              {roundWindowError ? (
-                <div className="field-error" id="round-window-error" role="alert">
-                  {roundWindowError}
-                </div>
-              ) : null}
-            </Field>
+        <div className="advanced-settings__body">
+          {locked ? null : (
+            <p className="field-help">Change these only when the group needs a different rhythm.</p>
           )}
-          {draft.mode !== "Queue" ? (
-            // D-118: the last round can run longer, for the final mix.
-            <Field
-              label="Final round length"
-              htmlFor="final-round-window"
-              helpId="final-round-help"
-              help={
-                lock
-                  ? "Hours for the last round. Leave it empty to use the round window. Once the final round opens, its deadline stays."
-                  : "Hours for the last round. Leave it the same as the round window for equal rounds."
-              }
-            >
-              <div className="number-control">
-                {lock ? (
-                  // Empty follows the round window. Once the final round
-                  // opens, its deadline stays.
-                  <input
-                    id="final-round-window"
-                    data-field="final-round-window"
-                    aria-describedby="final-round-help"
-                    className="input"
-                    type="number"
+          <div className="form-grid">
+            {draft.mode === "Queue" ? (
+              <Field
+                label="Claim window"
+                htmlFor="claim-window"
+                helpId="claim-help"
+                help="Time to accept an offer, in hours, before the track returns to the queue."
+              >
+                <div className="number-control">
+                  <NumberInput
+                    id="claim-window"
+                    field="claim-window"
+                    value={draft.claimWindowHours}
+                    min={1}
+                    max={48}
+                    disabled={Boolean(lock) && !lock!.editable.has("claim_window")}
+                    describedBy={claimWindowError ? "claim-help claim-window-error" : "claim-help"}
+                    invalid={Boolean(claimWindowError)}
+                    onChange={(next) => update("claimWindowHours", next ?? 1)}
+                  />
+                  <span>hours</span>
+                </div>
+                {claimWindowError ? (
+                  <div className="field-error" id="claim-window-error" role="alert">
+                    {claimWindowError}
+                  </div>
+                ) : null}
+              </Field>
+            ) : null}
+            {lock ? (
+              <LockedRoundWindow draft={draft} update={update} lock={lock} />
+            ) : (
+              <Field
+                label={draft.mode === "Queue" ? "Edit window" : "Round window"}
+                htmlFor="round-window"
+                helpId="round-help"
+                help={
+                  draft.mode === "Queue"
+                    ? "Hours to edit and submit after the person claims a track."
+                    : "Hours from when the round opens. The whole round shares one deadline, and everyone editing sees it."
+                }
+              >
+                <div className="number-control">
+                  <NumberInput
+                    id="round-window"
+                    field="round-window"
+                    value={draft.roundWindowHours}
                     min={12}
                     max={336}
-                    disabled={!lock.editable.has("final_round_length")}
-                    placeholder={String(draft.roundWindowHours)}
-                    value={draft.finalRoundWindowHours ?? ""}
-                    onChange={(event) =>
-                      update(
-                        "finalRoundWindowHours",
-                        event.target.value === "" ? null : Number(event.target.value) || 12,
-                      )
-                    }
+                    describedBy={roundWindowError ? "round-help round-window-error" : "round-help"}
+                    invalid={Boolean(roundWindowError)}
+                    onChange={(next) => update("roundWindowHours", next ?? 12)}
                   />
-                ) : (
-                  <input
-                    id="final-round-window"
-                    data-field="final-round-window"
-                    aria-describedby="final-round-help"
-                    className="input"
-                    type="number"
-                    min={12}
-                    max={336}
-                    value={draft.finalRoundWindowHours ?? draft.roundWindowHours}
-                    onChange={(event) =>
-                      update("finalRoundWindowHours", Number(event.target.value) || 12)
-                    }
-                  />
-                )}
-                <span>hours</span>
-              </div>
-            </Field>
-          ) : null}
+                  <span>hours</span>
+                </div>
+                {roundWindowError ? (
+                  <div className="field-error" id="round-window-error" role="alert">
+                    {roundWindowError}
+                  </div>
+                ) : null}
+              </Field>
+            )}
+            {draft.mode !== "Queue" ? (
+              // D-118: the last round can run longer, for the final mix.
+              <Field
+                label="Final round length"
+                htmlFor="final-round-window"
+                helpId="final-round-help"
+                help={
+                  lock
+                    ? "Hours for the last round. Leave it empty to use the round window. Once the final round opens, its deadline stays."
+                    : "Hours for the last round. Leave it the same as the round window for equal rounds."
+                }
+              >
+                <div className="number-control">
+                  {lock ? (
+                    // Empty follows the round window. Once the final round
+                    // opens, its deadline stays.
+                    <NumberInput
+                      id="final-round-window"
+                      field="final-round-window"
+                      value={draft.finalRoundWindowHours ?? null}
+                      optional
+                      min={12}
+                      max={336}
+                      disabled={!lock.editable.has("final_round_length")}
+                      placeholder={String(draft.roundWindowHours)}
+                      describedBy="final-round-help"
+                      onChange={(next) => update("finalRoundWindowHours", next)}
+                    />
+                  ) : (
+                    <NumberInput
+                      id="final-round-window"
+                      field="final-round-window"
+                      value={draft.finalRoundWindowHours ?? null}
+                      optional
+                      min={12}
+                      max={336}
+                      fallback={draft.roundWindowHours}
+                      describedBy="final-round-help"
+                      onChange={(next) => update("finalRoundWindowHours", next)}
+                    />
+                  )}
+                  <span>hours</span>
+                </div>
+              </Field>
+            ) : null}
+          </div>
+          <TurnRulesFields
+            draft={draft}
+            update={update}
+            disabled={
+              locked && !(lock!.editable.has("extension_policy") || lock!.editable.has("auto_skip"))
+            }
+          />
         </div>
-        <TurnRulesFields
-          draft={draft}
-          update={update}
-          disabled={
-            locked && !(lock!.editable.has("extension_policy") || lock!.editable.has("auto_skip"))
-          }
-        />
       </details>
       {draft.mode === "Queue" ? (
         <fieldset className="form-grid" id="queue-settings" disabled={locked}>
@@ -1247,25 +1426,19 @@ function BasicsFields({
                   })
             } Enter 1 to 40.`}
           >
-            <input
+            <NumberInput
               id="queue-claims"
-              data-field="queue-claims"
-              className="input"
-              type="number"
+              field="queue-claims"
+              value={draft.queueClaimsPerParticipant}
+              optional
               min={1}
               max={40}
-              aria-describedby={
+              placeholder="From the participants"
+              describedBy={
                 claimCapError ? "queue-claims-help queue-claims-error" : "queue-claims-help"
               }
-              aria-invalid={claimCapError ? true : undefined}
-              value={draft.queueClaimsPerParticipant ?? ""}
-              placeholder="From the participants"
-              onChange={(event) =>
-                update(
-                  "queueClaimsPerParticipant",
-                  event.target.value ? Number(event.target.value) : null,
-                )
-              }
+              invalid={Boolean(claimCapError)}
+              onChange={(next) => update("queueClaimsPerParticipant", next)}
             />
             {claimCapError ? (
               <div className="field-error" id="queue-claims-error" role="alert">
@@ -1330,8 +1503,7 @@ function BasicsFields({
               value={reminderMode}
               onChange={(event) => {
                 const value = event.target.value;
-                update(
-                  "claimReminderHours",
+                onReminderChange(
                   value === "none"
                     ? null
                     : value === "6"
@@ -1351,20 +1523,16 @@ function BasicsFields({
             </select>
             {reminderMode === "custom" ? (
               <div className="number-control">
-                <input
+                <NumberInput
                   id="queue-claim-reminder-custom"
-                  data-field="queue-claim-reminder-custom"
-                  aria-label="Custom claim reminder hours"
-                  aria-describedby={reminderFailure ? "queue-claim-reminder-error" : undefined}
-                  aria-invalid={reminderFailure ? true : undefined}
-                  className="input"
-                  type="number"
-                  min={1}
-                  max={draft.claimWindowHours - 1}
+                  field="queue-claim-reminder-custom"
                   value={draft.claimReminderHours ?? 18}
-                  onChange={(event) =>
-                    update("claimReminderHours", Number(event.target.value) || 1)
-                  }
+                  min={1}
+                  max={Math.max(1, draft.claimWindowHours - 1)}
+                  ariaLabel="Custom claim reminder hours"
+                  describedBy={reminderFailure ? "queue-claim-reminder-error" : undefined}
+                  invalid={Boolean(reminderFailure)}
+                  onChange={(next) => onReminderChange(next ?? 1)}
                 />
                 <span>hours</span>
               </div>
@@ -1389,6 +1557,8 @@ function BasicsFields({
 function CreateStartStep({
   draft,
   update,
+  onModeChange,
+  onReminderChange,
   timezone,
   minExchangeRounds,
   derivedRounds,
@@ -1397,9 +1567,13 @@ function CreateStartStep({
   tracks,
   maxMib,
   lock,
+  advancedOpen,
+  onAdvancedToggle,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  onModeChange: (mode: EventDraft["mode"]) => void;
+  onReminderChange: (value: number | null) => void;
   timezone?: string;
   minExchangeRounds: number;
   derivedRounds: number | null;
@@ -1408,6 +1582,8 @@ function CreateStartStep({
   tracks: number | null;
   maxMib: number;
   lock?: SetupLock;
+  advancedOpen: boolean;
+  onAdvancedToggle: (open: boolean) => void;
 }) {
   const locked = lock !== undefined;
   const shapeFailure = locked
@@ -1419,13 +1595,12 @@ function CreateStartStep({
       timingFailure(draft) ??
       claimReminderFailure(draft) ??
       (releaseTimeInvalid(draft) ? RELEASE_FAILURE : null));
-  const shapeError = shapeFailure !== null;
 
   return (
     <div className="wizard-grid">
       <NameField draft={draft} update={update} disabled={locked} />
 
-      <ModeField draft={draft} update={update} disabled={locked} />
+      <ModeField draft={draft} update={update} onModeChange={onModeChange} disabled={locked} />
 
       <p className="field-help" aria-live="polite" id="event-shape">
         {shapeFailure ? "Fix the field marked in Advanced." : shapeSummary(draft)}
@@ -1433,48 +1608,51 @@ function CreateStartStep({
 
       <details
         className="advanced-settings"
-        open={
-          shapeError ||
-          locked ||
-          new URLSearchParams(window.location.search).get("advanced") === "1"
-            ? true
-            : undefined
-        }
+        open={locked || advancedOpen}
+        onToggle={(event) => {
+          if (!locked) {
+            onAdvancedToggle(event.currentTarget.open);
+          }
+        }}
       >
         <summary>
           <Icon name="chevron-down" size={16} /> Advanced
         </summary>
-        {locked ? null : (
-          <p className="field-help">
-            Keep the defaults for a normal event. Open this to change the rounds, the pack, the
-            groups, and the timing.
-          </p>
-        )}
-        <BasicsFields
-          draft={draft}
-          update={update}
-          showMode={false}
-          timezone={timezone}
-          minExchangeRounds={minExchangeRounds}
-          derivedRounds={derivedRounds}
-          roundsProblem={roundsProblem}
-          people={people}
-          tracks={tracks}
-          lock={lock}
-        />
-        <h3>Starter pack and files</h3>
-        <FilesStep maxMib={maxMib} mode={draft.mode} />
-        <h3>Groups</h3>
-        {draft.mode === "Queue" ? (
-          <p className="field-help">
-            The queue has no rounds and no groups. The claim window, edit window, claim cap, and
-            release time are above.
-          </p>
-        ) : (
-          <fieldset disabled={locked}>
-            <GroupsStep draft={draft} update={update} />
-          </fieldset>
-        )}
+        <div className="advanced-settings__body">
+          {locked ? null : (
+            <p className="field-help">
+              Keep the defaults for a normal event. Open this to change the rounds, the pack, the
+              groups, and the timing.
+            </p>
+          )}
+          <BasicsFields
+            draft={draft}
+            update={update}
+            onModeChange={onModeChange}
+            showMode={false}
+            timezone={timezone}
+            minExchangeRounds={minExchangeRounds}
+            derivedRounds={derivedRounds}
+            roundsProblem={roundsProblem}
+            people={people}
+            tracks={tracks}
+            lock={lock}
+            onReminderChange={onReminderChange}
+          />
+          <h3>Starter pack and files</h3>
+          <FilesStep maxMib={maxMib} mode={draft.mode} />
+          <h3>Groups</h3>
+          {draft.mode === "Queue" ? (
+            <p className="field-help">
+              The queue has no rounds and no groups. The claim window, edit window, claim cap, and
+              release time are above.
+            </p>
+          ) : (
+            <fieldset disabled={locked}>
+              <GroupsStep draft={draft} update={update} />
+            </fieldset>
+          )}
+        </div>
       </details>
     </div>
   );
@@ -1605,21 +1783,19 @@ function GroupsStep({
           }
           helpId="group-count-help"
         >
-          <input
+          <NumberInput
             id="group-count"
-            data-field="group-count"
-            aria-describedby={
-              groupCountError ? "group-count-help group-count-error" : "group-count-help"
-            }
-            aria-invalid={groupCountError ? true : undefined}
-            className="input"
-            type="number"
+            field="group-count"
+            value={draft.groupMode === "Manual" ? draft.groupCount : null}
             min={1}
             max={4}
             disabled={draft.groupMode !== "Manual"}
-            value={draft.groupMode === "Manual" ? draft.groupCount : ""}
+            describedBy={
+              groupCountError ? "group-count-help group-count-error" : "group-count-help"
+            }
+            invalid={Boolean(groupCountError)}
             placeholder={draft.groupMode === "Single group" ? "1" : "From the participants"}
-            onChange={(event) => update("groupCount", Number(event.target.value) || 1)}
+            onChange={(next) => update("groupCount", next ?? 1)}
           />
           {groupCountError ? (
             <div className="field-error" id="group-count-error" role="alert">
@@ -1639,23 +1815,19 @@ function GroupsStep({
                 : "Set from the participants."
           }
         >
-          <input
+          <NumberInput
             id="group-size"
-            data-field="group-size"
-            aria-describedby={
-              groupSizeError ? "group-size-help group-size-error" : "group-size-help"
-            }
-            aria-invalid={groupSizeError ? true : undefined}
-            className="input"
-            type="number"
+            field="group-size"
+            value={draft.groupMode === "Manual" ? draft.groupSize : null}
             min={2}
             max={20}
             disabled={draft.groupMode !== "Manual"}
-            value={draft.groupMode === "Manual" ? draft.groupSize : ""}
+            describedBy={groupSizeError ? "group-size-help group-size-error" : "group-size-help"}
+            invalid={Boolean(groupSizeError)}
             placeholder={
               draft.groupMode === "Single group" ? "All people" : "From the participants"
             }
-            onChange={(event) => update("groupSize", Number(event.target.value) || 2)}
+            onChange={(next) => update("groupSize", next ?? 2)}
           />
           {groupSizeError ? (
             <div className="field-error" id="group-size-error" role="alert">
@@ -1854,7 +2026,9 @@ function ReadinessCheck({
                 : "Optional. You can add it after you create the event."
           }
           // R1 #14: the link names the action and opens the upload itself.
-          action={!packReady && eventExists ? "Upload the starter pack" : undefined}
+          // Only a Draft accepts a pack: the engine refuses an upload in
+          // every other stage, so the page does not offer one.
+          action={!packReady && event?.stage === "Setup" ? "Upload the starter pack" : undefined}
           onAction={onAction}
         />
         {event?.stage === "Setup" ? (
@@ -1980,50 +2154,58 @@ function ReviewExtras({ data, draft }: { data: SetupData; draft: EventDraft }) {
   const packPreview = data.packPreview ?? null;
   return (
     <>
-      <div className="warnings">
-        {data.warnings.map((warning) => (
-          <div className={`warning warning--${warning.tone}`} key={warning.id}>
-            <Icon
-              name={
-                warning.tone === "danger" ? "alert" : warning.tone === "warn" ? "clock" : "check"
-              }
-              size={18}
-            />
-            <div>
-              <span className="visually-hidden">
-                {warning.tone === "danger"
-                  ? "Danger: "
-                  : warning.tone === "warn"
-                    ? "Warning: "
-                    : "Note: "}
-              </span>
-              <strong>{warning.title}</strong>
-              <p>{warning.detail}</p>
+      {data.warnings.length > 0 ? (
+        <div className="warnings">
+          {data.warnings.map((warning) => (
+            <div className={`warning warning--${warning.tone}`} key={warning.id}>
+              <Icon
+                name={
+                  warning.tone === "danger" ? "alert" : warning.tone === "warn" ? "clock" : "check"
+                }
+                size={18}
+              />
+              <div>
+                <span className="visually-hidden">
+                  {warning.tone === "danger"
+                    ? "Danger: "
+                    : warning.tone === "warn"
+                      ? "Warning: "
+                      : "Note: "}
+                </span>
+                <strong>{warning.title}</strong>
+                <p>{warning.detail}</p>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : null}
 
       <details className="advanced-settings review-preview">
         <summary>Preview the join message</summary>
-        <JoinInstructions
-          formats={data.formats}
-          maxMib={data.maxFileMib}
-          preview
-          headingLevel={3}
-          openSchedule={draft.scheduleVisibility === "Open"}
-          exchangeRounds={draft.rounds ?? 0}
-          handoffPolicy={draft.handoffPolicy}
-          mode={draft.mode}
-          hasPack={data.event?.hasPack ?? false}
-        />
+        <div className="advanced-settings__body">
+          <JoinInstructions
+            formats={data.formats}
+            maxMib={data.maxFileMib}
+            preview
+            headingLevel={3}
+            openSchedule={draft.scheduleVisibility === "Open"}
+            exchangeRounds={draft.rounds ?? 0}
+            handoffPolicy={draft.handoffPolicy}
+            mode={draft.mode}
+            hasPack={data.event?.hasPack ?? false}
+          />
+        </div>
       </details>
 
       {packPreview ? (
         <details className="advanced-settings review-preview">
           <summary>{messages.pack.preview}</summary>
-          <p className="field-help">{messages.pack.previewDetail}</p>
-          <pre tabIndex={0}>{packPreview}</pre>
+          <div className="advanced-settings__body">
+            <p className="field-help">{messages.pack.previewDetail}</p>
+            <pre className="preview-text" tabIndex={0}>
+              {packPreview}
+            </pre>
+          </div>
         </details>
       ) : null}
     </>

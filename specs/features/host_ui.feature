@@ -438,6 +438,11 @@ Feature: Host interface
     And the app shows no step list
     And the host reviews the settings and then saves them
 
+  Scenario: Advanced stays open while the host types a maximum
+    Given an event setup with Advanced open
+    When the host types a two-digit maximum rounds value
+    Then Advanced stays open
+
   Scenario: A locked event shows the setup page with read-only fields
     Given an event whose Round 1 is closed
     When the host opens event setup

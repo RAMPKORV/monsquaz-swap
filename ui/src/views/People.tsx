@@ -1,4 +1,12 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import type { AddPersonCheck, MemberOption, NudgeResult, PeopleData, PersonRow } from "../types";
 import {
@@ -92,6 +100,7 @@ export function PeopleView({
   onNudgeNeeding,
   onCheckAddPerson,
   onAddPerson,
+  onRosterChanged,
   onOpenSettings,
   timezone,
   queueStopped = false,
@@ -131,6 +140,8 @@ export function PeopleView({
   onCheckAddPerson?: (userId: string, name: string) => Promise<AddPersonCheck>;
   /** Add a person on their behalf, with an optional seed file. */
   onAddPerson?: (userId: string, name: string, seedPath?: string) => Promise<void>;
+  /** The host changed the roster; keep the shell's copy and totals in step. */
+  onRosterChanged?: (next: PeopleData) => void;
   /** D-125: the blocked row points to the block list in Settings. */
   onOpenSettings?: () => void;
   timezone?: string;
@@ -243,6 +254,10 @@ export function PeopleView({
   const [linkTarget, setLinkTarget] = useState("");
   const [personBusy, setPersonBusy] = useState(false);
   const [personError, setPersonError] = useState<string | null>(null);
+  // A row action runs without a dialog, so its failure stays on that row.
+  const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null);
+  const [leaveBusy, setLeaveBusy] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   // D-113: a track reads as its seed owner, "Mira's seed". The one
   // screen-sharing switch masks every seed owner as "a track".
@@ -375,6 +390,16 @@ export function PeopleView({
     }
   }
 
+  // One close path for the X, Escape, Cancel, and a finished add, so a stale
+  // person or plan check never returns with the dialog.
+  function closeAddPerson() {
+    setAddOpen(false);
+    setPicked(null);
+    setAddCheck(null);
+    setSeedPath(null);
+    setAddError(null);
+  }
+
   // MSW-246: one nudge, then the row says when the next one is allowed.
   async function nudgeOne(row: PersonRow) {
     if (!onNudge || !row.nudge.allowed) {
@@ -503,6 +528,12 @@ export function PeopleView({
   const awayValid =
     Number.isFinite(awayStartAt) && Number.isFinite(awayEndAt) && awayStartAt < awayEndAt;
 
+  // One stable toggle for every row. A new function on each 30 s refresh made
+  // the open menu run its focus setup again and jump back to item one.
+  const toggleMenu = useCallback((id: string) => {
+    setMenuFor((current) => (current === id ? null : id));
+  }, []);
+
   function openAway(row: PersonRow) {
     if (!awayOffered(data.event)) {
       return;
@@ -532,18 +563,21 @@ export function PeopleView({
   async function claimOfferFor(row: PersonRow) {
     setMenuFor(null);
     setPersonBusy(true);
-    setPersonError(null);
+    setRowError(null);
     try {
       const next = await claimForParticipant(row.id);
       setRows(next.rows);
+      onRosterChanged?.(next);
     } catch (error) {
-      setPersonError(
-        typeof error === "string"
-          ? error
-          : error instanceof Error
-            ? error.message
-            : "The offer was not claimed. Try again.",
-      );
+      setRowError({
+        id: row.id,
+        text:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "The offer was not claimed. Try again.",
+      });
     } finally {
       setPersonBusy(false);
     }
@@ -552,7 +586,7 @@ export function PeopleView({
   async function addSeedFor(row: PersonRow) {
     setMenuFor(null);
     setPersonBusy(true);
-    setPersonError(null);
+    setRowError(null);
     try {
       const path = await pickFile();
       if (!path) {
@@ -560,14 +594,17 @@ export function PeopleView({
       }
       const next = await addSeedForParticipant(row.id, path);
       setRows(next.rows);
+      onRosterChanged?.(next);
     } catch (error) {
-      setPersonError(
-        typeof error === "string"
-          ? error
-          : error instanceof Error
-            ? error.message
-            : "The seed was not added. Try again.",
-      );
+      setRowError({
+        id: row.id,
+        text:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "The seed was not added. Try again.",
+      });
     } finally {
       setPersonBusy(false);
     }
@@ -576,18 +613,21 @@ export function PeopleView({
   async function extendFor(row: PersonRow) {
     setMenuFor(null);
     setPersonBusy(true);
-    setPersonError(null);
+    setRowError(null);
     try {
       const next = await extendForParticipant(row.id, 6);
       setRows(next.rows);
+      onRosterChanged?.(next);
     } catch (error) {
-      setPersonError(
-        typeof error === "string"
-          ? error
-          : error instanceof Error
-            ? error.message
-            : "The extension was not requested. Try again.",
-      );
+      setRowError({
+        id: row.id,
+        text:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "The extension was not requested. Try again.",
+      });
     } finally {
       setPersonBusy(false);
     }
@@ -595,19 +635,22 @@ export function PeopleView({
 
   async function skipForParticipantNow(row: PersonRow) {
     setPersonBusy(true);
-    setPersonError(null);
+    setRowError(null);
     try {
       const next = await skipForParticipant(row.id);
       setRows(next.rows);
       setSkipTarget(null);
+      onRosterChanged?.(next);
     } catch (error) {
-      setPersonError(
-        typeof error === "string"
-          ? error
-          : error instanceof Error
-            ? error.message
-            : "The turn was not skipped. Try again.",
-      );
+      setRowError({
+        id: row.id,
+        text:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "The turn was not skipped. Try again.",
+      });
     } finally {
       setPersonBusy(false);
     }
@@ -616,20 +659,58 @@ export function PeopleView({
   async function cancelRestoreAsk(row: PersonRow) {
     setMenuFor(null);
     setPersonBusy(true);
-    setPersonError(null);
+    setRowError(null);
     try {
       const next = await cancelRestoreInvite(row.id);
       setRows(next.rows);
+      onRosterChanged?.(next);
     } catch (error) {
-      setPersonError(
+      setRowError({
+        id: row.id,
+        text:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "The restore ask was not cancelled. Try again.",
+      });
+    } finally {
+      setPersonBusy(false);
+    }
+  }
+
+  async function confirmLeave() {
+    if (!leaveFor || leaveBusy) {
+      return;
+    }
+    const target = leaveFor;
+    setLeaveBusy(true);
+    setLeaveError(null);
+    try {
+      await onLeaveChange?.(target.row.id, target.leave);
+      const holding = target.row.holding;
+      const carry = target.leave && holding ? holding : null;
+      setLeaveFor(null);
+      if (carry) {
+        onCarryFillIn?.({
+          trackCode: carry.trackCode,
+          roundNo: carry.roundNo,
+          holderName: target.row.displayName,
+          holderState: "left the event",
+          deadlineAt:
+            data.event?.round === carry.roundNo ? (data.event.roundDeadlineAt ?? null) : null,
+        });
+      }
+    } catch (error) {
+      setLeaveError(
         typeof error === "string"
           ? error
           : error instanceof Error
             ? error.message
-            : "The restore ask was not cancelled. Try again.",
+            : "The change was not saved. Try again.",
       );
     } finally {
-      setPersonBusy(false);
+      setLeaveBusy(false);
     }
   }
 
@@ -1219,15 +1300,21 @@ export function PeopleView({
                       row={row}
                       timezone={timezone}
                       open={menuFor === row.id}
-                      onToggle={() => setMenuFor(menuFor === row.id ? null : row.id)}
+                      onToggle={toggleMenu}
                       onAway={() => openAway(row)}
                       onClaimCap={() => openClaim(row)}
                       canSetClaimCap={canChangeClaimCap}
                       capAction={capWords(data.event?.mode).action}
                       awayState={awayState}
                       onPause={() => togglePause(row)}
-                      onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
-                      onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
+                      onLeave={() => {
+                        setLeaveError(null);
+                        setLeaveFor({ row, leave: true, step: 1 });
+                      }}
+                      onRestore={() => {
+                        setLeaveError(null);
+                        setLeaveFor({ row, leave: false, step: 1 });
+                      }}
                       onRestoreRemoved={
                         canRestoreRemoved ? () => setRestoreRemovedFor(row) : undefined
                       }
@@ -1272,6 +1359,11 @@ export function PeopleView({
                         {fileError.text}
                       </small>
                     ) : null}
+                    {rowError?.id === row.id ? (
+                      <small className="row-error" role="alert">
+                        {rowError.text}
+                      </small>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -1299,16 +1391,31 @@ export function PeopleView({
               ? `Mark ${leaveFor.row.displayName} as left`
               : `Restore ${leaveFor.row.displayName}`
           }
-          onClose={() => setLeaveFor(null)}
+          onClose={() => {
+            if (!leaveBusy) {
+              setLeaveFor(null);
+              setLeaveError(null);
+            }
+          }}
+          closeDisabled={leaveBusy}
+          busy={leaveBusy}
           footer={
             <>
-              <Button variant="secondary" onClick={() => setLeaveFor(null)}>
+              <Button
+                variant="secondary"
+                disabled={leaveBusy}
+                onClick={() => {
+                  setLeaveFor(null);
+                  setLeaveError(null);
+                }}
+              >
                 Cancel
               </Button>
               {leaveFor.step === 1 ? (
                 <Button
                   variant={leaveFor.leave ? "danger" : "primary"}
                   className={leaveFor.leave ? "dialog__danger-action" : undefined}
+                  disabled={leaveBusy}
                   onClick={() => setLeaveFor({ ...leaveFor, step: 2 })}
                 >
                   {leaveFor.leave ? "Mark as left" : "Continue"}
@@ -1317,30 +1424,17 @@ export function PeopleView({
                 <Button
                   variant={leaveFor.leave ? "danger" : "primary"}
                   className={leaveFor.leave ? "dialog__danger-action" : undefined}
-                  onClick={async () => {
-                    await onLeaveChange?.(leaveFor.row.id, leaveFor.leave);
-                    const holding = leaveFor.row.holding;
-                    const carry = leaveFor.leave && holding ? holding : null;
-                    setLeaveFor(null);
-                    if (carry) {
-                      onCarryFillIn?.({
-                        trackCode: carry.trackCode,
-                        roundNo: carry.roundNo,
-                        holderName: leaveFor.row.displayName,
-                        holderState: "left the event",
-                        deadlineAt:
-                          data.event?.round === carry.roundNo
-                            ? (data.event.roundDeadlineAt ?? null)
-                            : null,
-                      });
-                    }
-                  }}
+                  disabled={leaveBusy}
+                  aria-busy={leaveBusy}
+                  onClick={() => void confirmLeave()}
                 >
-                  {leaveFor.leave
-                    ? leaveFor.row.holding
-                      ? "Mark as left and choose a fill-in"
-                      : "Mark as left now"
-                    : "Send the restore DM"}
+                  {leaveBusy
+                    ? "Saving…"
+                    : leaveFor.leave
+                      ? leaveFor.row.holding
+                        ? "Mark as left and choose a fill-in"
+                        : "Mark as left now"
+                      : "Send the restore DM"}
                 </Button>
               )}
             </>
@@ -1400,6 +1494,11 @@ export function PeopleView({
                 : `Send the restore DM to ${leaveFor.row.displayName} now? The audit log records this.`}
             </p>
           )}
+          {leaveError ? (
+            <p className="field-help field-help--danger" role="alert">
+              {leaveError}
+            </p>
+          ) : null}
         </Dialog>
       ) : null}
 
@@ -1873,16 +1972,10 @@ export function PeopleView({
       {addOpen ? (
         <Dialog
           title="Add a person"
-          onClose={() => {
-            setAddOpen(false);
-            setPicked(null);
-            setAddCheck(null);
-            setSeedPath(null);
-            setAddError(null);
-          }}
+          onClose={closeAddPerson}
           footer={
             <>
-              <Button variant="secondary" onClick={() => setAddOpen(false)}>
+              <Button variant="secondary" onClick={closeAddPerson}>
                 Cancel
               </Button>
               <Button
@@ -1895,10 +1988,7 @@ export function PeopleView({
                   setAddError(null);
                   onAddPerson(picked.id, picked.name, seedPath ?? undefined)
                     .then(() => {
-                      setAddOpen(false);
-                      setPicked(null);
-                      setAddCheck(null);
-                      setSeedPath(null);
+                      closeAddPerson();
                     })
                     .catch((error: unknown) => {
                       setAddError(
@@ -2134,7 +2224,8 @@ function RowActions({
   /** The event time zone, for the restore expiry. */
   timezone?: string;
   open: boolean;
-  onToggle: () => void;
+  /** One stable toggle for every row, so a refresh never re-opens focus. */
+  onToggle: (id: string) => void;
   onAway: () => void;
   onClaimCap: () => void;
   canSetClaimCap: boolean;
@@ -2233,7 +2324,7 @@ function RowActions({
       if (event.key === "Escape" || event.key === "Tab") {
         event.preventDefault();
         returnFocusRef.current = true;
-        onToggle();
+        onToggle(row.id);
         return;
       }
       const options = menuItems();
@@ -2259,7 +2350,7 @@ function RowActions({
     function onFocusOut(event: FocusEvent) {
       const to = event.relatedTarget as Node | null;
       if (to && !panel!.contains(to) && to !== trigger) {
-        onToggle();
+        onToggle(row.id);
       }
     }
     document.addEventListener("keydown", onKey);
@@ -2274,7 +2365,7 @@ function RowActions({
         trigger.focus();
       }
     };
-  }, [open, onToggle]);
+  }, [open, onToggle, row.id]);
 
   if (row.status === "Removed") {
     // D-127: removal is reversible by the host. D-110 still wins: a blocked
@@ -2524,7 +2615,7 @@ function RowActions({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Actions for ${row.displayName}`}
-        onClick={onToggle}
+        onClick={() => onToggle(row.id)}
       >
         <span aria-hidden="true">⋯</span>
       </button>
@@ -2551,7 +2642,7 @@ function RowActions({
                     aria-description={item.hint ?? undefined}
                     onClick={() => {
                       returnFocusRef.current = true;
-                      onToggle();
+                      onToggle(row.id);
                       item.run();
                     }}
                   >

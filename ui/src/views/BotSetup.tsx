@@ -328,14 +328,29 @@ export function BotSetupDialog({
     ? (channels.find((channel) => channel.id === hostId)?.name ?? settings.hostChannelName)
     : "";
 
-  async function fetchChannels(nextGuildId: string) {
+  async function fetchChannels(nextGuildId: string, keepPicks = false) {
     const list = await loadBotChannels(token, nextGuildId);
     setChannels(list);
-    const picked = channelDefaults(list, settings.announcementChannelId, settings.revealChannelId);
+    // A refresh on the same server keeps the host's unsaved picks when those
+    // channels still exist. A different server falls back to the stored map.
+    const keep = keepPicks && nextGuildId === guildId;
+    const existing = (id: string) =>
+      keep && list.some((channel) => channel.id === id) ? id : undefined;
+    const picked = channelDefaults(
+      list,
+      existing(announcementId) ?? settings.announcementChannelId,
+      existing(revealId) ?? settings.revealChannelId,
+    );
     setAnnouncementId(picked.announcementId);
     setRevealId(picked.revealId);
     setHostId(
-      list.some((channel) => channel.id === settings.hostChannelId) ? settings.hostChannelId : "",
+      keep
+        ? hostId === "" || list.some((channel) => channel.id === hostId)
+          ? hostId
+          : ""
+        : list.some((channel) => channel.id === settings.hostChannelId)
+          ? settings.hostChannelId
+          : "",
     );
     return list;
   }
@@ -540,8 +555,9 @@ export function BotSetupDialog({
         return;
       }
       const nextGuild = nextGuilds.find((guild) => guild.id === guildId) ?? nextGuilds[0];
+      const sameGuild = nextGuild.id === guildId;
       setGuildId(nextGuild.id);
-      const list = await fetchChannels(nextGuild.id);
+      const list = await fetchChannels(nextGuild.id, sameGuild);
       setNotice(
         list.length === 0
           ? noChannelWarning(handleRefresh)
@@ -624,9 +640,12 @@ export function BotSetupDialog({
   function requestRemove() {
     keepFocusInDialog();
     setConfirmClear(true);
-    // Focus the safe choice, so a stray Enter keeps the connection.
+    // The question can sit below the fold. Bring it into view and put focus on
+    // its heading, so the confirmation reads as a new question.
     window.requestAnimationFrame(() => {
-      document.getElementById("bot-confirm-keep")?.focus();
+      const heading = document.getElementById("bot-remove-title");
+      heading?.scrollIntoView?.({ block: "start" });
+      heading?.focus({ preventScroll: true });
     });
   }
 
@@ -725,7 +744,7 @@ export function BotSetupDialog({
       onClose={confirmClear ? cancelRemove : onClose}
       footer={
         <>
-          {saved ? (
+          {saved && !confirmClear ? (
             <Button
               id="bot-remove"
               className="dialog__footer-start"
@@ -733,7 +752,7 @@ export function BotSetupDialog({
               icon="trash"
               describedBy="bot-remove-help"
               onClick={requestRemove}
-              disabled={busy !== null || confirmClear}
+              disabled={busy !== null}
             >
               Remove connection
             </Button>
@@ -784,7 +803,9 @@ export function BotSetupDialog({
           aria-labelledby="bot-remove-title"
           aria-describedby="bot-remove-copy"
         >
-          <h3 id="bot-remove-title">Remove the bot connection?</h3>
+          <h3 id="bot-remove-title" tabIndex={-1}>
+            Remove the bot connection?
+          </h3>
           <p id="bot-remove-copy">
             The bot goes offline and stops sending event messages until you connect it again.
           </p>

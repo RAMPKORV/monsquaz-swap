@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PersonPicker } from "./PersonPicker";
 import { resolveBotMember, searchBotMembers } from "../data/client";
+import type { MemberOption } from "../types";
 
 vi.mock("../data/client", async (original) => ({
   ...(await original<typeof import("../data/client")>()),
@@ -85,5 +87,48 @@ describe("PersonPicker", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Check account" }));
     expect(await screen.findByText(/This person is not in the server/)).toBeInTheDocument();
+  });
+
+  it("drops old results as soon as the query changes", async () => {
+    vi.mocked(searchBotMembers).mockResolvedValue({ members: [mira], truncated: false });
+    render(
+      <PersonPicker
+        id="person"
+        label="Person"
+        value=""
+        selected={null}
+        onChange={() => undefined}
+      />,
+    );
+    const input = screen.getByRole("combobox", { name: "Person" });
+    fireEvent.change(input, { target: { value: "Mi" } });
+    const option = await screen.findByRole("option", { name: /Mira/ });
+    expect(option).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "Ry" } });
+    expect(screen.queryByRole("option", { name: /Mira/ })).toBeNull();
+  });
+
+  it("focuses the Change button after the host chooses a person", async () => {
+    vi.mocked(searchBotMembers).mockResolvedValue({ members: [mira], truncated: false });
+    function Harness() {
+      const [picked, setPicked] = useState<MemberOption | null>(null);
+      return (
+        <PersonPicker
+          id="person"
+          label="Person"
+          value={picked?.id ?? ""}
+          selected={picked}
+          onChange={setPicked}
+        />
+      );
+    }
+    render(<Harness />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Person" }), {
+      target: { value: "Mi" },
+    });
+    fireEvent.click(await screen.findByRole("option", { name: /Mira/ }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change" })).toHaveFocus());
   });
 });

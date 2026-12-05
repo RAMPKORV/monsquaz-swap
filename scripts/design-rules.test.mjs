@@ -282,6 +282,15 @@ test("block-rhythm fails an off-scale gap and a banner flush against a heading",
   assert.match(failures[1].reason, /banner to heading gap 0 < 16/);
 });
 
+test("block-rhythm fails a section heading flush against the block above it", () => {
+  const failures = blockRhythmVerdicts(
+    [blockRecord({ gap: 0, bHeading: true })],
+    blockRule,
+  );
+  assert.deepEqual(failures.map((failure) => failure.kind), ["heading"]);
+  assert.match(failures[0].reason, /heading gap 0 < 16/);
+});
+
 test("block-rhythm accepts a rhythm step and a banner with the standard step", () => {
   assert.deepEqual(
     blockRhythmVerdicts(

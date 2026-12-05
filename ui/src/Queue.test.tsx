@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   Queue,
@@ -550,5 +550,52 @@ describe("pass-only fill-in card", () => {
     const items = build(mission([{ round: 2, trackCode: "T1" }]));
     expect(items.filter((item) => item.trackCode === "T1")).toHaveLength(0);
     expect(items.filter((item) => item.trackCode === "T2")).toHaveLength(1);
+  });
+});
+
+describe("the pack review guard", () => {
+  it("sends one request when Ask for a new file is pressed twice", async () => {
+    const packMission = {
+      event: {
+        mode: "Classic",
+        phase: "exchange-round",
+        round: 2,
+        roundDeadlineAt: 0,
+        seedRoundOpen: false,
+      },
+      bot: { lock: null, status: "Online", detail: "" },
+      decisions: [],
+      lateSeeds: [],
+      rounds: [],
+      seedReviews: [
+        {
+          trackCode: "SP6SB8",
+          displayName: "Hana",
+          reasons: ["It adds an instrument."],
+          fix: "Ask for a file that uses only the pack, or keep it.",
+          flaggedAt: 0,
+          resendBlockedReason: null,
+        },
+      ],
+    } as unknown as Parameters<typeof buildQueue>[0];
+    const items = buildQueue(packMission, botOk);
+    let finish: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    // The guard reads the returned promise, but the handler type is void.
+    const onSeedReview = vi.fn((() => pending) as unknown as QueueHandlers["onSeedReview"]);
+    render(
+      <TrackNamesContext.Provider value={{ owners: {}, hidden: false }}>
+        <Queue items={items} handlers={{ ...handlers(), onSeedReview }} empty={null} />
+      </TrackNamesContext.Provider>,
+    );
+    const ask = await screen.findByRole("button", { name: "Ask for a new file" });
+    fireEvent.click(ask);
+    fireEvent.click(ask);
+    expect(onSeedReview).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    expect(onSeedReview).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
   });
 });

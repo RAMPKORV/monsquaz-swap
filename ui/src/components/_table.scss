@@ -6,8 +6,9 @@
 }
 
 .table-card--bounded {
-  max-height: max(240px, calc(100vh - 330px));
+  max-height: max(240px, calc(100dvh - 330px));
   overflow: auto;
+  scrollbar-gutter: stable;
 }
 
 .table-card--bounded:focus-visible,

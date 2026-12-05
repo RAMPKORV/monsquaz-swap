@@ -5,6 +5,7 @@
   padding: var(--space-5) max(var(--space-5), calc((100% - var(--content-max)) / 2)) 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .view {

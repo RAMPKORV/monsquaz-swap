@@ -24,6 +24,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 /* One rule for every label + control + help stack. A merge once dropped

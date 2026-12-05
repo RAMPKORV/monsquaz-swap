@@ -8,7 +8,7 @@
 //
 //   node scripts/lint-scss.mjs            check
 //   node scripts/lint-scss.mjs --update    rewrite the baseline
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -23,6 +23,25 @@ async function stylelint() {
   const require = createRequire(path.join(ui, "package.json"));
   const resolved = require.resolve("stylelint");
   return (await import(pathToFileURL(resolved).href)).default;
+}
+
+// Ban the legacy viewport unit. `100vh` ignores mobile browser chrome and
+// scrollbars, which is what made the interface jump on a theme change. Use
+// `100dvh`, `100svh`, or `100lvh` instead, or a token.
+const viewportFindings = [];
+for (const file of readdirSync(path.join(ui, "src"), { recursive: true })) {
+  if (!file.endsWith(".scss")) continue;
+  const lines = readFileSync(path.join(ui, "src", file), "utf8").split("\n");
+  lines.forEach((line, index) => {
+    if (/(?<!100[dsl])100vh\b/.test(line)) {
+      viewportFindings.push(`${file}:${index + 1}: ${line.trim()}`);
+    }
+  });
+}
+if (viewportFindings.length > 0) {
+  console.error("lint-scss: raw 100vh is banned; use 100dvh/100svh/100lvh:");
+  for (const finding of viewportFindings) console.error(`  ${finding}`);
+  process.exit(1);
 }
 
 const api = await stylelint();

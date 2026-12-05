@@ -48,6 +48,7 @@
   border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
+  scrollbar-gutter: stable;
 }
 
 .person-picker__list li {

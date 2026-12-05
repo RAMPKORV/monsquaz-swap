@@ -70,7 +70,7 @@
   }
 
   .table-card--bounded {
-    max-height: max(240px, calc(100vh - 380px));
+    max-height: max(240px, calc(100dvh - 380px));
   }
 
   /* The person's zone and join date stay visible. The zone wraps; a long

@@ -53,9 +53,7 @@ function packageWith(album: RevealAlbumTrack[]): RevealPackage {
 
 describe("the album scrolls when it overflows", () => {
   it("bounds the sticky card to the viewport", () => {
-    expect(rule(".reveal-album")).toMatch(
-      /max-height:\s*max\(\s*240px,\s*calc\(100vh - 32px\)\s*\)/,
-    );
+    expect(rule(".reveal-album")).toContain("max(240px, calc(100dvh - 32px))");
   });
 
   it("gives the row list its own scroll", () => {

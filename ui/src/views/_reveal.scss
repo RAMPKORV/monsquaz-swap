@@ -76,7 +76,7 @@
   top: 16px;
   display: flex;
   flex-direction: column;
-  max-height: max(240px, calc(100vh - 32px));
+  max-height: max(240px, calc(100dvh - 32px));
   padding: var(--space-3);
 }
 

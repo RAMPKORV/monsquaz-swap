@@ -15,7 +15,7 @@
   /* Wide enough for the bot setup, the publish preview and a restore list;
      a short dialog still shrinks to its content. */
   width: min(560px, 100%);
-  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -85,6 +85,7 @@
   max-height: 220px;
   padding-right: var(--space-1);
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .eligible-person {

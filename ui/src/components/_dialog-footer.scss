@@ -179,6 +179,7 @@
   overscroll-behavior: contain;
   color: var(--muted);
   font-size: var(--text-md);
+  scrollbar-gutter: stable;
 }
 
 /* A focused control is scrolled clear of the body edge. */

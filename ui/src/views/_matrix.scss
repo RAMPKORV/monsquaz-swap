@@ -15,6 +15,7 @@
   max-height: min(72vh, 760px);
   overflow: auto;
   border-top: var(--border-hairline) solid var(--line);
+  scrollbar-gutter: stable;
   /* The right edge fades: more rounds sit off screen. */
   mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
   scrollbar-width: thin;

@@ -672,6 +672,7 @@ kbd,
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 /* One rule for every label + control + help stack. A merge once dropped
@@ -788,6 +789,7 @@ kbd,
   padding: var(--space-5) max(var(--space-5), (100% - var(--content-max)) / 2) 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .view {
@@ -2269,8 +2271,9 @@ select.input {
 }
 
 .table-card--bounded {
-  max-height: max(240px, 100vh - 330px);
+  max-height: max(240px, 100dvh - 330px);
   overflow: auto;
+  scrollbar-gutter: stable;
 }
 
 .table-card--bounded:focus-visible,
@@ -2672,6 +2675,7 @@ select.input {
   max-height: min(72vh, 760px);
   overflow: auto;
   border-top: var(--border-hairline) solid var(--line);
+  scrollbar-gutter: stable;
   /* The right edge fades: more rounds sit off screen. */
   mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
   scrollbar-width: thin;
@@ -3489,7 +3493,7 @@ select.input {
   /* Wide enough for the bot setup, the publish preview and a restore list;
      a short dialog still shrinks to its content. */
   width: min(560px, 100%);
-  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -3559,6 +3563,7 @@ select.input {
   max-height: 220px;
   padding-right: var(--space-1);
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .eligible-person {
@@ -3871,6 +3876,7 @@ select.input {
   border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
+  scrollbar-gutter: stable;
 }
 
 .person-picker__list li {
@@ -4124,6 +4130,7 @@ select.input {
   overscroll-behavior: contain;
   color: var(--muted);
   font-size: var(--text-md);
+  scrollbar-gutter: stable;
 }
 
 /* A focused control is scrolled clear of the body edge. */
@@ -4404,6 +4411,7 @@ select.input {
   max-height: 320px;
   padding: var(--space-1);
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .palette__item {
@@ -4558,7 +4566,7 @@ select.input {
   top: 16px;
   display: flex;
   flex-direction: column;
-  max-height: max(240px, 100vh - 32px);
+  max-height: max(240px, 100dvh - 32px);
   padding: var(--space-3);
 }
 
@@ -5807,13 +5815,14 @@ select.input {
   display: flex;
   flex-direction: column;
   min-width: 176px;
-  max-height: min(320px, 100vh - 24px);
+  max-height: min(320px, 100dvh - 24px);
   padding: var(--space-1);
   overflow-y: auto;
   border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-popover);
+  scrollbar-gutter: stable;
 }
 
 .row-menu__panel button {
@@ -5939,7 +5948,7 @@ select.input {
     grid-column: auto;
   }
   .table-card--bounded {
-    max-height: max(240px, 100vh - 380px);
+    max-height: max(240px, 100dvh - 380px);
   }
   /* The person's zone and join date stay visible. The zone wraps; a long
      IANA name never pushes the menu off the row (MSW-220). */

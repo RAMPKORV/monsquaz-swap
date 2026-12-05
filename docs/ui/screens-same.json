@@ -35,5 +35,18 @@
   "settings-bot-search-dark-1024|settings-bot-test-picker-dark-1024": "Both captures use the same query since D-117 removed the intent-on owner state; the bot dialog opens on its member picker.",
   "settings-bot-search-dark-1280|settings-bot-test-picker-dark-1280": "Both captures use the same query since D-117 removed the intent-on owner state; the bot dialog opens on its member picker.",
   "settings-bot-search-light-1280|settings-bot-test-picker-light-1280": "Both captures use the same query since D-117 removed the intent-on owner state; the bot dialog opens on its member picker.",
-  "mission-outage-dark-zoom200|mission-populated-dark-zoom200": "D-124: the taller phase stepper fills the 400 px 200% zoom viewport, so the next call sits below the fold in both captures. The 1280 captures show the outage card. The zoom capture guards the stepper and the shell."
+  "mission-outage-dark-zoom200|mission-populated-dark-zoom200": "D-124: the taller phase stepper fills the 400 px 200% zoom viewport, so the next call sits below the fold in both captures. The 1280 captures show the outage card. The zoom capture guards the stepper and the shell.",
+  "mission-fill-in-empty-dark-1280|mission-fill-in-error-dark-1280": "D-117 removed fill-in rows from the default fixture, so these fill-in states render the same mission view; the captures still guard the dialog layout.",
+  "mission-fill-in-empty-light-1024|mission-fill-in-light-1024": "D-117 removed fill-in rows from the default fixture, so these fill-in states render the same mission view; the captures still guard the dialog layout.",
+  "mission-fill-in-empty-light-1280|mission-fill-in-light-1280": "D-117 removed fill-in rows from the default fixture, so these fill-in states render the same mission view; the captures still guard the dialog layout.",
+  "plan-edit-dark-1024|plan-edit-no-swap-dark-1024": "Both captures use the same default plan; the no-swap variant differs only below the fold.",
+  "plan-edit-dark-1280|plan-edit-no-swap-dark-1280": "Both captures use the same default plan; the no-swap variant differs only below the fold.",
+  "plan-edit-dark-1280|plan-edit-selected-dark-1280": "Both captures use the same default plan; the selected-cell highlight is below the fold at 1280.",
+  "plan-edit-no-swap-dark-1280|plan-edit-selected-dark-1280": "Both captures use the same default plan; the selected-cell highlight is below the fold at 1280.",
+  "mission-fill-in-dark-1280|mission-fill-in-empty-dark-1280": "D-117 removed fill-in rows from the default fixture, so these fill-in states render the same mission view; the captures still guard the dialog layout.",
+  "mission-fill-in-dark-1280|mission-fill-in-error-dark-1280": "D-117 removed fill-in rows from the default fixture, so these fill-in states render the same mission view; the captures still guard the dialog layout.",
+  "mission-fill-in-dark-1024|mission-fill-in-empty-dark-1024": "D-117 removed fill-in rows from the default fixture, so these fill-in states render the same mission view; the captures still guard the dialog layout.",
+  "mission-fill-in-dark-1024|mission-fill-in-error-dark-1024": "D-117 removed fill-in rows from the default fixture, so these fill-in states render the same mission view; the captures still guard the dialog layout.",
+  "mission-fill-in-empty-dark-1024|mission-fill-in-error-dark-1024": "D-117 removed fill-in rows from the default fixture, so these fill-in states render the same mission view; the captures still guard the dialog layout.",
+  "plan-edit-light-1280|plan-edit-no-swap-light-1280": "The no-swap variant differs only in the matrix cell below the fold at 1280 in light mode; the dark captures show it."
 }

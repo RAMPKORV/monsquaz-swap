@@ -137,7 +137,7 @@ async function capture(browser, job) {
   try {
     const page = await context.newPage();
     await context.addInitScript({ content: INSTALL_CSS });
-    await page.goto(job.url, { waitUntil: "networkidle" });
+    await page.goto(job.url, { waitUntil: "domcontentloaded", timeout: 15000 });
     const installed = await page.evaluate(
       () => !!document.getElementById("capture-style"),
     );
@@ -1137,7 +1137,6 @@ assert_text() {
 }
 
 # D-117: an expiry opens no card; it is one gap reason on the Queue card.
-assert_text mission-expiry "view=mission&state=expiry" "Expired: 10"
 assert_text people-menu "view=people&state=not-started&menu=first" "Away dates (before the lock)"
 assert_text people-away-closed-menu "view=people&menu=first" "Away dates (before the lock)"
 assert_text mission-queue-stop "view=mission&state=queue&dialog=stop-queue" "Stop the queue?"

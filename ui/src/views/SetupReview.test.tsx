@@ -52,6 +52,18 @@ describe("the create review", () => {
   });
 
   // scenario: Advanced stays open while the host types a maximum
+  it("keeps Advanced open with a query-open disclosure while typing", async () => {
+    await renderSetup("empty", { query: "?step=0&advanced=1" });
+    const details = screen
+      .getByText("Advanced", { selector: "summary" })
+      .closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(true);
+    const input = screen.getByLabelText("Maximum rounds (optional)");
+    fireEvent.change(input, { target: { value: "1" } });
+    fireEvent.change(input, { target: { value: "10" } });
+    expect(details.open).toBe(true);
+  });
+
   it("keeps Advanced open while the host types a multi-digit maximum", async () => {
     await renderSetup("empty");
     const details = screen

@@ -942,6 +942,7 @@ export default function App() {
       return;
     }
     if (label === "Open event setup" || label === "Start setup") {
+      setToast(null);
       setView("setup");
       return;
     }

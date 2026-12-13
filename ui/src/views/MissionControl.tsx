@@ -657,13 +657,14 @@ export function MissionControlView({
       event.stage === "Join phase" ||
       event.stage === "Schedule review" ? (
         <>
-          {event.stage === "Schedule review" || event.seedRoundOpen ? null : (
+          {event.hasPack || !event.seedRoundOpen ? (
             <StarterPackCard
               event={event}
               uploadRequest={uploadRequest}
               onUploadPack={onUploadPack}
+              locked={event.seedRoundOpen || event.stage === "Schedule review"}
             />
-          )}
+          ) : null}
           <SeedRoundCard
             event={event}
             lateSeeds={data.lateSeeds}
@@ -1385,10 +1386,12 @@ function StarterPackCard({
   event,
   uploadRequest,
   onUploadPack,
+  locked = false,
 }: {
   event: MissionControl["event"] & EventSummary;
   uploadRequest: number;
   onUploadPack: (path: string) => Promise<PackInfo>;
+  locked?: boolean;
 }) {
   const [pack, setPack] = useState<PackInfo | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1397,11 +1400,11 @@ function StarterPackCard({
   const noun = packNoun();
 
   useEffect(() => {
-    if (uploadRequest > 0) {
+    if (!locked && uploadRequest > 0) {
       void choosePack();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uploadRequest]);
+  }, [locked, uploadRequest]);
 
   async function choosePack() {
     setProblem(null);
@@ -1438,8 +1441,9 @@ function StarterPackCard({
         <div>
           <h2 id="starter-pack-title">Starter pack (optional)</h2>
           <p className="card__subtitle">
-            Upload it before Round 1 opens. People start from it; without one they start from
-            nothing. The bot posts it in the announcement channel.
+            {locked
+              ? "The starter pack is locked while Round 1 is open."
+              : "Upload it before Round 1 opens. People start from it; without one they start from nothing. The bot posts it in the announcement channel."}
           </p>
         </div>
       </div>
@@ -1474,15 +1478,19 @@ function StarterPackCard({
                 : `No ${noun} uploaded`}
           </p>
         </div>
-        <Button
-          id="upload-host-pack"
-          variant="secondary"
-          icon="file"
-          onClick={choosePack}
-          disabled={busy}
-        >
-          {pack !== null || event.packId !== null ? `Replace the ${noun}…` : `Upload a ${noun}…`}
-        </Button>
+        {locked ? (
+          <p className="field-help">Locked while Round 1 is open.</p>
+        ) : (
+          <Button
+            id="upload-host-pack"
+            variant="secondary"
+            icon="file"
+            onClick={choosePack}
+            disabled={busy}
+          >
+            {pack !== null || event.packId !== null ? `Replace the ${noun}…` : `Upload a ${noun}…`}
+          </Button>
+        )}
       </div>
     </section>
   );

@@ -689,7 +689,7 @@ export function RevealView({
         <p className="reveal-safe-note" role="status">
           <Icon name="shield" size={16} />
           {data.published
-            ? " Names are hidden on this screen only. Titles and “Seed owner” stay visible. Choose Show names to read the credits here."
+            ? " Names are hidden on this screen only. Titles and “Seed owner” stay visible."
             : ` Names are hidden on this screen only. Titles and “Seed owner” stay visible. The published reveal keeps every name and credit. Comment text is shown as written.${
                 publishBlocked.length > 0 || !canPublishState || queueNotStarted
                   ? ""

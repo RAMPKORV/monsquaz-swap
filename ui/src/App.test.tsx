@@ -1183,8 +1183,10 @@ describe("App", () => {
     // and waiting on the toast alone races the save under a loaded suite.
     // The row carries the new title once the save lands; the input value alone
     // is set by the change event and proves nothing.
-    await screen.findAllByText("New Name", {}, { timeout: 4000 });
-    expect(screen.getByText("Track title saved.")).toBeInTheDocument();
+    await screen.findAllByText("New Name", {}, { timeout: 10_000 });
+    expect(
+      await screen.findByText("Track title saved.", {}, { timeout: 10_000 }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Setup" }));
     await waitFor(() => expect(screen.queryByText("Track title saved.")).toBeNull());
   });

@@ -21,6 +21,7 @@ import { trackLabel } from "../untitled";
 import { maskNames, trackOf } from "../trackNames";
 import type {
   AudioStatus,
+  HostSettings,
   ChangeSummary,
   Decision,
   EventSummary,
@@ -100,9 +101,30 @@ export function RevealSkeleton() {
   );
 }
 
+/** D-134: the one warning that the setup and the reveal page share. */
+export function revealChannelWarning(
+  settings: Pick<
+    HostSettings,
+    "announcementChannelId" | "revealChannelId" | "hostChannelId"
+  > | null,
+): string | null {
+  if (!settings?.revealChannelId) {
+    return null;
+  }
+  if (settings.revealChannelId === settings.announcementChannelId) {
+    return "The reveal posts to the announcement channel. A separate reveal channel keeps the album easy to find.";
+  }
+  if (settings.hostChannelId && settings.revealChannelId === settings.hostChannelId) {
+    return "The reveal posts to the host channel. Participants cannot see it. Choose a channel they can see.";
+  }
+  return null;
+}
+
 export function RevealView({
   data,
   streamSafe,
+  channelWarning,
+  revealChannelName,
   audio,
   pendingLateSeeds = 0,
   onStreamSafeChange,
@@ -122,6 +144,10 @@ export function RevealView({
 }: {
   data: RevealPackage;
   streamSafe: boolean;
+  /** D-134: a plain warning when the reveal channel is not a good home. */
+  channelWarning?: string | null;
+  /** The channel that the published album is in. */
+  revealChannelName?: string;
   audio?: AudioStatus;
   pendingLateSeeds?: number;
   onStreamSafeChange: (value: boolean) => void;
@@ -218,6 +244,9 @@ export function RevealView({
   }, [canStopQueue]);
   // R10 #5: a queue before its first batch has nothing to stop and nothing to
   // publish. The gate says so instead of naming a Stop that is not there.
+  // The engine publishes only from active or paused. A signup event has no
+  // album yet, even when it has no blocking turn.
+  const canPublishState = data.eventState === "Active" || data.eventState === "Paused";
   const queueNotStarted =
     !data.published &&
     event?.mode === "Queue" &&
@@ -310,6 +339,12 @@ export function RevealView({
 
   const seedVersion = selected?.versions[0];
   const finalVersion = selected?.versions[selected.versions.length - 1];
+  // MSW-305: an empty player frame reads as broken. If the build cannot
+  // render a preview, the section says so once and shows no frames.
+  const previewAvailable =
+    (seedVersion ?? finalVersion)
+      ? previewUrl((seedVersion ?? finalVersion)!.fileId).length > 0
+      : false;
   // R1 #3: while rounds remain, the newest version is the latest, not the
   // final one, and the open round's turns are not decisions yet.
   const roundsRemain =
@@ -531,7 +566,7 @@ export function RevealView({
               actionId="publish-reveal"
               icon="play"
               onClick={() => setConfirmPublish(true)}
-              disabled={publishBlocked.length > 0 || queueNotStarted}
+              disabled={publishBlocked.length > 0 || queueNotStarted || !canPublishState}
               describedBy={
                 publishBlocked.length > 0
                   ? "publish-blockers"
@@ -560,7 +595,7 @@ export function RevealView({
               <Icon name="clock" size={16} />
               <span>
                 {queueNotStarted
-                  ? "Preview. The queue has not started. Publish opens after you start the queue."
+                  ? "Preview. The queue has not started. You can check titles and credits now."
                   : queueStopped
                     ? blockedCount > 0
                       ? `Preview. The queue is stopped. ${countOf(blockedCount, "track")} ${
@@ -593,7 +628,7 @@ export function RevealView({
         ) : (
           <p className="reveal-gate" role="status">
             <Icon name="clock" size={16} />
-            {`Preview. Round ${Math.max(1, event?.round ?? 1)} of ${event?.totalRounds ?? "?"} is still running. You can check titles and credits now. Publish opens after the last round.`}
+            {`Preview. Round ${Math.max(1, event?.round ?? 1)} of ${event?.totalRounds ?? "?"} is still running. You can check titles and credits now.`}
           </p>
         )
       ) : !data.published && publishBlocked.length > 0 ? (
@@ -607,6 +642,27 @@ export function RevealView({
               ? "You can publish when the queue is done."
               : "You can publish when every round is done."}
         </p>
+      ) : null}
+
+      {!data.published && channelWarning ? (
+        <p className="reveal-gate" role="status">
+          <Icon name="alert" size={16} />
+          {channelWarning}
+        </p>
+      ) : null}
+
+      {data.published ? (
+        <div className="reveal-gate reveal-gate--done" role="status">
+          <Icon name="check" size={16} />
+          <span>
+            {revealChannelName
+              ? `The album is in #${revealChannelName}.`
+              : "The album is in the reveal channel."}
+          </span>
+          <Button variant="secondary" onClick={() => onAction("Back to mission control")}>
+            Back to mission control
+          </Button>
+        </div>
       ) : null}
 
       {!data.published && event?.mode === "Queue" && queue?.titlesDueAt ? (
@@ -633,7 +689,9 @@ export function RevealView({
           {data.published
             ? " Names are hidden on this screen only. Titles and “Seed owner” stay visible. Choose Show names to read the credits here."
             : ` Names are hidden on this screen only. Titles and “Seed owner” stay visible. The published reveal keeps every name and credit. Comment text is shown as written.${
-                publishBlocked.length > 0 ? "" : " Publishing stays available."
+                publishBlocked.length > 0 || !canPublishState || queueNotStarted
+                  ? ""
+                  : " Publishing stays available."
               }`}
         </p>
       ) : data.published ? null : (
@@ -641,8 +699,8 @@ export function RevealView({
         <p className="reveal-names-note" role="status">
           <span>
             {data.published
-              ? "Names are shown. Choose Hide names before you share your screen."
-              : "Participant names and the host tools are visible. Choose Hide names before you share your screen."}
+              ? "Names are shown on this screen."
+              : "Participant names and the host tools are visible on this screen."}
           </span>
         </p>
       )}
@@ -773,34 +831,35 @@ export function RevealView({
               </div>
               {/* One note for the section, never one per box: a box with
                   nothing in it reads as a broken player. */}
-              {(seedVersion || finalVersion) &&
-              !audio &&
-              !previewUrl((seedVersion ?? finalVersion)!.fileId) ? (
+              {!previewAvailable && (seedVersion || finalVersion) ? (
                 <p className="muted">
-                  Audio previews need an event with a rendered file. The album export has every full
-                  file.
+                  {audio && !audio.available
+                    ? "Install openmpt123 (or use the bundled copy) for preview."
+                    : "No audio preview is available here."}
                 </p>
               ) : null}
-              <div className="reveal-audio-grid">
-                {/* AudioPlayer shows its own capability note only when a
-                    preview fails. A missing preview says nothing here. */}
-                {seedVersion ? (
-                  <AudioPlayer
-                    label={mode === "Queue" ? "Seed" : "Seed (Round 1)"}
-                    version={seedVersion}
-                    audio={audio}
-                    name={roleFor(seedVersion.holderId, seedVersion.holderName)}
-                  />
-                ) : null}
-                {finalVersion ? (
-                  <AudioPlayer
-                    label={lastWord}
-                    version={finalVersion}
-                    audio={audio}
-                    name={roleFor(finalVersion.holderId, finalVersion.holderName)}
-                  />
-                ) : null}
-              </div>
+              {previewAvailable ? (
+                <div className="reveal-audio-grid">
+                  {/* AudioPlayer shows its own capability note only when a
+                      preview fails. A missing preview shows no frame. */}
+                  {seedVersion ? (
+                    <AudioPlayer
+                      label={mode === "Queue" ? "Seed" : "Seed (Round 1)"}
+                      version={seedVersion}
+                      audio={audio}
+                      name={roleFor(seedVersion.holderId, seedVersion.holderName)}
+                    />
+                  ) : null}
+                  {finalVersion ? (
+                    <AudioPlayer
+                      label={lastWord}
+                      version={finalVersion}
+                      audio={audio}
+                      name={roleFor(finalVersion.holderId, finalVersion.holderName)}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
             </section>
 
             <section className="card" aria-labelledby="reveal-lineage-title">

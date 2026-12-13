@@ -426,6 +426,8 @@ export type HostSettings = {
   hostChannelId: string;
   hostChannelName: string;
   dmFallback: boolean;
+  /** D-133: open the app when the host signs in. Defaults to true. */
+  startAtLogin?: boolean;
   timezone: string;
   theme: "dark" | "light" | "system";
   notifications: {

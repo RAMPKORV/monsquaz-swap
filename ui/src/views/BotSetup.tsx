@@ -322,6 +322,7 @@ export function BotSetupDialog({
     channels.find((channel) => channel.id === announcementId)?.name ??
     settings.announcementChannelName;
   const sameChannel = announcementId.length > 0 && announcementId === revealId;
+  const revealInHost = hostId.length > 0 && hostId === revealId;
   const revealName =
     channels.find((channel) => channel.id === revealId)?.name ?? settings.revealChannelName;
   const hostName = hostId
@@ -959,6 +960,12 @@ export function BotSetupDialog({
         </div>
       ) : null}
 
+      {preview?.inviteUrl && !waitingForJoin ? (
+        <p className="field-help">
+          The invite includes Manage Messages. The bot needs it to pin the status post.
+        </p>
+      ) : null}
+
       {inviteFailed && preview?.inviteUrl ? (
         <input
           id="bot-invite-url"
@@ -1069,7 +1076,9 @@ export function BotSetupDialog({
                   ? "bot-reveal-help bot-error-mapping"
                   : sameChannel
                     ? "bot-reveal-help bot-channel-note"
-                    : "bot-reveal-help"
+                    : revealInHost
+                      ? "bot-reveal-help bot-reveal-host-note"
+                      : "bot-reveal-help"
               }
               disabled={busy === "channels" || channels.length < 1}
               onChange={(event) => setRevealId(event.target.value)}
@@ -1087,17 +1096,25 @@ export function BotSetupDialog({
               apart; you can change this later.
             </p>
           ) : null}
+          {revealInHost ? (
+            <p className="field-help bot-channel-note" id="bot-reveal-host-note">
+              The reveal will post in the host channel, where participants cannot see it. Choose
+              another reveal channel.
+            </p>
+          ) : null}
           <Field
             label="Host channel"
             htmlFor="bot-host"
             helpId="bot-host-help"
-            help="Private channel for host alerts. Optional. The bot also keeps a short note here that says which computer runs it."
+            help="Host channel for host alerts. Optional. When empty, alerts go to the announcement channel. The bot also keeps a short note there that says which computer runs it."
           >
             <select
               id="bot-host"
               className="input"
               value={hostId}
-              aria-describedby="bot-host-help"
+              aria-describedby={
+                revealInHost ? "bot-host-help bot-reveal-host-note" : "bot-host-help"
+              }
               disabled={busy === "channels" || channels.length < 1}
               onChange={(event) => setHostId(event.target.value)}
             >

@@ -1622,6 +1622,7 @@
       },
       "revealChannelId": "1184276040002",
       "revealChannelName": "swap-reveal",
+      "startAtLogin": true,
       "theme": "system",
       "timezone": "Europe/Stockholm",
       "tokenStorage": "keychain"

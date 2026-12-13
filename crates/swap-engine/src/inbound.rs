@@ -3271,7 +3271,7 @@ impl InboundService {
         }
     }
 
-    /// S7: "Pause new offers" asks once and names the turns that the person
+    /// S7: "Pause offers" asks once and names the turns that the person
     /// gives up. Nothing changes until they press Pause.
     async fn pause_ask(
         &self,
@@ -4693,7 +4693,7 @@ const ACK_TEXT: &str = "Got it. The bot answers in your direct messages, or in y
 /// The field of the note form (D-117).
 const NOTE_FIELD: &str = "note";
 
-const HELP_TEXT: &str = "Offers and files come here in this chat. When a track is offered, press Claim or Skip. Send the file here in this chat. A file too big to attach? Send a direct download link to it instead, alone in its message. If your DMs are closed, the bot uses a private thread: mention the bot in the same message as your file or link. The newest file counts while the track has not gone on to the next person, and a late file counts while the host decides. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns and starts your offers again after a pause.";
+const HELP_TEXT: &str = "Offers and files come here in this chat. When a track is offered, press Claim or Skip. Send the file here in this chat. A file too big to attach? Send a direct download link to it instead, alone in its message. If your DMs are closed, the bot uses a private thread: mention the bot in the same message as your file or link. The newest file counts while the track has not gone on to the next person, and a late file counts while the host decides. While you hold a track, its card stays in this chat. The card has Extend, Pause offers, Leave, Skip, Title, and Step in. Pause offers stops new offers and keeps your current track. Press Resume offers to start them again. Step in asks you first when a track needs an extra editor. A second account counts as you only after the host links it. /swap status shows your turns and starts your offers again after a pause.";
 
 /// The one answer to a file from a person who left (D-051). The button lets
 /// them ask to come back (idea 6).
@@ -6124,7 +6124,7 @@ fn status_text(
     // MSW-299: the screen that answers "what now" says the readiness and the
     // wait, in the order that the person needs them.
     if view.readiness == swap_core::Readiness::Paused {
-        content.push_str(" Your offers are paused. Press Resume on your track card, or open /swap status and press Resume.");
+        content.push_str(" Your offers are paused. Press Resume offers on your track card, or open /swap status and press Resume offers.");
     }
     let working = view.own.iter().any(|turn| {
         matches!(
@@ -6840,6 +6840,21 @@ mod tests {
     fn the_help_names_the_two_commands_that_answer_a_miss() {
         assert!(HELP_TEXT.contains("/swap status"), "{HELP_TEXT}");
         assert!(HELP_TEXT.contains("/swap status"), "{HELP_TEXT}");
+    }
+
+    // scenario: The help explains pause offers, step in, and a second account
+    #[test]
+    fn the_help_explains_offers_step_in_and_a_second_account() {
+        assert!(
+            HELP_TEXT.contains("Pause offers stops new offers"),
+            "{HELP_TEXT}"
+        );
+        assert!(HELP_TEXT.contains("Press Resume offers"), "{HELP_TEXT}");
+        assert!(HELP_TEXT.contains(crate::copy::STEP_IN_HINT), "{HELP_TEXT}");
+        assert!(
+            HELP_TEXT.contains("A second account counts as you only after the host links it."),
+            "{HELP_TEXT}"
+        );
     }
 
     #[test]

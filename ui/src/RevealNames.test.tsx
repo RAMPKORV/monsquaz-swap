@@ -2,7 +2,7 @@
 // note lists what stays on screen.
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { RevealView } from "./views/Reveal";
+import { RevealView, revealChannelWarning } from "./views/Reveal";
 import type { Decision, RevealAlbumTrack, RevealPackage } from "./types";
 
 function track(): RevealAlbumTrack {
@@ -27,32 +27,104 @@ function track(): RevealAlbumTrack {
   };
 }
 
-function packageWith(published: boolean): RevealPackage {
+function packageWith(published: boolean, eventState?: string): RevealPackage {
   return {
     eventName: "The long way around",
-    eventState: published ? "Reveal" : "Active",
+    eventState: eventState ?? (published ? "Reveal" : "Active"),
     published,
     publishBlockers: [],
     album: [track()],
   };
 }
 
-function renderReveal(streamSafe: boolean, published = false) {
+function renderReveal(
+  streamSafe: boolean,
+  published = false,
+  channelWarning: string | null = null,
+  eventState?: string,
+  revealChannelName?: string,
+  onAction: (message: string) => void = () => undefined,
+) {
   render(
     <RevealView
-      data={packageWith(published)}
+      data={packageWith(published, eventState)}
       streamSafe={streamSafe}
+      channelWarning={channelWarning}
+      revealChannelName={revealChannelName}
       onStreamSafeChange={() => undefined}
       onSetTitle={vi.fn().mockResolvedValue(undefined)}
       onAddComment={vi.fn().mockResolvedValue(undefined)}
       onRedact={vi.fn().mockResolvedValue(undefined)}
       onPublish={vi.fn().mockResolvedValue({ published: true, blocked: [] })}
-      onAction={() => undefined}
+      onAction={onAction}
       onExport={vi.fn().mockResolvedValue(undefined)}
       onGoToMission={() => undefined}
     />,
   );
 }
+
+describe("the published reveal", () => {
+  it("names the channel and offers the next action", () => {
+    const onAction = vi.fn();
+    renderReveal(false, true, null, "Reveal", "swap-reveal", onAction);
+    expect(screen.getByText("The album is in #swap-reveal.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to mission control" }));
+    expect(onAction).toHaveBeenCalledWith("Back to mission control");
+  });
+});
+
+describe("the publish gate follows the event state", () => {
+  // scenario: A signup event cannot publish the reveal
+  it("does not offer a publish during signup", () => {
+    renderReveal(false, false, null, "Signup");
+    expect(screen.getByRole("button", { name: "Publish reveal" })).toBeDisabled();
+    expect(screen.queryByText(/Publishing stays available/)).toBeNull();
+  });
+});
+
+describe("the reveal channel warning", () => {
+  it("derives the announcement and host overlaps", () => {
+    expect(
+      revealChannelWarning({
+        revealChannelId: "announcements",
+        announcementChannelId: "announcements",
+        hostChannelId: "",
+      }),
+    ).toContain("announcement channel");
+    expect(
+      revealChannelWarning({
+        revealChannelId: "host",
+        announcementChannelId: "announcements",
+        hostChannelId: "host",
+      }),
+    ).toContain("host channel");
+    expect(
+      revealChannelWarning({
+        revealChannelId: "reveal",
+        announcementChannelId: "announcements",
+        hostChannelId: "host",
+      }),
+    ).toBeNull();
+  });
+
+  it("names the overlap before the publish", () => {
+    renderReveal(
+      false,
+      false,
+      "The reveal posts to the announcement channel. A separate reveal channel keeps the album easy to find.",
+    );
+    expect(
+      screen.getByText(
+        "The reveal posts to the announcement channel. A separate reveal channel keeps the album easy to find.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("is gone after the publish", () => {
+    renderReveal(false, true, "The reveal posts to the host channel.");
+    expect(screen.queryByText("The reveal posts to the host channel.")).toBeNull();
+  });
+});
 
 describe("the names state is always visible", () => {
   it.each([false, true])("shows the visible chip before the publish (%s)", (published) => {
@@ -65,6 +137,15 @@ describe("the names state is always visible", () => {
     renderReveal(true);
     expect(screen.getByText("Names hidden")).toBeInTheDocument();
     expect(screen.queryByText("Names visible")).toBeNull();
+  });
+
+  // D-134: a note never names a control that lives outside it.
+  it("states the names state without pointing at a control elsewhere", () => {
+    renderReveal(false);
+    expect(
+      screen.getByText("Participant names and the host tools are visible on this screen."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Choose Hide names/)).toBeNull();
   });
 
   // The toggle help once said "Hides participant names" while the names were

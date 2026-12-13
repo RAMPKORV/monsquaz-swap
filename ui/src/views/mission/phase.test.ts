@@ -53,6 +53,21 @@ function event(overrides: Partial<EventSummary>): EventSummary {
 }
 
 describe("mission phase line", () => {
+  // scenario: The reveal closes every open round
+  it("shows no round deadline after the reveal", () => {
+    expect(
+      timelineLine(
+        event({
+          phase: "revealed",
+          stage: "Reveal",
+          seedRoundOpen: false,
+          seedDeadlineAt: 1_795_798_800,
+        }),
+        "Europe/Stockholm",
+      ),
+    ).toBeNull();
+  });
+
   beforeEach(() => setNow(1_795_798_800 - 6 * 3600));
   afterEach(() => setNow(null));
   // R1 #16: the timeline line states the instant, so the header states it

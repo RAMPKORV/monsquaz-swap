@@ -274,7 +274,7 @@ pub fn pack_file_name(event: &str, queue: bool, recipient: &str, host_filename: 
 /// cells when those rounds open, so the answer names the rounds.
 pub fn paused_text(rounds: &[u32]) -> String {
     format!(
-        "Paused. {} Your current track and its deadline do not change. Press Resume on your track card, or open /swap status and press Resume, when you are ready.",
+        "Paused. {} Your current track and its deadline do not change. Press Resume offers on your track card, or open /swap status and press Resume offers, when you are ready.",
         given_up(rounds)
     )
 }
@@ -300,7 +300,7 @@ pub fn pause_confirm(rounds: &[u32]) -> String {
         [] => "You get no new offers until you resume. You give up no planned turn.".to_string(),
         rounds => given_up(rounds),
     };
-    format!("Pause new offers? {given_up} Your current track and its deadline do not change.")
+    format!("Pause offers? {given_up} Your current track and its deadline do not change.")
 }
 
 /// A pause or resume that did not work, in plain words (S7). The person
@@ -756,7 +756,10 @@ pub fn join_invite_for(
     queue_mode: bool,
 ) -> String {
     let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org.";
-    let pack_line = "Your starter pack arrives in this chat. It tells you what to make.";
+    // D-130: the pack is its own message with the file, so the DM says where
+    // to find it instead of promising a later arrival.
+    let pack_line =
+        "Your starter pack is in a separate message in this chat. It tells you what to make.";
     let deadline = first_deadline(queue_mode);
     // D-115: "seed" names the first track a person sends, defined here once.
     let action = match (pack, seed_due, seed_due_passed) {
@@ -785,12 +788,11 @@ pub fn join_invite_for(
         format!(" {cap}")
     };
     format!(
-        "You're in. {}\n{action} {} {LINK_TIP}\n{}{cap}\n{}\n{}",
+        "You're in. {}\n{action} {} {LINK_TIP}\n{}{cap}\n{}",
         about_line(open_schedule),
         drop_rule(queue_mode),
         what_happens_next(queue_mode),
-        join_rules(open_schedule),
-        second_account_rule()
+        join_rules(open_schedule)
     )
 }
 
@@ -837,11 +839,10 @@ pub fn early_signup(open_schedule: bool, queue: bool) -> String {
         "Round 1 has not started yet. The bot tells you here when it starts."
     };
     format!(
-        "You're signed up. {wait} {}\n{}\n{}\n{}",
+        "You're signed up. {wait} {}\n{}\n{}",
         drop_rule(queue),
         about_line(open_schedule),
-        join_rules(open_schedule),
-        second_account_rule()
+        join_rules(open_schedule)
     )
 }
 
@@ -920,12 +921,8 @@ pub fn join_rules(open_schedule: bool) -> &'static str {
     }
 }
 
-/// The second-account rule in every join-shaped DM (MSW-302). The join card in
-/// the channel says the same sentence, so a person who joins from the DM alone
-/// reads it too.
-pub fn second_account_rule() -> &'static str {
-    "A second account counts as you only after the host links it."
-}
+/// The card hint for Step in (D-123). One line, next to the button.
+pub const STEP_IN_HINT: &str = "Step in asks you first when a track needs an extra editor.";
 
 /// `/swap join` when the participants are fixed (MSW-302). The host add is the
 /// only way in, so the refusal names it.
@@ -1266,11 +1263,9 @@ mod tests {
         );
         // D-104: the block says nothing about what the host can see.
         assert!(!rules.to_lowercase().contains("host"), "{rules}");
-        assert!(
-            second_account_rule().contains("the host links it"),
-            "{}",
-            second_account_rule()
-        );
+        // The rule lives in help, not in the join DM.
+        let dm = join_invite("one track you made (.it)", "", None, false, false, false);
+        assert!(!dm.contains("A second account"), "{dm}");
     }
 
     // scenario: A skip from the card asks before it burns the turn
@@ -1393,12 +1388,12 @@ mod tests {
         );
         assert!(
             text.contains(
-                "Your starter pack arrives in this chat. It tells you what to make. Use it to make your first track, and send it before <t:1764412800:f>."
+                "Your starter pack is in a separate message in this chat. It tells you what to make. Use it to make your first track, and send it before <t:1764412800:f>."
             ),
             "{text}"
         );
         assert!(text.contains(what_happens_next(false)), "{text}");
-        assert!(text.ends_with(second_account_rule()), "{text}");
+        assert!(!text.contains("A second account"), "{text}");
         assert!(text.contains(join_rules(false)), "{text}");
         assert!(
             text.contains("It must be one track you made (.it, up to 8 MB)."),

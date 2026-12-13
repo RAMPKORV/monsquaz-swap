@@ -528,6 +528,15 @@ mod tests {
         );
     }
 
+    // scenario: A new install starts at login by default
+    #[test]
+    fn a_new_install_starts_at_login_by_default() {
+        assert!(SettingsDto::default().start_at_login);
+        // A settings file from before this setting keeps the default.
+        let old: SettingsDto = serde_json::from_str("{}").unwrap();
+        assert!(old.start_at_login);
+    }
+
     // scenario: A new install uses the time zone of the computer
     #[test]
     fn a_new_install_uses_the_computer_time_zone() {

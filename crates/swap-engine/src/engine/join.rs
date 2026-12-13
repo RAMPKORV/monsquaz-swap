@@ -515,12 +515,11 @@ pub fn add_seeded_person_as(
             .to_string()
     };
     let receipt = format!(
-        "The host added you to {}. {} {next}\n{cap}\n{}\n{}\n{}",
+        "The host added you to {}. {} {next}\n{cap}\n{}\n{}",
         event.name,
         crate::copy::seed_in(request.filename),
         "If your name is in the file, tell the host.",
-        crate::copy::join_rules(settings.schedule_visibility.as_deref() == Some("Open")),
-        crate::copy::second_account_rule()
+        crate::copy::join_rules(settings.schedule_visibility.as_deref() == Some("Open"))
     );
     let transaction = begin(db)?;
     ParticipantRepo::upsert(
@@ -974,11 +973,10 @@ pub fn join_with_seed_from(
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
         content: format!(
-            "{} If your name is in the file, send a fixed file{replace_due}. A new file replaces the old one.\n{}\n{cap}\n{}\n{}",
+            "{} If your name is in the file, send a fixed file{replace_due}. A new file replaces the old one.\n{}\n{cap}\n{}",
             crate::copy::seed_in(request.filename),
             crate::copy::what_happens_next(settings.mode == crate::settings::Mode::Queue),
-            crate::copy::join_rules(open_schedule),
-            crate::copy::second_account_rule()
+            crate::copy::join_rules(open_schedule)
         ),
         file_ask: true,
     };
@@ -1244,11 +1242,10 @@ pub fn accept_late_seed_as(
         &Effect::Dm {
             user_id: seed.user_id.clone(),
             content: format!(
-                "{} You're in. {}\n{cap}\n{}\n{rules}\n{}",
+                "{} You're in. {}\n{cap}\n{}\n{rules}",
                 lead,
                 crate::copy::what_happens_next(settings.mode == Mode::Queue),
                 crate::copy::NAME_RULE,
-                crate::copy::second_account_rule(),
             ),
             file_ask: false,
         },

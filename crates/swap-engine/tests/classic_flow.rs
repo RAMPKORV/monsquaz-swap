@@ -499,6 +499,7 @@ fn a_failed_preparation_does_not_store_a_seed() {
 }
 
 // scenario: The host triggers the reveal
+// scenario: The reveal closes every open round
 #[tokio::test]
 async fn the_classic_loop_reaches_a_reveal() {
     let fixture = Fixture::new(4, 0);
@@ -650,6 +651,14 @@ async fn the_classic_loop_reaches_a_reveal() {
     assert_eq!(status.state, EventState::Reveal);
     assert_eq!(status.rounds, 3);
     assert_eq!(status.submitted_assignments, 4);
+    // D-128: the reveal closes every open round, so the event has no deadline
+    // after the album and the host can delete its data.
+    assert!(
+        RoundRepo::open_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_none(),
+        "the reveal leaves no open round"
+    );
 
     let discord = swap_discord::FakeDiscord::new();
     dispatch_pending(&fixture.db, &fixture.store, &discord, T7, 100)
@@ -661,6 +670,11 @@ async fn the_classic_loop_reaches_a_reveal() {
             && message.message.content.contains("S")
             && !message.message.content.to_lowercase().contains("sha")
     }));
+    // The host can delete the event data after the reveal, because no round
+    // stays open (D-128).
+    let report =
+        swap_db::delete::delete_event_confirmed(&fixture.db, EVENT, "Test Swap", T9).unwrap();
+    assert_eq!(report.event_name, "Test Swap");
 }
 // scenario: Each participant gets the reveal and their own credits in a DM
 // scenario: A second publish sends no second reveal DM
@@ -5220,7 +5234,7 @@ async fn a_join_command_creates_a_signed_up_participant() {
             && dm
                 .message
                 .content
-                .contains("Your starter pack arrives in this chat")
+                .contains("Your starter pack is in a separate message in this chat")
     }));
 }
 
@@ -6372,7 +6386,7 @@ fn the_start_names_the_rounds_that_the_away_dates_take() {
     assert!(queued_dms(&fixture.db, &user(1), "The schedule has started.").is_empty());
 }
 
-// D-126: after the lock the engine refuses away dates. Pause new offers is
+// D-126: after the lock the engine refuses away dates. Pause offers is
 // the tool then.
 // scenario: Away dates are refused after the lock
 #[test]
@@ -10308,7 +10322,7 @@ async fn a_join_with_a_pack_lets_the_pack_message_ask_for_the_seed() {
     let sent = dm_texts(&discord);
     assert!(
         sent.iter()
-            .any(|text| text.contains("Your starter pack arrives in this chat.")),
+            .any(|text| text.contains("Your starter pack is in a separate message in this chat.")),
         "the join message names the pack: {sent:?}"
     );
 }

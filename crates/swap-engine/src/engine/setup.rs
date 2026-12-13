@@ -590,7 +590,7 @@ pub fn add_availability(
 ) -> Result<AvailabilityRecord, EngineError> {
     let event = load_event(db, event_id)?;
     // D-125/D-126: after the roster lock the app offers no away dates, and
-    // the engine refuses them too. Pause new offers is the tool then.
+    // the engine refuses them too. Pause offers is the tool then.
     if !matches!(event.state, EventState::Draft | EventState::Signup) {
         return Err(EngineError::WrongEventState {
             action: "availability",

@@ -380,6 +380,10 @@ export function timelineLine(event: EventSummary, timezone?: string): string | n
   if (event.phase === "paused") {
     return "Paused · every time is on hold until you resume.";
   }
+  // D-128: the reveal ends every round, so no deadline stays on the card.
+  if (event.phase === "revealed") {
+    return null;
+  }
   if (event.mode === "Queue") {
     // Queue mode has one queue and one release time. A wave is not a round.
     // The joining deadline matters only while joining runs.

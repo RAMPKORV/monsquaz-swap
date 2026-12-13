@@ -35,7 +35,13 @@ pub(super) fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, S
     let seed_round_open = seed_round
         .as_ref()
         .is_some_and(|round| round.status == RoundStatus::Open);
-    let seed_deadline_at = seed_round.as_ref().and_then(|round| round.deadline_at);
+    // A closed round has no deadline on the card. The reveal closes a round
+    // (D-128), and the seed round also closes when the host moves on.
+    let seed_deadline_at = if seed_round_open {
+        seed_round.as_ref().and_then(|round| round.deadline_at)
+    } else {
+        None
+    };
     let late_seed_count = LateSeedRepo::list_pending(db.conn(), &event.id)
         .map_err(|error| error.to_string())?
         .len();

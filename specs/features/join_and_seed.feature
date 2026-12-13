@@ -37,7 +37,13 @@ Feature: Joining and seeding
     Then the join DM states that names stay secret until the reveal
     And the join DM states that the member never gets the track they seeded
     And the join DM states that the member's name appears in the credits
-    And the join DM says that a second account counts only after the host links it
+    And the join DM does not mention a second account
+
+  Scenario: The help explains pause offers, step in, and a second account
+    Given a participant who uses the help command
+    Then the help says that pause stops new offers and keeps the current track
+    And the help says that step in asks first for an extra editor
+    And the help says that a second account counts only after the host links it
 
   Scenario: A join after the lock names the host add
     Given an event whose participants are fixed

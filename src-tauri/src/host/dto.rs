@@ -644,6 +644,9 @@ pub struct SettingsDto {
     pub(crate) host_channel_id: String,
     pub(crate) host_channel_name: String,
     pub(crate) dm_fallback: bool,
+    /// D-133: open the app when the host signs in. True on a new install, so
+    /// the bot comes back after a restart.
+    pub(crate) start_at_login: bool,
     pub(super) timezone: String,
     pub(super) theme: String,
     pub(super) notifications: NotificationsDto,
@@ -667,6 +670,7 @@ impl Default for SettingsDto {
             host_channel_id: String::new(),
             host_channel_name: String::new(),
             dm_fallback: true,
+            start_at_login: true,
             timezone: zone_or_utc(iana_time_zone::get_timezone().ok()),
             theme: "system".to_string(),
             notifications: NotificationsDto {

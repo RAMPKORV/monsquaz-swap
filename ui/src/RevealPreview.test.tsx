@@ -85,7 +85,7 @@ describe("the reveal preview while rounds remain", () => {
     renderReveal("exchange-round");
     expect(
       screen.getByText(
-        "Preview. Round 3 of 12 is still running. You can check titles and credits now. Publish opens after the last round.",
+        "Preview. Round 3 of 12 is still running. You can check titles and credits now.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/still needs? a decision/)).toBeNull();
@@ -195,7 +195,8 @@ describe("the queue title window on the reveal preview", () => {
     });
     const gate = document.querySelector(".reveal-gate")!;
     expect(gate.textContent ?? "").toContain("The queue has not started.");
-    expect(gate.textContent ?? "").toContain("Publish opens after you start the queue.");
+    expect(gate.textContent ?? "").toContain("You can check titles and credits now.");
+    expect(gate.textContent ?? "").not.toContain("Publish opens");
     expect(gate.textContent ?? "").not.toMatch(/still running|or when you stop it|Stop/);
     expect(screen.queryByRole("button", { name: "Stop the queue" })).toBeNull();
     expect(screen.getByRole("button", { name: "Publish reveal" })).toBeDisabled();

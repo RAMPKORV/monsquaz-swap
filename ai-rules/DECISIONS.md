@@ -1131,3 +1131,95 @@ entry has no link.
 **Context:** Ten focused reviews after D-126 found remaining must-fix wrong states. The stale v0.3.0 tag points 44 commits behind and its release runs failed.
 
 **Decision:** Fix every must-fix from the ten focused reviews before release. Release v0.3.1 from HEAD instead of moving the stale v0.3.0 tag. After these fixes, one must-fix-only review round runs; release when it returns zero must-fix (owner's convergence rule). Should-fix items are fixed when cheap or recorded as accepted. Pause freezes fill-in offers, queued offers and reminders. A block beats a pending restore. A removed person gets a host restore route.
+
+## D-128 — The reveal closes every open round
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** A live test published the reveal while Round 1 stayed open. The event card kept a deadline, and Delete event data refused with an open round.
+
+**Decision:** Publishing the reveal closes every open round in the same transaction. The event then shows no round deadline, and the host can delete the event data.
+
+**Consequences:** Reveal is the end of the round schedule. A later delete no longer needs a manual round close.
+
+## D-129 — A removed participant's comment reads "a removed participant"
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** A live reveal showed a removed person's comment with the label Removed participant and the hidden name was not shown. The label read like a name.
+
+**Decision:** A comment from a removed or hidden person keeps its text and shows the author as a removed participant. The host comment still reads Host. Public credits keep Removed participant.
+
+**Consequences:** The reveal shows the comment without suggesting that the label is a person's name.
+
+## D-130 — A seed join after the first step opens gets the starter pack in the DM
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** A person who joined by sending a seed could see the starter pack only in the announcement channel. The DM had no download button.
+
+**Decision:** When a person joins with a seed after Round 1 or joining opened and the event has a starter pack, the bot sends the pack in the DM. The pack keeps one delivery per person, so an earlier pack is not sent twice.
+
+**Consequences:** Every participant can download the pack from their own chat.
+
+**Amended by D-136:** The pack DM covers the join and file-join paths. A late seed uses the public pack post (D-136).
+
+## D-131 — Join DMs leave out the second-account rule
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** The join, welcome, and receipt DMs named the second-account rule. The host wants the idea out of the first messages.
+
+**Decision:** The join-shaped DMs do not mention a second account. /swap help and the host account-link screens keep the rule.
+
+**Consequences:** A person learns the rule only when they ask for help or the host links an account.
+
+## D-132 — Offer controls say Pause offers and Resume offers
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** The track card said Pause new offers and Resume. The host and participants asked what each control does. Step in had no explanation.
+
+**Decision:** The card and the help say Pause offers and Resume offers. One line says that pause stops new offers and keeps the current track. The card and help also explain that Step in asks the person first for an extra editor.
+
+**Consequences:** The two controls that change offers use the same noun and the same opposite.
+
+## D-133 — The app starts at login by default
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** After a computer restart the app did not run, so the bot was offline and its status message was four days old. The host expects the bot to come back.
+
+**Decision:** A new install starts the app when the host signs in. The host can turn Start when I sign in off in Settings. An older settings file also reads as on.
+
+**Consequences:** The bot is normally ready after a restart. A host who does not want the cost turns the setting off.
+
+## D-134 — Warn when the reveal channel overlaps another channel
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** A live event posted its reveal in the general channel. The album was buried among other messages. The host asked for a dedicated event channel.
+
+**Decision:** The bot setup warns when the reveal channel is the announcement channel or the host channel. The reveal page repeats the warning before publish. The app does not refuse the publish.
+
+**Consequences:** The host keeps the choice and sees the cost before the album goes out.
+
+## D-135 — The invite names Manage Messages and the pin failure names the fix
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** The bot could not pin the status post in a live test. The host did not know which permission the bot needed.
+
+**Decision:** The bot invite asks for Manage Messages. The bot setup names why the bot needs it. A failed pin writes a host alert that names the permission and the channel.
+
+**Consequences:** The host can repair the permission from the message that reports the failure.
+
+## D-136 — A late seed gets the pack from the announcement channel
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** D-130 covers a person who joins with a seed during the first step. A late seed accepted after the deadline follows a different path, and no pack DM is sent there.
+
+**Decision:** The late seed receipt names the cap. The starter pack stays in the announcement channel, where every participant can download it. The app does not send a second pack DM for a late seed.
+
+**Consequences:** D-130's pack DM covers the join and file-join paths. The public pack post covers a late seed.

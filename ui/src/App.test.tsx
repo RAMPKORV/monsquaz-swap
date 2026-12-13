@@ -2952,7 +2952,7 @@ describe("App", () => {
     // DEFAULT: empty means the announcement channel.
     expect(host).toHaveValue("");
     expect(host).toHaveAccessibleDescription(
-      "Private channel for host alerts. Optional. The bot also keeps a short note here that says which computer runs it.",
+      "Host channel for host alerts. Optional. When empty, alerts go to the announcement channel. The bot also keeps a short note there that says which computer runs it.",
     );
     fireEvent.change(host, { target: { value: "1184276040004" } });
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
@@ -3278,6 +3278,8 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Reveal show" });
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(await within(nav).findByText("Revealed")).toBeInTheDocument();
+    const phase = screen.getByRole("navigation", { name: "Event phase" });
+    expect(within(phase).getByText("Reveal")).toHaveAttribute("aria-current", "step");
     // The header says it is published; no second banner repeats it.
     expect(screen.queryByText(/The reveal is public\./)).toBeNull();
   });

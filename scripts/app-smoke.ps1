@@ -175,6 +175,8 @@ if (-not (Test-Path -LiteralPath $sidecar -PathType Leaf)) {
     }
 }
 $env:MSW_SMOKE_SIDECAR = if (Test-Path -LiteralPath $sidecar -PathType Leaf) { "1" } else { "0" }
+# The smoke binary must not add a sign-in item on the machine that runs it.
+$env:MSW_NO_AUTOSTART = "1"
 
 $log = Join-Path $OutPath "driver.log"
 $err = Join-Path $OutPath "driver.err"

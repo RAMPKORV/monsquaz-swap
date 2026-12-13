@@ -449,18 +449,15 @@ pub fn welcome_signed_up(
             .map(|at| format!(" before <t:{at}:f>"))
             .unwrap_or_default();
         format!(
-            "The host added you to {}. Send one seed file here{deadline}; your seed is {seed}. {}\n{}\n{}",
+            "The host added you to {}. Send one seed file here{deadline}; your seed is {seed}. {}\n{}",
             event.name,
             crate::copy::NAME_RULE,
-            rules,
-            crate::copy::second_account_rule()
+            rules
         )
     } else {
         format!(
-            "The host added you to {}. Joining has not opened yet. Wait for the host.\n{}\n{}",
-            event.name,
-            rules,
-            crate::copy::second_account_rule()
+            "The host added you to {}. Joining has not opened yet. Wait for the host.\n{}",
+            event.name, rules
         )
     };
     enqueue_pending(
@@ -824,7 +821,7 @@ mod tests {
             text.contains("your name stays secret until the reveal"),
             "{text}"
         );
-        assert!(text.contains("the host links it"), "{text}");
+        assert!(!text.contains("the host links it"), "{text}");
         assert!(text.contains("Round 2 is open"), "{text}");
         let packs = pending_text(&db, "pack");
         assert_eq!(packs.len(), 1, "{packs:?}");

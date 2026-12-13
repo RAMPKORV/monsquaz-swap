@@ -109,7 +109,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
     (await dms(bridge, "mira")).find(
       (dm) =>
         dm.content.includes("You're in.") &&
-        dm.content.includes("Your starter pack arrives in this chat"),
+        dm.content.includes("Your starter pack is in a separate message in this chat"),
     ),
   );
   record("join", join.content);
@@ -172,7 +172,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
   // D-107: Skip sits on the track card behind a confirm.
   expect(trackCard.buttons.map((candidate) => candidate.label)).toEqual([
     "Extend",
-    "Pause new offers",
+    "Pause offers",
     "Skip",
     "Leave event",
     "Title",

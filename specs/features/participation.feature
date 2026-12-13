@@ -109,7 +109,7 @@ Feature: Participation, availability, and schedule visibility
   Scenario: A submitted card keeps the pause control
     Given a participant who submitted their turn
     When the bot sends the card of the submitted turn
-    Then the card carries Pause new offers
+    Then the card carries Pause offers
     And the help sentence that lists the card controls is true
 
   Scenario: The second status command sends a new status message
@@ -127,7 +127,7 @@ Feature: Participation, availability, and schedule visibility
 
   Scenario: The pause button asks first and names the turns it gives up
     Given a participant with planned turns in later rounds
-    When the participant presses Pause new offers on the track card
+    When the participant presses Pause offers on the track card
     Then the bot asks for a confirmation that names the turns that the participant gives up
     And the readiness of the participant does not change
     When the participant presses Pause

@@ -27,6 +27,87 @@ struct Health {
     core_version: &'static str,
 }
 
+/// D-133: keep the OS sign-in item in step with the host setting. The bot
+/// only answers while the app runs, so a restart of the computer must start
+/// the app again unless the host turned this off.
+fn apply_start_at_login(app: &tauri::AppHandle, enabled: bool) {
+    // A development build must not add the build directory to the host's
+    // sign-in items. The smoke test sets the same switch, because it runs an
+    // installed-style binary on a shared machine.
+    if cfg!(debug_assertions) || std::env::var_os("MSW_NO_AUTOSTART").is_some() {
+        return;
+    }
+    // An AppImage runs from a temporary mount. The autostart plugin would
+    // point at that mount, which is gone after a restart. Write the login
+    // item against the AppImage file itself instead.
+    #[cfg(target_os = "linux")]
+    if apply_appimage_start_at_login(enabled) {
+        return;
+    }
+    use tauri_plugin_autostart::ManagerExt;
+    let manager = app.autolaunch();
+    let result = if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+    if let Err(error) = result {
+        eprintln!("start at login: {error}");
+    }
+}
+
+/// D-133: the AppImage path is stable; the mount path is not. Returns true
+/// when this process runs from an AppImage, so the plugin is not used.
+#[cfg(target_os = "linux")]
+fn apply_appimage_start_at_login(enabled: bool) -> bool {
+    let Some(appimage) = std::env::var_os("APPIMAGE") else {
+        return false;
+    };
+    let home = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .map(|home| home.join(".config"))
+        });
+    let Some(home) = home else {
+        eprintln!("start at login: no config folder for the AppImage");
+        return true;
+    };
+    let path = home.join("autostart").join("monsquaz-swap.desktop");
+    let result = if enabled {
+        path.parent()
+            .map(std::fs::create_dir_all)
+            .unwrap_or(Ok(()))
+            .and_then(|()| host::write_atomic(&path, appimage_desktop_entry(&appimage).as_bytes()))
+    } else {
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        }
+    };
+    if let Err(error) = result {
+        eprintln!("start at login: {error}");
+    }
+    true
+}
+
+/// The desktop entry for one AppImage. The Exec value is quoted for a path
+/// with spaces.
+#[cfg(target_os = "linux")]
+fn appimage_desktop_entry(appimage: &std::ffi::OsStr) -> String {
+    let path = std::path::Path::new(appimage);
+    let path = path
+        .to_string_lossy()
+        .replace('%', "%%")
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+    format!(
+        "[Desktop Entry]\nType=Application\nName=Monsquaz Swap\nComment=Anonymous Discord music-swap host\nExec=\"{path}\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
+    )
+}
+
 #[tauri::command]
 async fn save_host_settings(
     app: tauri::AppHandle,
@@ -51,6 +132,10 @@ async fn save_host_settings(
         None
     };
     let saved = host::save_settings_values(app.clone(), settings)?;
+    // D-133: the host setting drives the OS sign-in item. A failed change is
+    // a log line, not a refused save: the setting stays readable and the app
+    // applies it again on the next start.
+    apply_start_at_login(&app, saved.start_at_login);
     #[cfg(feature = "live")]
     if let Some(token) = restart_token {
         let live = app.state::<live_runtime::LiveRuntime>();
@@ -155,6 +240,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .manage(setup_host::BotRuntime::new())
         .manage(backup_host::BackupRuntime::new());
     #[cfg(feature = "live")]
@@ -167,9 +256,10 @@ pub fn run() {
                 eprintln!("tray unavailable: {error}");
             }
             backup_host::spawn_timer(app.handle().clone());
+            let settings = host::read_settings(app.handle()).unwrap_or_default();
+            apply_start_at_login(app.handle(), settings.start_at_login);
             #[cfg(feature = "live")]
             {
-                let settings = host::read_settings(app.handle()).unwrap_or_default();
                 let token = app
                     .state::<setup_host::BotRuntime>()
                     .current_token()
@@ -362,6 +452,20 @@ mod tests {
             .find("RunEvent::ExitRequested")
             .expect("an exit handler");
         assert!(source[exit..].contains("live.stop()"));
+    }
+
+    // scenario: A new install starts at login by default
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_appimage_login_item_points_at_the_appimage_file() {
+        let entry = appimage_desktop_entry(std::ffi::OsStr::new(
+            "/home/me/100% Music/Monsquaz Swap.AppImage",
+        ));
+        assert!(
+            entry.contains("Exec=\"/home/me/100%% Music/Monsquaz Swap.AppImage\""),
+            "{entry}"
+        );
+        assert!(entry.contains("X-GNOME-Autostart-enabled=true"), "{entry}");
     }
 
     // scenario: A second instance is refused

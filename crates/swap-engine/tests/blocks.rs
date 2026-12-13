@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex};
 use swap_core::{AssignmentStatus, Membership};
 use swap_db::{
     AssignmentRepo, AuditRepo, BlockRepo, Db, DeliveryRepo, FileRepo, LinkRepo, MetaRepo,
-    PackRecord, PackRepo, ParticipantRepo, ProcessedAttachmentRepo,
+    PackRecord, PackRepo, ParticipantRepo, ProcessedAttachmentRepo, TrackCommentRecord,
+    TrackCommentRepo, TrackRepo,
 };
 use swap_discord::{
     DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher, FakeDiscord,
@@ -279,6 +280,41 @@ fn the_host_chooses_whether_the_credits_name_a_banned_person() {
             .iter()
             .any(|track| track.seed_owner_name == "Removed participant")
     );
+}
+
+// scenario: A removed participant's comment says "a removed participant"
+#[test]
+fn a_removed_participants_comment_keeps_the_text_without_a_name() {
+    let fixture = Fixture::seeded(2);
+    let track = TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|track| track.owner_id == user(1))
+        .expect("the second person seeded a track");
+    TrackCommentRepo::insert(
+        fixture.db.conn(),
+        &TrackCommentRecord {
+            id: "comment-1".to_string(),
+            event_id: EVENT.to_string(),
+            track_code: track.code,
+            participant_id: user(1),
+            kind: "comment".to_string(),
+            body: "my note".to_string(),
+            redacted_at: None,
+            created_at: T0 + 20,
+        },
+    )
+    .unwrap();
+    fixture.ban(&user(1), false, true);
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let comment = package
+        .album
+        .iter()
+        .flat_map(|track| &track.comments)
+        .find(|comment| comment.id == "comment-1")
+        .expect("the comment stays in the reveal");
+    assert_eq!(comment.author_name, "a removed participant");
+    assert_eq!(comment.body, "my note");
 }
 
 // scenario: A blocked person cannot join or store a seed

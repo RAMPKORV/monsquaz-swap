@@ -9,6 +9,11 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
   convertFileSrc: (value: string) => `preview://${value}`,
 }));
+vi.mock("./data/client", async (original) => {
+  const actual = await original<typeof import("./data/client")>();
+  return { ...actual, previewUrl: vi.fn(actual.previewUrl) };
+});
+import { previewUrl } from "./data/client";
 
 function data(overrides: Partial<RevealPackage> = {}): RevealPackage {
   return {
@@ -108,6 +113,15 @@ describe("the reveal presenter", () => {
     const credits = section("Credits");
     expect(within(credits).getByText("Ari")).toBeInTheDocument();
     expect(within(credits).getByText("Noor")).toBeInTheDocument();
+  });
+
+  // scenario: The presenter shows the lineage and the audio
+  it("says why no audio preview is available instead of showing empty players", () => {
+    vi.mocked(previewUrl).mockReturnValue("");
+    show(data());
+    expect(screen.getByText("No audio preview is available here.")).toBeInTheDocument();
+    expect(document.querySelector(".reveal-audio-grid")).toBeNull();
+    vi.mocked(previewUrl).mockImplementation((fileId: string) => `preview://${fileId}`);
   });
 
   // scenario: The presenter shows the lineage and the audio

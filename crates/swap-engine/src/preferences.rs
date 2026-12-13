@@ -236,7 +236,8 @@ pub fn limit_confirmation(count: u32) -> String {
 
 /// The buttons under `/swap status`. The claim cap can change only before
 /// the signups close. Both buttons edit the status DM in place. A paused person
-/// gets Resume here, because a person with no track has no card (MSW-299).
+/// gets Resume offers here, because a person with no track has no card
+/// (D-132, MSW-299).
 pub fn status_buttons(
     event_id: &str,
     user_id: &str,
@@ -257,7 +258,7 @@ pub fn status_buttons(
                 event_id,
                 Action::Resume,
                 None,
-                "Resume",
+                "Resume offers",
                 ButtonStyle::Primary,
             )
         })
@@ -326,7 +327,11 @@ pub fn track_card_buttons(
     paused: bool,
     can_extend: bool,
 ) -> Vec<Button> {
-    let pause_label = if paused { "Resume" } else { "Pause new offers" };
+    let pause_label = if paused {
+        "Resume offers"
+    } else {
+        "Pause offers"
+    };
     let pause_action = if paused {
         Action::Resume
     } else {
@@ -412,9 +417,9 @@ pub fn mark_step_in(buttons: &mut [Button], stepped_in: bool) {
 /// offers). The Title token is the turn, never the code (D-113).
 pub fn track_card_closed_buttons(event_id: &str, assignment_id: &str, paused: bool) -> Vec<Button> {
     let (pause_action, pause_label) = if paused {
-        (Action::Resume, "Resume")
+        (Action::Resume, "Resume offers")
     } else {
-        (Action::Pause, "Pause new offers")
+        (Action::Pause, "Pause offers")
     };
     [
         button(
@@ -596,7 +601,7 @@ mod tests {
         let labels: Vec<&str> = buttons.iter().map(|button| button.label.as_str()).collect();
         assert!(labels.contains(&"Stepped in"), "{labels:?}");
         assert!(labels.contains(&"Title"), "{labels:?}");
-        assert!(labels.contains(&"Pause new offers"), "{labels:?}");
+        assert!(labels.contains(&"Pause offers"), "{labels:?}");
         mark_step_in(&mut buttons, false);
         assert!(buttons.iter().any(|button| button.label == "Step in"));
     }

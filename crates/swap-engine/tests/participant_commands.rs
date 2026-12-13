@@ -379,7 +379,7 @@ async fn help_and_step_in_use_participant_words() {
     );
     assert!(help.contains("its card stays in this chat"), "{help}");
     assert!(
-        help.contains("Extend, Pause, Leave, Skip, Title, and Step in"),
+        help.contains("Extend, Pause offers, Leave, Skip, Title, and Step in"),
         "{help}"
     );
     assert!(help.contains("/swap status"), "{help}");
@@ -480,7 +480,7 @@ async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
             .collect::<Vec<_>>(),
         [
             "Extend",
-            "Pause new offers",
+            "Pause offers",
             "Skip",
             "Leave event",
             "Title",
@@ -522,7 +522,7 @@ async fn a_claim_sends_a_track_card_with_every_control() {
         labels(&card.buttons),
         [
             "Extend",
-            "Pause new offers",
+            "Pause offers",
             "Skip",
             "Leave event",
             "Title",
@@ -582,7 +582,8 @@ async fn each_claim_sends_a_new_card_and_closes_the_older_one() {
     assert_eq!(
         card.content,
         format!(
-            "Test Swap: Your Round 3 track is due <t:{due}:F> (<t:{due}:R>). Send the edited file in this chat."
+            "Test Swap: Your Round 3 track is due <t:{due}:F> (<t:{due}:R>). Send the edited file in this chat. {}",
+            swap_engine::copy::STEP_IN_HINT
         )
     );
     assert!(!card.content.contains(&track_code));
@@ -1593,8 +1594,9 @@ async fn the_join_asks_nothing_and_offers_one_limit_change() {
         join.content
     );
     assert!(
-        join.content
-            .contains("You will edit up to 4 tracks. You can change that until Round 1 closes."),
+        join.content.contains(
+            "You will edit up to 4 tracks. Open /swap status to change that until Round 1 closes.",
+        ),
         "{}",
         join.content
     );
@@ -1654,17 +1656,16 @@ async fn the_join_dm_names_the_seed_deadline_and_the_three_rules() {
     );
     assert!(!join.contains("The swap starts <t:"), "{join}");
     assert!(
-        join.contains("Your starter pack arrives in this chat. It tells you what to make."),
+        join.contains(
+            "Your starter pack is in a separate message in this chat. It tells you what to make."
+        ),
         "{join}"
     );
     assert!(
         join.contains(swap_engine::copy::join_rules(false)),
         "{join}"
     );
-    assert!(
-        join.contains(swap_engine::copy::second_account_rule()),
-        "{join}"
-    );
+    assert!(!join.contains("A second account"), "{join}");
 }
 
 // scenario: The lower limit picker lists every cap up to the maximum
@@ -1709,7 +1710,7 @@ async fn the_join_names_the_same_bounds_as_the_picker() {
         let join = last_dm_message(&discord, "user-09");
         assert!(
             join.content.contains(
-                "You will edit up to 12 tracks. You can change that until Round 1 closes."
+                "You will edit up to 12 tracks. Open /swap status to change that until Round 1 closes."
             ),
             "{}",
             join.content
@@ -2484,11 +2485,7 @@ async fn the_pause_button_asks_first_and_errors_read_plain() {
     let before = readiness(&db);
     press(&service, &user_id, &format!("swap:{EVENT}:pause:")).await;
     let ask = discord.ephemeral_replies().last().unwrap().reply.clone();
-    assert!(
-        ask.content.starts_with("Pause new offers?"),
-        "{}",
-        ask.content
-    );
+    assert!(ask.content.starts_with("Pause offers?"), "{}", ask.content);
     assert!(ask.content.contains("give up"), "{}", ask.content);
     assert_eq!(labels(&ask.buttons), ["Pause", "Keep offers coming"]);
     assert_eq!(readiness(&db), before, "one tap changes nothing");
@@ -3206,10 +3203,7 @@ async fn a_member_signs_up_before_round_one_opens() {
         "{dm}"
     );
     assert!(dm.contains(swap_engine::copy::join_rules(false)), "{dm}");
-    assert!(
-        dm.contains(swap_engine::copy::second_account_rule()),
-        "{dm}"
-    );
+    assert!(!dm.contains("A second account"), "{dm}");
     // A second join does not sign up twice.
     command(&service, "user-09", SlashCommand::Join).await;
     let db = db.lock().unwrap();

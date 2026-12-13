@@ -4543,6 +4543,14 @@ select.input {
   color: var(--warn);
 }
 
+.reveal-gate--done {
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+  background: color-mix(in srgb, var(--success) 8%, transparent);
+}
+.reveal-gate--done svg {
+  color: var(--success);
+}
+
 .reveal-names-note .status-chip {
   flex: none;
 }
@@ -6410,6 +6418,10 @@ select.input {
 }
 
 .settings-grid > .backup-card {
+  grid-column: 1/-1;
+}
+
+.startup-card {
   grid-column: 1/-1;
 }
 

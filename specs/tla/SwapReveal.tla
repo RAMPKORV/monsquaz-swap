@@ -60,11 +60,11 @@ FullProjection == OwnerTitleCommentFacts \cup AssignmentFacts
 
 VARIABLES eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
           confirmed, planComplete, queueDone, settled, worked, stopped, bad_finish,
-          bad_stop, projection, presenter
+          bad_stop, roundOpen, projection, presenter
 
 vars == <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
           confirmed, planComplete, queueDone, settled, worked, stopped, bad_finish,
-          bad_stop, projection, presenter>>
+          bad_stop, roundOpen, projection, presenter>>
 
 Init ==
     /\ eventState = "active"
@@ -81,6 +81,7 @@ Init ==
     /\ stopped = FALSE
     /\ bad_finish = FALSE
     /\ bad_stop = FALSE
+    /\ roundOpen = FALSE
     /\ projection = SafeProjection
     /\ presenter = {}
 
@@ -89,13 +90,28 @@ Pause ==
     /\ eventState' = "paused"
     /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked>>
+                   projection, presenter, worked, roundOpen>>
 
 Resume ==
     /\ eventState = "paused"
     /\ eventState' = "active"
     /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
+                   projection, presenter, worked, roundOpen>>
+
+\* The host opens and closes rounds. A reveal closes every open round (D-128).
+OpenRound ==
+    /\ eventState \in {"active", "paused"}
+    /\ roundOpen' = TRUE
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
+                   confirmed, planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
+                   projection, presenter, worked>>
+
+CloseRound ==
+    /\ eventState \in {"active", "paused"}
+    /\ roundOpen' = FALSE
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
+                   confirmed, planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
                    projection, presenter, worked>>
 
 Claim(t, p) ==
@@ -105,7 +121,7 @@ Claim(t, p) ==
     /\ active' = active \cup {<<t, p>>}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked>>
+                   projection, presenter, worked, roundOpen>>
 
 Resolve(t, p) ==
     /\ eventState \in {"active", "paused"}
@@ -114,7 +130,7 @@ Resolve(t, p) ==
     /\ worked' = worked \cup {t}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter>>
+                   projection, presenter, roundOpen>>
 
 \* D-124: a track is settled when its last turn is resolved and its custody
 \* is final or retired. Claiming an unsettled track makes it a live turn.
@@ -126,7 +142,7 @@ Settle(t) ==
     /\ settled' = settled \cup {t}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    confirmed, planComplete, queueDone, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked>>
+                   projection, presenter, worked, roundOpen>>
 
 \* Rounds: the plan must have every round before the reveal (D-124 keeps this
 \* for rounds mode only).
@@ -137,7 +153,7 @@ CompletePlan ==
     /\ planComplete' = TRUE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    confirmed, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked>>
+                   projection, presenter, worked, roundOpen>>
 
 \* D-125, D-126: the host can stop a queue, also while the event is paused.
 \* It ends new offers, not the event.
@@ -149,7 +165,7 @@ StopQueue ==
     /\ stopped' = TRUE
     /\ bad_stop' = (bad_stop \/ eventState \notin {"active", "paused"})
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-                   confirmed, planComplete, settled, bad_finish, projection, presenter, worked>>
+                   confirmed, planComplete, settled, bad_finish, projection, presenter, worked, roundOpen>>
 
 \* D-124: a queue is done when every track is settled and no offer is possible.
 \* Only an active event can finish its queue; a paused queue waits.
@@ -162,7 +178,7 @@ FinishQueue ==
     /\ stopped' = FALSE
     /\ bad_finish' = (bad_finish \/ eventState /= "active" \/ settled /= Tracks)
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-                   confirmed, planComplete, settled, bad_stop, projection, presenter, worked>>
+                   confirmed, planComplete, settled, bad_stop, projection, presenter, worked, roundOpen>>
 
 \* The one gate: no active assignment, and the mode's own finish condition.
 ReadyToPublish ==
@@ -177,7 +193,7 @@ HostPress ==
     /\ hostCommand' = TRUE
     /\ hostEligible' = ReadyToPublish
     /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete, queueDone,
-                   settled, stopped, bad_finish, bad_stop, projection, presenter, worked>>
+                   settled, stopped, bad_finish, bad_stop, projection, presenter, worked, roundOpen>>
 
 \* One atomic publish. It checks the host command, the active assignments, and
 \* the mode's finish condition. The command token is consumed.
@@ -188,6 +204,7 @@ Publish ==
     /\ ReadyToPublish
     /\ eventState' = "revealed"
     /\ hostCommand' = FALSE
+    /\ roundOpen' = FALSE
     /\ projection' = FullProjection
     /\ UNCHANGED <<hostAction, hostEligible, active, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
@@ -203,7 +220,7 @@ Reject ==
     /\ hostCommand' = FALSE
     /\ hostEligible' = FALSE
     /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete, queueDone,
-                   settled, stopped, bad_finish, bad_stop, projection, presenter, worked>>
+                   settled, stopped, bad_finish, bad_stop, projection, presenter, worked, roundOpen>>
 
 \* Stream-safe can turn off before or after the publish, after a confirmation.
 ConfirmStreamSafeOff ==
@@ -212,7 +229,7 @@ ConfirmStreamSafeOff ==
     /\ confirmed' = TRUE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked>>
+                   projection, presenter, worked, roundOpen>>
 
 DisableStreamSafe ==
     /\ streamSafe
@@ -221,7 +238,7 @@ DisableStreamSafe ==
     /\ presenter' = FullProjection
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, worked>>
+                   projection, worked, roundOpen>>
 
 EnableStreamSafe ==
     /\ ~streamSafe
@@ -230,11 +247,13 @@ EnableStreamSafe ==
     /\ presenter' = {}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, worked>>
+                   projection, worked, roundOpen>>
 
 Next ==
     \/ Pause
     \/ Resume
+    \/ OpenRound
+    \/ CloseRound
     \/ \E t \in Tracks, p \in Participants : Claim(t, p)
     \/ \E t \in Tracks, p \in Participants : Resolve(t, p)
     \/ \E t \in Tracks : Settle(t)
@@ -255,6 +274,10 @@ NoRevealBeforeHostAction ==
 
 NoRevealWithActiveAssignments ==
     (eventState = "revealed") => active = {}
+
+\* D-128: the reveal closes every open round.
+PublishedImpliesRoundsClosed ==
+    (eventState = "revealed") => ~roundOpen
 
 \* A publish is allowed only after a host press whose eligibility snapshot was
 \* true. A blocked press sets the snapshot false and Reject consumes it.
@@ -323,6 +346,7 @@ TypeOK ==
     /\ stopped \in BOOLEAN
     /\ bad_finish \in BOOLEAN
     /\ bad_stop \in BOOLEAN
+    /\ roundOpen \in BOOLEAN
     /\ projection \subseteq AllFacts
     /\ presenter \subseteq AllFacts
 
@@ -330,6 +354,7 @@ Inv ==
     /\ TypeOK
     /\ NoRevealBeforeHostAction
     /\ NoRevealWithActiveAssignments
+    /\ PublishedImpliesRoundsClosed
     /\ NoBlockedPressPublishes
     /\ NoIdentityBeforeReveal
     /\ StreamSafeDefault

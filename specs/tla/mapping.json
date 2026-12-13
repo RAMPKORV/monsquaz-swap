@@ -318,7 +318,7 @@
         },
         {
           "path": "crates/swap-engine/src/engine/reveal.rs",
-          "functions": ["reveal", "reveal_with_channel"]
+          "functions": ["reveal", "reveal_with_channel", "reveal_with_album"]
         },
         {
           "path": "crates/swap-engine/src/engine/rounds.rs",

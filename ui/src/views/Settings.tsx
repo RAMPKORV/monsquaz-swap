@@ -224,7 +224,7 @@ export function SettingsView({
             ? "Unsaved changes. Save before you quit the app."
             : settings.tokenStorage === "session"
               ? "Settings are saved. The bot key lasts for this session only."
-              : "Your data stays on this computer."}
+              : "Settings are saved. Event files, backups, and the audit log stay on this computer."}
         </p>
         {reconnecting ? (
           <p className="save-state" role="status">
@@ -350,14 +350,13 @@ export function SettingsView({
                 <div>
                   <span className="field-label">Host channel</span>
                   <span className="field-help">
-                    Private channel for host alerts. Optional. The bot also keeps a short note here
-                    that says which computer runs it.
+                    {settings.hostChannelName
+                      ? "Private channel for host alerts. The bot also keeps a short note here that says which computer runs it."
+                      : "Host alerts go to the announcement channel until you set a private host channel. The bot also keeps a short note there that says which computer runs it."}
                   </span>
                 </div>
                 <span className="channel-map__value">
-                  {settings.hostChannelName
-                    ? `#${settings.hostChannelName}`
-                    : "Same as the announcement channel"}
+                  {settings.hostChannelName ? `#${settings.hostChannelName}` : "Not set"}
                 </span>
               </div>
             </div>
@@ -397,6 +396,25 @@ export function SettingsView({
               </Field>
               {/* D-117: event files stay until the host deletes them. Backups
                   keep their own count in the Backups card. */}
+            </div>
+          </section>
+
+          <section className="card startup-card" aria-labelledby="startup-title">
+            <div className="card__header">
+              <div>
+                <h2 id="startup-title">Startup</h2>
+                <p className="card__subtitle">
+                  The bot answers only while the app runs. Keep the app ready after a restart.
+                </p>
+              </div>
+            </div>
+            <div className="toggle-stack">
+              <Toggle
+                checked={settings.startAtLogin ?? true}
+                onChange={(next) => update("startAtLogin", next)}
+                label="Start when I sign in"
+                description="Open the app and connect the bot when you sign in to this computer."
+              />
             </div>
           </section>
 

@@ -296,7 +296,11 @@ pub fn track_card_state(
                 .map(|deadline| deadline.extension_count < crate::engine::MAX_EXTENSIONS)
                 .unwrap_or(true);
             (
-                card_due_text(turn, due_at),
+                format!(
+                    "{} {}",
+                    card_due_text(turn, due_at),
+                    crate::copy::STEP_IN_HINT
+                ),
                 crate::preferences::track_card_buttons(
                     event_id,
                     &assignment.id,
@@ -315,11 +319,12 @@ pub fn track_card_state(
                 .unwrap_or(false);
             let content = if waiting {
                 format!(
-                    "{} is in. Press Title to name the track.",
-                    turn.your_start()
+                    "{} is in. Press Title to name the track. {}",
+                    turn.your_start(),
+                    crate::copy::STEP_IN_HINT
                 )
             } else {
-                format!("{} is in.", turn.your_start())
+                format!("{} is in. {}", turn.your_start(), crate::copy::STEP_IN_HINT)
             };
             (
                 content,
@@ -1229,7 +1234,9 @@ pub(crate) fn offer_text(conn: &Connection, assignment_id: &str, due_at: i64) ->
 pub fn change_limit_line(maximum: u32, can_change: bool) -> String {
     if can_change {
         // D-122: only rounds mode lets people pick, and there Round 1 closes.
-        format!("You will edit up to {maximum} tracks. You can change that until Round 1 closes.")
+        format!(
+            "You will edit up to {maximum} tracks. Open /swap status to change that until Round 1 closes."
+        )
     } else {
         format!("You will edit up to {maximum} tracks. The host sets this number.")
     }
@@ -1247,7 +1254,7 @@ pub fn fill_in_welcome(
     open_schedule: bool,
 ) -> String {
     let pack_line = if pack {
-        " Your starter pack arrives in this chat."
+        " Your starter pack is in a separate message in this chat."
     } else {
         ""
     };
@@ -1258,11 +1265,10 @@ pub fn fill_in_welcome(
     crate::copy::name_event(
         event_name,
         &format!(
-            "You're in. {phase}{pack_line} {}\n{}\n{}\n{}",
+            "You're in. {phase}{pack_line} {}\n{}\n{}",
             crate::copy::fill_in_notice(),
             cap_line,
-            crate::copy::join_rules(open_schedule),
-            crate::copy::second_account_rule()
+            crate::copy::join_rules(open_schedule)
         ),
     )
 }

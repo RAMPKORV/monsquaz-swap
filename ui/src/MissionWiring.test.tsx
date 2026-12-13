@@ -173,7 +173,8 @@ describe("event timeline and the join post (MSW-240)", () => {
     await openMission("?demo=1&static=1&view=mission");
     const line = document.querySelector(".timeline-line");
     expect(line).not.toBeNull();
-    expect(line).toHaveTextContent(/Round 1 deadline passed/);
+    // D-128: the seed round is closed, so its deadline is not on the card.
+    expect(line).not.toHaveTextContent(/Round 1 deadline/);
     expect(line).toHaveTextContent(/Round 3 (deadline passed|closes)/);
     expect(line).toHaveTextContent(/Reveal about/);
   });

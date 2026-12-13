@@ -137,13 +137,14 @@ estimate is in "Event facts" on Mission control.
    - a reveal channel, for example `#swap-reveal`;
    - a private host channel, for example `#swap-host`, that only the host and
      the second pair of eyes can see.
-3. The announcement channel and the reveal channel must be different. The app
-   refuses the same channel.
+3. A separate reveal channel is best. The app warns when the reveal would use
+   the announcement channel or the host channel, and it allows the choice.
 4. Give the bot access to the announcement channel and the reveal channel. Give
    it the host channel too if you map one.
 5. Do not give participants the host channel. Server moderators can read
    private threads.
-6. Invite the bot with the minimum permissions that the Developer Portal shows.
+6. Invite the bot with the permissions in the invite link. The link asks for
+   Manage Messages, which the bot needs to pin the status post.
    The bot does not need a privileged intent and does not need a role.
 7. Pin the join post in the announcement channel when Round 1 opens.
 

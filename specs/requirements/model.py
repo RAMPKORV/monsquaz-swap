@@ -358,6 +358,10 @@ class World:
         self.host_reveal_action = z3.Bool("host_reveal_action")
         self.release_stream_finished = z3.Bool("release_stream_finished")
         self.reveal_published = z3.Bool("reveal_published")
+        # D-129: a comment from a removed or hidden person never shows a name.
+        self.comment_author_removed = z3.Bool("comment_author_removed")
+        self.comment_author_hidden = z3.Bool("comment_author_hidden")
+        self.comment_author_named = z3.Bool("comment_author_named")
         self.active_assignments_count = z3.Int("active_assignments_count")
         self.no_active_assignments = z3.Bool("no_active_assignments")
         self.pending_late_seeds = z3.Bool("pending_late_seeds")
@@ -1372,6 +1376,45 @@ def build_rules(world: World) -> list[Rule]:
     )
     rules.append(
         Rule(
+            id="R-COMMENT-AUTHOR-MASKED",
+            sources=(
+                _decision("D-129"),
+                _decision("D-110"),
+                _scenario(
+                    "A removed participant's comment says \"a removed participant\"",
+                    "reveal.feature",
+                ),
+            ),
+            paraphrase=(
+                "A published comment from a removed or hidden person must not show the "
+                "person's name."
+            ),
+            formula=z3.Implies(
+                z3.And(
+                    world.reveal_published,
+                    z3.Or(world.comment_author_removed, world.comment_author_hidden),
+                ),
+                z3.Not(world.comment_author_named),
+            ),
+            kind="invariant",
+            tags=("reveal", "anonymity", "invariant"),
+        )
+    )
+    rules.append(
+        Rule(
+            id="R-REVEAL-CLOSES-ROUNDS",
+            sources=(
+                _decision("D-128"),
+                _scenario("The reveal closes every open round", "reveal.feature"),
+            ),
+            paraphrase="The app must close every open round when it publishes the reveal.",
+            formula=z3.Implies(world.reveal_published, world.open_round_count == 0),
+            kind="invariant",
+            tags=("reveal", "scheduling", "invariant"),
+        )
+    )
+    rules.append(
+        Rule(
             id="R-LEAVE-SEEN",
             sources=(
                 _decision("D-051"),
@@ -2311,6 +2354,30 @@ def build_scenarios(world: World) -> list[Scenario]:
             action=world.host_reveal_action,
             postcondition=z3.And(world.reveal_published, world.host_reveal_action),
             rules=("R-REVEAL-HOST-TRIGGER",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-COMMENT-AUTHOR-MASKED",
+            name="A removed participant's comment says \"a removed participant\"",
+            feature="specs/features/reveal.feature",
+            precondition=z3.Or(world.comment_author_removed, world.comment_author_hidden),
+            action=world.reveal_published,
+            postcondition=z3.Not(world.comment_author_named),
+            rules=("R-COMMENT-AUTHOR-MASKED",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-REVEAL-CLOSES-ROUNDS",
+            name="The reveal closes every open round",
+            feature="specs/features/reveal.feature",
+            precondition=world.host_reveal_action,
+            action=world.reveal_published,
+            postcondition=world.open_round_count == 0,
+            rules=("R-REVEAL-CLOSES-ROUNDS",),
             pending=False,
         )
     )

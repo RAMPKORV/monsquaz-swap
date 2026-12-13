@@ -67,7 +67,8 @@ Feature: Host operations and recovery
     Given a valid bot token and a guild
     When the host selects the announcement channel and the reveal channel
     Then the app stores both channel ids
-    And the app refuses the same channel twice
+    And the app warns when the reveal uses the announcement channel
+    And the app allows the host to keep the choice
     And the app refuses a channel that the bot cannot see
 
   Scenario: The host sends the test message to a server member

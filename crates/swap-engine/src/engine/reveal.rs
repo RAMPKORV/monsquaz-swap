@@ -2,8 +2,9 @@
 
 use swap_core::{AssignmentStatus, EventState, Membership, Role, album_order};
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, EventRepo, FileRepo, HostDecisionRepo, LateSeedRepo,
-    ParticipantRepo, PlanRepo, RoundRepo, TrackCommentRepo, TrackRepo, TrackTitleRepo,
+    AssignmentRepo, AuditRepo, Db, EventRepo, FileRepo, HiddenCreditRepo, HostDecisionRepo,
+    LateSeedRepo, ParticipantRecord, ParticipantRepo, PlanRepo, RoundRepo, TrackCommentRepo,
+    TrackRepo, TrackTitleRepo,
 };
 use swap_files::BlobStore;
 
@@ -297,13 +298,10 @@ fn reveal_with_album(
             }
         }
     }
-    let participant_name = |user_id: &str| {
-        participants
-            .iter()
-            .find(|participant| participant.user_id == user_id)
-            .map(|participant| participant.display_name.clone())
-            .unwrap_or_else(|| "Removed participant".to_string())
-    };
+    // D-110/D-129: the public reveal never names a removed or hidden person.
+    let hidden = HiddenCreditRepo::list_for_event(&transaction, event_id)?;
+    let participant_name = |user_id: &str| public_credit_name(&participants, &hidden, user_id);
+    let comment_name = |user_id: &str| public_comment_author(&participants, &hidden, user_id);
     let titles = TrackTitleRepo::list_for_event(&transaction, event_id)?;
     let all_comments = TrackCommentRepo::list_for_event(&transaction, event_id)?;
     let mode = settings.mode;
@@ -350,7 +348,7 @@ fn reveal_with_album(
                 .map(|comment| RevealComment {
                     id: comment.id.clone(),
                     participant_id: comment.participant_id.clone(),
-                    author_name: participant_name(&comment.participant_id),
+                    author_name: comment_name(&comment.participant_id),
                     kind: comment.kind.clone(),
                     body: comment.body.clone(),
                     created_at: comment.created_at,
@@ -477,6 +475,9 @@ fn reveal_with_album(
             .to_string(),
         )?;
     }
+    // D-128: the reveal ends every open round. A round that stays open would
+    // keep the event from deletion and show a deadline after the album.
+    RoundRepo::close_open_rounds(&transaction, event_id, now)?;
     EventRepo::set_state(&transaction, event_id, next, now)?;
     // R13: the reveal ends every title. Cancel a queued title ask so nobody
     // gets a dead "Name the track" button after the album is out.
@@ -500,6 +501,53 @@ fn reveal_with_album(
     }
     status_post::refresh_quietly(db, event_id, reveal_channel_id, now);
     Ok(RevealOutcome { tracks, effects })
+}
+
+/// D-110/D-129: the name that the public reveal uses for one person. A
+/// person whose credit the host hid, and a person who is no longer in the
+/// roster, read as `Removed participant`. A removed person whose credit the
+/// host kept, and a person who left, keep their name (D-107, D-110).
+fn public_credit_name(
+    participants: &[ParticipantRecord],
+    hidden: &[String],
+    user_id: &str,
+) -> String {
+    if hidden.iter().any(|hidden| hidden == user_id) {
+        return crate::blocks::HIDDEN_CREDIT_NAME.to_string();
+    }
+    // D-110: a removal alone does not hide the credit. The host chose at the
+    // ban, and that choice is the hidden-credit row.
+    participants
+        .iter()
+        .find(|participant| participant.user_id == user_id)
+        .map(|participant| participant.display_name.clone())
+        .unwrap_or_else(|| crate::blocks::HIDDEN_CREDIT_NAME.to_string())
+}
+
+/// D-129: the public comment author. A removed or hidden person reads as
+/// "a removed participant"; the host's own note still reads "Host".
+fn public_comment_author(
+    participants: &[ParticipantRecord],
+    hidden: &[String],
+    user_id: &str,
+) -> String {
+    if user_id == HOST_COMMENT_AUTHOR {
+        return "Host".to_string();
+    }
+    let removed = hidden.iter().any(|hidden| hidden == user_id)
+        || participants
+            .iter()
+            .find(|participant| participant.user_id == user_id)
+            .is_none_or(|participant| participant.membership == Membership::Removed);
+    if removed {
+        "a removed participant".to_string()
+    } else {
+        participants
+            .iter()
+            .find(|participant| participant.user_id == user_id)
+            .map(|participant| participant.display_name.clone())
+            .unwrap_or_else(|| "a removed participant".to_string())
+    }
 }
 
 fn reveal_messages(
@@ -752,20 +800,9 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
     let titles = TrackTitleRepo::list_for_event(db.conn(), event_id)?;
     let comments = TrackCommentRepo::list_for_event(db.conn(), event_id)?;
     // D-110: the host chose at the ban to leave this name out of the credits.
-    let hidden = swap_db::HiddenCreditRepo::list_for_event(db.conn(), event_id)?;
-    let name_of = |user_id: &str| {
-        if user_id == HOST_COMMENT_AUTHOR {
-            return "Host".to_string();
-        }
-        if hidden.iter().any(|hidden| hidden == user_id) {
-            return crate::blocks::HIDDEN_CREDIT_NAME.to_string();
-        }
-        participants
-            .iter()
-            .find(|participant| participant.user_id == user_id)
-            .map(|participant| participant.display_name.clone())
-            .unwrap_or_else(|| crate::blocks::HIDDEN_CREDIT_NAME.to_string())
-    };
+    let hidden = HiddenCreditRepo::list_for_event(db.conn(), event_id)?;
+    let name_of = |user_id: &str| public_credit_name(&participants, &hidden, user_id);
+    let comment_name_of = |user_id: &str| public_comment_author(&participants, &hidden, user_id);
     // D-102: what each version holds and what its editor changed.
     let summaries = crate::round_summary::summaries_for_event(db, event_id)?;
     let mut tracks = Vec::new();
@@ -819,7 +856,7 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
             .map(|comment| RevealComment {
                 id: comment.id.clone(),
                 participant_id: comment.participant_id.clone(),
-                author_name: name_of(&comment.participant_id),
+                author_name: comment_name_of(&comment.participant_id),
                 kind: comment.kind.clone(),
                 body: comment.body.clone(),
                 created_at: comment.created_at,
@@ -1130,7 +1167,64 @@ mod reveal_tests {
     use super::*;
 
     use crate::settings::Mode;
-    use swap_core::AssignmentStatus;
+    use swap_core::{AssignmentStatus, Readiness};
+
+    fn person(user_id: &str, name: &str, membership: Membership) -> ParticipantRecord {
+        ParticipantRecord {
+            event_id: "evt".to_string(),
+            user_id: user_id.to_string(),
+            display_name: name.to_string(),
+            role: Role::Participant,
+            membership,
+            readiness: Readiness::Ready,
+            timezone: "UTC".to_string(),
+            max_handoffs: 3,
+            created_at: 1,
+            updated_at: 1,
+        }
+    }
+
+    // scenario: A removed participant's comment says "a removed participant"
+    #[test]
+    fn a_removed_or_hidden_person_is_not_named_in_the_public_reveal() {
+        let people = [
+            person("u-removed", "Real Name", Membership::Removed),
+            person("u-left", "Left Name", Membership::Left),
+            person("u-hidden", "Hidden Name", Membership::Active),
+            person("u-active", "Active Name", Membership::Active),
+        ];
+        let hidden = ["u-hidden".to_string()];
+        // D-110: the host did not hide this credit at the ban, so it stays.
+        assert_eq!(
+            public_credit_name(&people, &hidden, "u-removed"),
+            "Real Name"
+        );
+        assert_eq!(
+            public_credit_name(&people, &hidden, "u-hidden"),
+            crate::blocks::HIDDEN_CREDIT_NAME
+        );
+        assert_eq!(public_credit_name(&people, &hidden, "u-left"), "Left Name");
+        assert_eq!(
+            public_credit_name(&people, &hidden, "u-active"),
+            "Active Name"
+        );
+        assert_eq!(
+            public_comment_author(&people, &hidden, "u-removed"),
+            "a removed participant"
+        );
+        assert_eq!(
+            public_comment_author(&people, &hidden, "u-hidden"),
+            "a removed participant"
+        );
+        assert_eq!(
+            public_comment_author(&people, &hidden, "u-left"),
+            "Left Name"
+        );
+        assert_eq!(
+            public_comment_author(&people, &hidden, HOST_COMMENT_AUTHOR),
+            "Host"
+        );
+    }
 
     #[test]
     fn a_reveal_dm_names_the_titles_and_the_seed_owner() {

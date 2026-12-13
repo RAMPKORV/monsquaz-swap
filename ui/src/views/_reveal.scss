@@ -53,6 +53,15 @@
   color: var(--warn);
 }
 
+.reveal-gate--done {
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+  background: color-mix(in srgb, var(--success) 8%, transparent);
+
+  svg {
+    color: var(--success);
+  }
+}
+
 .reveal-names-note .status-chip {
   flex: none;
 }

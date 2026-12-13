@@ -136,7 +136,7 @@ import { PeopleSkeleton, PeopleView } from "./views/People";
 import type { FillInTarget } from "./FillInLauncher";
 import { PlannerSkeleton, PlannerView } from "./views/Planner";
 import { QueueView } from "./views/QueueView";
-import { RevealSkeleton, RevealView } from "./views/Reveal";
+import { RevealSkeleton, RevealView, revealChannelWarning } from "./views/Reveal";
 
 type LoadStatus = "loading" | "ready" | "error";
 
@@ -398,6 +398,8 @@ export default function App() {
   // Without a bot token, "no computer runs the bot" and "could not check"
   // are not news: nothing could run it. Another computer running it still is.
   const botSetUp = settings?.botConfigured ?? true;
+  // D-134: the reveal is the one public message that must be easy to find.
+  const revealChannelWarningText = revealChannelWarning(settings);
   // Setup Review checks that the bot can reach the server, both channels, and
   // the pack. The pack upload starts a round, after the event exists.
   const setupReadiness: SetupReadiness | null = settings
@@ -2102,6 +2104,8 @@ export default function App() {
       <RevealView
         data={revealPackage}
         streamSafe={hideNames}
+        channelWarning={revealChannelWarningText}
+        revealChannelName={settings?.revealChannelName}
         audio={mission?.audio}
         onStreamSafeChange={(hidden) => {
           revealHideChosen.current = true;
@@ -2110,6 +2114,8 @@ export default function App() {
         onAction={(message) => {
           if (message === "Open event setup") {
             void notify(message);
+          } else if (message === "Back to mission control") {
+            setView("mission");
           } else {
             setToast(message);
           }

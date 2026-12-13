@@ -3,6 +3,12 @@ Feature: Host interface
   The host sees the state of the event and the next decision.
   The demo build shows the host data transfer objects from the engine.
 
+  Scenario: A new install starts at login by default
+    Given a new install with no saved settings
+    Then the app starts at login
+    And the host can turn that off in Settings
+    And an older settings file also starts at login
+
   Scenario: The host sees one next call
     Given an active classic event with an open decision
     When the host opens mission control

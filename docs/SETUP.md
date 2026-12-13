@@ -12,14 +12,17 @@ direct message.
    the person picker searches members through the REST endpoint.
 3. The host pastes the bot token in **Settings** and selects **Validate token**.
 4. The app calls `GET /users/@me` and shows the bot name and id.
-5. The host selects **Open invite** and adds the bot to the server.
+5. The host selects **Open invite** and adds the bot to the server. The
+   invite asks for **Manage Messages**. The bot needs that permission to pin
+   the status post.
 6. The host selects the server and the announcement and reveal channels.
 7. The host selects **Save connection**.
 8. The host sends a test direct message to the bot owner.
 
 The app refuses a guild or channel that the bot cannot see. The announcement
-channel and the reveal channel can be the same channel. A separate channel
-keeps the reveal apart from the rounds.
+channel and the reveal channel can be the same channel. The app warns when the
+reveal would use the announcement channel or the private host channel. A
+separate reveal channel keeps the album apart from the rounds and easy to find.
 
 ## Token storage
 

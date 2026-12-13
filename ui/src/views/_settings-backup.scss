@@ -16,6 +16,10 @@
   grid-column: 1 / -1;
 }
 
+.startup-card {
+  grid-column: 1 / -1;
+}
+
 /* A value can be a bot name, an id, or a url with no break opportunity. It
    wraps inside its own track instead of painting under the action buttons
    (design overlap rule). */

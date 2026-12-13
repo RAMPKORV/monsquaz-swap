@@ -60,6 +60,8 @@ mkdir -p "$OUT"/{data,config,cache,state}
 export XDG_DATA_HOME="$OUT/data" XDG_CONFIG_HOME="$OUT/config"
 export XDG_CACHE_HOME="$OUT/cache" XDG_STATE_HOME="$OUT/state"
 export WEBKIT_DISABLE_COMPOSITING_MODE=1
+# The smoke binary must not add a sign-in item on the machine that runs it.
+export MSW_NO_AUTOSTART=1
 unset WAYLAND_DISPLAY
 
 xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash -c '

@@ -118,6 +118,51 @@ function renderSettings({
   );
 }
 
+describe("start at login", () => {
+  // scenario: A new install starts at login by default
+  it("is on for an install with no saved choice and saves the change", async () => {
+    settings = { ...settings, startAtLogin: undefined };
+    const onSettings = vi.fn();
+    render(
+      <SettingsView
+        settings={settings}
+        bot={botState({ configured: true, restored: false })}
+        dirty={false}
+        onSettings={onSettings}
+        onSave={vi.fn()}
+        onTheme={vi.fn()}
+        onConfigureBot={vi.fn()}
+        onDiscard={vi.fn()}
+        onTestNotification={vi.fn()}
+        onRestored={vi.fn()}
+        onBotStopped={vi.fn()}
+        onBotLock={vi.fn()}
+        onOpenDecisions={vi.fn()}
+        onOpenPeople={vi.fn()}
+        backupRefresh={0}
+      />,
+    );
+    const toggle = screen.getByRole("switch", { name: "Start when I sign in" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(toggle);
+    expect(onSettings).toHaveBeenCalledWith(expect.objectContaining({ startAtLogin: false }));
+  });
+});
+
+describe("host channel fallback", () => {
+  it("says the announcement channel is the fallback, not a private channel", () => {
+    settings = { ...settings, hostChannelName: "" };
+    renderSettings();
+    expect(screen.getByText("Not set")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Host alerts go to the announcement channel until you set a private host channel/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Private channel for host alerts/)).toBeNull();
+  });
+});
+
 describe("delete event data", () => {
   function confirmName(value = "Night Shift Vol. 2") {
     fireEvent.change(screen.getByLabelText("Event name"), { target: { value } });

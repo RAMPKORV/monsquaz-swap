@@ -11,6 +11,20 @@ Feature: Reveal and album
     And the publish is atomic
     And the bot does not publish a partial reveal
 
+  Scenario: The reveal closes every open round
+    Given an event whose assignments are all resolved
+    And a round is still open
+    When the host publishes the reveal
+    Then the app closes every open round
+    And the event shows no round deadline
+    And the host can delete the event data
+
+  Scenario: A signup event cannot publish the reveal
+    Given an event in the signup phase
+    When the host opens the reveal page
+    Then the Publish reveal button is not available
+    And the stream-safe note does not say that publishing stays available
+
   Scenario: The reveal is refused while work is pending
     Given a turn still needs a decision
     When the host tries to publish the reveal
@@ -33,6 +47,13 @@ Feature: Reveal and album
     And the credits mark each fill-in turn with "stepped in"
     And the credits show the round for each edit
     And the public reveal post lists each pass in round order with its round label
+
+  Scenario: A removed participant's comment says "a removed participant"
+    Given a removed participant wrote a comment on a track
+    When the reveal publishes the track
+    Then the comment keeps its text
+    And the comment names "a removed participant"
+    And the comment does not name the removed person
 
   Scenario: Comments are published with attribution
     Given comments and questionnaire answers for a track

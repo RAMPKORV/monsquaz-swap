@@ -362,6 +362,10 @@ class World:
         self.comment_author_removed = z3.Bool("comment_author_removed")
         self.comment_author_hidden = z3.Bool("comment_author_hidden")
         self.comment_author_named = z3.Bool("comment_author_named")
+        # D-141: an untitled track never labels a hidden owner.
+        self.untitled_track = z3.Bool("untitled_track")
+        self.seed_owner_hidden = z3.Bool("seed_owner_hidden")
+        self.untitled_labels_owner = z3.Bool("untitled_labels_owner")
         self.active_assignments_count = z3.Int("active_assignments_count")
         self.no_active_assignments = z3.Bool("no_active_assignments")
         self.pending_late_seeds = z3.Bool("pending_late_seeds")
@@ -1402,6 +1406,29 @@ def build_rules(world: World) -> list[Rule]:
     )
     rules.append(
         Rule(
+            id="R-UNTITLED-HIDDEN-OWNER",
+            sources=(
+                _decision("D-141"),
+                _decision("D-110"),
+                _scenario(
+                    "A hidden owner's untitled track is not named after them",
+                    "reveal.feature",
+                ),
+            ),
+            paraphrase=(
+                "An untitled track whose owner's credit is hidden must not be labelled "
+                "with the owner's name."
+            ),
+            formula=z3.Implies(
+                z3.And(world.untitled_track, world.seed_owner_hidden),
+                z3.Not(world.untitled_labels_owner),
+            ),
+            kind="invariant",
+            tags=("reveal", "anonymity", "invariant"),
+        )
+    )
+    rules.append(
+        Rule(
             id="R-REVEAL-CLOSES-ROUNDS",
             sources=(
                 _decision("D-128"),
@@ -2366,6 +2393,18 @@ def build_scenarios(world: World) -> list[Scenario]:
             action=world.reveal_published,
             postcondition=z3.Not(world.comment_author_named),
             rules=("R-COMMENT-AUTHOR-MASKED",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-UNTITLED-HIDDEN-OWNER",
+            name="A hidden owner's untitled track is not named after them",
+            feature="specs/features/reveal.feature",
+            precondition=z3.And(world.untitled_track, world.seed_owner_hidden),
+            action=world.reveal_published,
+            postcondition=z3.Not(world.untitled_labels_owner),
+            rules=("R-UNTITLED-HIDDEN-OWNER",),
             pending=False,
         )
     )

@@ -41,7 +41,9 @@ The models describe the event rules, not the implementation. See
   `SwapRotationMergeResplitPR.cfg` set one rotation value each. All three run
   in the formal gate with their mutations.
 - `SwapReveal.tla`: the host reveal gate, the event state, active assignments,
-  the participant projection, and the stream-safe presenter.
+  the participant projection, the stream-safe presenter, and the album art
+  (D-137): the host can change it until the reveal, the publish posts it
+  before the album, and it never changes after the reveal.
 - `SwapRevealPR.tla`: 2 participants × 2 tracks, hidden schedule.
 - `SwapRevealNightly.tla`: 3 participants × 3 tracks, open schedule.
 - `SwapRevealMutation.tla` and `.cfg`: the 2 × 2 hidden-schedule mutation set.
@@ -176,6 +178,12 @@ Reveal properties:
 | `StreamSafeDefault` | Stream-safe is on at Init. While it is on, the presenter has no identity or assignment fact. It turns off only after host confirmation, before or after publish. | PRD REQ-ANON-007, REQ-REVEAL-003 |
 | `PublishedImpliesPlanComplete` | In rounds mode, a reveal is published only after the plan is complete. | PRD REQ-REVEAL-001 |
 | `PublishedImpliesQueueDone` | In queue mode, a reveal is published only after every turn is resolved and the queue is stopped or finished (D-124, D-125). | PRD REQ-REVEAL-001 |
+| `PublishedImpliesRoundsClosed` | The reveal closes every open round (D-128). | D-128 |
+| `ArtBeforeAlbum` | The album art is posted before the album (D-137). | D-137 |
+| `ArtPostedOnlyAfterReveal` | The album art is posted only by the reveal (D-137). | D-137 |
+| `ArtPostedImpliesUploaded` | The posted art is the one the host uploaded (D-137). | D-137 |
+| `NoArtChangeAfterReveal` | The album art cannot change after the reveal (D-137). | D-137 |
+| `PublishedImpliesAlbumPosted` | A publish posts the album (D-137). | D-137 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
 The reveal model has a rounds config and a queue config

@@ -19,6 +19,10 @@ pub struct AlbumArtInfo {
     pub size: u64,
 }
 
+/// The magic check is a prefix test with no indexing or arithmetic, so a unit
+/// test covers each branch instead of a Kani bound. `SwapReveal` models the
+/// art lifecycle: change before the reveal, post before the album, no change
+/// after it.
 fn art_kind(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Some(("png", "image/png"));

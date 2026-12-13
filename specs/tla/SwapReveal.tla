@@ -14,8 +14,11 @@
 \* title, or comment. An open schedule can show the editor assignment.
 \* The presenter starts in stream-safe mode. The host must confirm before names
 \* appear, and stream-safe can turn off before or after the publish.
+\* D-137: the album art is the host's image. The host can upload or remove it
+\* until the reveal. The publish posts it before the album when it is present,
+\* and the art never changes after the reveal.
 \* SQLite, Discord, files, and wall-clock time are outside the model.
-EXTENDS Naturals, FiniteSets, TLC
+EXTENDS Naturals, FiniteSets, Sequences, TLC
 
 CONSTANTS Participants, Tracks, Owner, NoOne, OpenSchedule, QueueMode
 
@@ -60,11 +63,11 @@ FullProjection == OwnerTitleCommentFacts \cup AssignmentFacts
 
 VARIABLES eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
           confirmed, planComplete, queueDone, settled, worked, stopped, bad_finish,
-          bad_stop, roundOpen, projection, presenter
+          bad_stop, roundOpen, projection, presenter, artUploaded, artAtReveal, posts
 
 vars == <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
           confirmed, planComplete, queueDone, settled, worked, stopped, bad_finish,
-          bad_stop, roundOpen, projection, presenter>>
+          bad_stop, roundOpen, projection, presenter, artUploaded, artAtReveal, posts>>
 
 Init ==
     /\ eventState = "active"
@@ -84,20 +87,23 @@ Init ==
     /\ roundOpen = FALSE
     /\ projection = SafeProjection
     /\ presenter = {}
+    /\ artUploaded = FALSE
+    /\ artAtReveal = FALSE
+    /\ posts = <<>>
 
 Pause ==
     /\ eventState = "active"
     /\ eventState' = "paused"
     /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked, roundOpen>>
+                   projection, presenter, worked, roundOpen, artUploaded, artAtReveal, posts>>
 
 Resume ==
     /\ eventState = "paused"
     /\ eventState' = "active"
     /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked, roundOpen>>
+                   projection, presenter, worked, roundOpen, artUploaded, artAtReveal, posts>>
 
 \* The host opens and closes rounds. A reveal closes every open round (D-128).
 OpenRound ==
@@ -105,14 +111,14 @@ OpenRound ==
     /\ roundOpen' = TRUE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    confirmed, planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked>>
+                   projection, presenter, worked, artUploaded, artAtReveal, posts>>
 
 CloseRound ==
     /\ eventState \in {"active", "paused"}
     /\ roundOpen' = FALSE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    confirmed, planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked>>
+                   projection, presenter, worked, artUploaded, artAtReveal, posts>>
 
 Claim(t, p) ==
     /\ eventState = "active"
@@ -121,7 +127,7 @@ Claim(t, p) ==
     /\ active' = active \cup {<<t, p>>}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked, roundOpen>>
+                   projection, presenter, worked, roundOpen, artUploaded, artAtReveal, posts>>
 
 Resolve(t, p) ==
     /\ eventState \in {"active", "paused"}
@@ -130,7 +136,7 @@ Resolve(t, p) ==
     /\ worked' = worked \cup {t}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, roundOpen>>
+                   projection, presenter, roundOpen, artUploaded, artAtReveal, posts>>
 
 \* D-124: a track is settled when its last turn is resolved and its custody
 \* is final or retired. Claiming an unsettled track makes it a live turn.
@@ -142,7 +148,7 @@ Settle(t) ==
     /\ settled' = settled \cup {t}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    confirmed, planComplete, queueDone, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked, roundOpen>>
+                   projection, presenter, worked, roundOpen, artUploaded, artAtReveal, posts>>
 
 \* Rounds: the plan must have every round before the reveal (D-124 keeps this
 \* for rounds mode only).
@@ -153,7 +159,7 @@ CompletePlan ==
     /\ planComplete' = TRUE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    confirmed, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked, roundOpen>>
+                   projection, presenter, worked, roundOpen, artUploaded, artAtReveal, posts>>
 
 \* D-125, D-126: the host can stop a queue, also while the event is paused.
 \* It ends new offers, not the event.
@@ -165,7 +171,7 @@ StopQueue ==
     /\ stopped' = TRUE
     /\ bad_stop' = (bad_stop \/ eventState \notin {"active", "paused"})
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-                   confirmed, planComplete, settled, bad_finish, projection, presenter, worked, roundOpen>>
+                   confirmed, planComplete, settled, bad_finish, projection, presenter, worked, roundOpen, artUploaded, artAtReveal, posts>>
 
 \* D-124: a queue is done when every track is settled and no offer is possible.
 \* Only an active event can finish its queue; a paused queue waits.
@@ -178,12 +184,30 @@ FinishQueue ==
     /\ stopped' = FALSE
     /\ bad_finish' = (bad_finish \/ eventState /= "active" \/ settled /= Tracks)
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-                   confirmed, planComplete, settled, bad_stop, projection, presenter, worked, roundOpen>>
+                   confirmed, planComplete, settled, bad_stop, projection, presenter, worked, roundOpen, artUploaded, artAtReveal, posts>>
+
+\* D-137: the art post, when the host uploaded one.
+ArtPosts == IF artUploaded THEN <<"art">> ELSE <<>>
 
 \* The one gate: no active assignment, and the mode's own finish condition.
 ReadyToPublish ==
     /\ active = {}
     /\ (IF QueueMode THEN queueDone ELSE planComplete)
+
+\* D-137: the host can change the album art until the reveal.
+UploadArt ==
+    /\ eventState /= "revealed"
+    /\ artUploaded' = TRUE
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
+                    confirmed, planComplete, queueDone, settled, worked, stopped, bad_finish,
+                    bad_stop, roundOpen, projection, presenter, artAtReveal, posts>>
+
+RemoveArt ==
+    /\ eventState /= "revealed"
+    /\ artUploaded' = FALSE
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
+                    confirmed, planComplete, queueDone, settled, worked, stopped, bad_finish,
+                    bad_stop, roundOpen, projection, presenter, artAtReveal, posts>>
 
 \* The host action is a one-shot command. It is a precondition of the publish.
 HostPress ==
@@ -193,7 +217,7 @@ HostPress ==
     /\ hostCommand' = TRUE
     /\ hostEligible' = ReadyToPublish
     /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete, queueDone,
-                   settled, stopped, bad_finish, bad_stop, projection, presenter, worked, roundOpen>>
+                   settled, stopped, bad_finish, bad_stop, projection, presenter, worked, roundOpen, artUploaded, artAtReveal, posts>>
 
 \* One atomic publish. It checks the host command, the active assignments, and
 \* the mode's finish condition. The command token is consumed.
@@ -206,9 +230,11 @@ Publish ==
     /\ hostCommand' = FALSE
     /\ roundOpen' = FALSE
     /\ projection' = FullProjection
+    /\ artAtReveal' = artUploaded
+    /\ posts' = posts \o ArtPosts \o <<"album">>
     /\ UNCHANGED <<hostAction, hostEligible, active, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   presenter, worked>>
+                   presenter, worked, artUploaded>>
 
 \* A blocked host press is rejected. It consumes the command and the eligibility
 \* snapshot, so a later publish needs a new host press.
@@ -220,7 +246,7 @@ Reject ==
     /\ hostCommand' = FALSE
     /\ hostEligible' = FALSE
     /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete, queueDone,
-                   settled, stopped, bad_finish, bad_stop, projection, presenter, worked, roundOpen>>
+                   settled, stopped, bad_finish, bad_stop, projection, presenter, worked, roundOpen, artUploaded, artAtReveal, posts>>
 
 \* Stream-safe can turn off before or after the publish, after a confirmation.
 ConfirmStreamSafeOff ==
@@ -229,7 +255,7 @@ ConfirmStreamSafeOff ==
     /\ confirmed' = TRUE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter, worked, roundOpen>>
+                   projection, presenter, worked, roundOpen, artUploaded, artAtReveal, posts>>
 
 DisableStreamSafe ==
     /\ streamSafe
@@ -238,7 +264,7 @@ DisableStreamSafe ==
     /\ presenter' = FullProjection
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, worked, roundOpen>>
+                   projection, worked, roundOpen, artUploaded, artAtReveal, posts>>
 
 EnableStreamSafe ==
     /\ ~streamSafe
@@ -247,7 +273,7 @@ EnableStreamSafe ==
     /\ presenter' = {}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, worked, roundOpen>>
+                   projection, worked, roundOpen, artUploaded, artAtReveal, posts>>
 
 Next ==
     \/ Pause
@@ -260,6 +286,8 @@ Next ==
     \/ CompletePlan
     \/ StopQueue
     \/ FinishQueue
+    \/ UploadArt
+    \/ RemoveArt
     \/ HostPress
     \/ Publish
     \/ Reject
@@ -331,6 +359,24 @@ NoPausedFinish == ~bad_finish
 
 NoStopOutsidePauseOrActive == ~bad_stop
 
+\* D-137: the art is posted only at the reveal, before the album, and only
+\* when the host uploaded it. The art cannot change after the reveal.
+ArtBeforeAlbum ==
+    \A i, j \in DOMAIN posts :
+        (posts[i] = "art" /\ posts[j] = "album") => i < j
+
+ArtPostedOnlyAfterReveal ==
+    \A i \in DOMAIN posts : posts[i] = "art" => eventState = "revealed"
+
+ArtPostedImpliesUploaded ==
+    \A i \in DOMAIN posts : posts[i] = "art" => artAtReveal
+
+NoArtChangeAfterReveal ==
+    (eventState = "revealed") => artUploaded = artAtReveal
+
+PublishedImpliesAlbumPosted ==
+    (eventState = "revealed") => (\E i \in DOMAIN posts : posts[i] = "album")
+
 TypeOK ==
     /\ eventState \in EventStates
     /\ hostAction \in BOOLEAN
@@ -349,12 +395,20 @@ TypeOK ==
     /\ roundOpen \in BOOLEAN
     /\ projection \subseteq AllFacts
     /\ presenter \subseteq AllFacts
+    /\ artUploaded \in BOOLEAN
+    /\ artAtReveal \in BOOLEAN
+    /\ posts \in Seq({"art", "album"})
 
 Inv ==
     /\ TypeOK
     /\ NoRevealBeforeHostAction
     /\ NoRevealWithActiveAssignments
     /\ PublishedImpliesRoundsClosed
+    /\ ArtBeforeAlbum
+    /\ ArtPostedOnlyAfterReveal
+    /\ ArtPostedImpliesUploaded
+    /\ NoArtChangeAfterReveal
+    /\ PublishedImpliesAlbumPosted
     /\ NoBlockedPressPublishes
     /\ NoIdentityBeforeReveal
     /\ StreamSafeDefault

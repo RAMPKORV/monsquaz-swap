@@ -10565,6 +10565,24 @@ fn the_album_art_is_posted_before_the_album() {
     assert!(art.is_some(), "the art is posted");
     assert!(album.is_some(), "the album is posted");
     assert!(art < album, "the art comes before the album");
+    // The art row and blob belong to the event: a delete removes the row and
+    // reports the blob as removable.
+    let stored = swap_db::AlbumArtRepo::get(fixture.db.conn(), EVENT)
+        .unwrap()
+        .expect("the art row");
+    let report =
+        swap_db::delete::delete_event_confirmed(&fixture.db, EVENT, "Test Swap", T9).unwrap();
+    assert!(
+        report.removable_blobs.contains(&stored.sha256),
+        "{:?}",
+        report.removable_blobs
+    );
+    assert!(
+        swap_db::AlbumArtRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_none(),
+        "the delete removes the art row"
+    );
 }
 
 // scenario: An executable is blocked

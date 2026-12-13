@@ -557,6 +557,29 @@ run_reveal_mutation "a blocked press publishes without a new press" "NoBlockedPr
     /\ ReadyToPublish' \
   '    /\ TRUE
     /\ ReadyToPublish'
+# D-137: the album art is posted at the reveal, before the album, and only
+# when it was uploaded. It cannot change after the reveal.
+run_reveal_mutation "art is posted after the album" "ArtBeforeAlbum" \
+  '    /\ posts'"'"' = posts \o ArtPosts \o <<"album">>' \
+  '    /\ posts'"'"' = posts \o <<"album">> \o ArtPosts'
+run_reveal_mutation "the publish posts no album" "PublishedImpliesAlbumPosted" \
+  '    /\ posts'"'"' = posts \o ArtPosts \o <<"album">>' \
+  '    /\ posts'"'"' = posts \o ArtPosts'
+run_reveal_mutation "art is posted before the reveal" "ArtPostedOnlyAfterReveal" \
+  '    /\ artUploaded'"'"' = TRUE
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
+                    confirmed, planComplete, queueDone, settled, worked, stopped, bad_finish,
+                    bad_stop, roundOpen, projection, presenter, artAtReveal, posts>>' \
+  '    /\ artUploaded'"'"' = TRUE
+    /\ posts'"'"' = posts \o <<"art">>
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
+                    confirmed, planComplete, queueDone, settled, worked, stopped, bad_finish,
+                    bad_stop, roundOpen, projection, presenter, artAtReveal>>'
+run_reveal_mutation "an upload after the reveal runs" "NoArtChangeAfterReveal" \
+  'UploadArt ==
+    /\ eventState /= "revealed"' \
+  'UploadArt ==
+    /\ TRUE'
 
 echo "TLA+ fill-in PR model"
 run_tlc specs/tla/SwapFillInPR.cfg specs/tla/SwapFillInPR.tla

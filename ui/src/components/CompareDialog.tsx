@@ -5,6 +5,7 @@ import { cycleLabel } from "../views/mission/terms";
 import type { EventMode } from "../types";
 import { useTrackName } from "../trackNames";
 import { compareTurns, handOver, type CompareTurn } from "./compare";
+import { NewNames } from "./NewNames";
 
 type Side = "A" | "B";
 
@@ -266,7 +267,9 @@ export function CompareDialog({
               {!hidden && summary && summary.newNames.length > 0 ? (
                 <div>
                   <dt>New names</dt>
-                  <dd>{summary.newNames.join(", ")}</dd>
+                  <dd>
+                    <NewNames names={summary.newNames} />
+                  </dd>
                 </div>
               ) : null}
             </dl>

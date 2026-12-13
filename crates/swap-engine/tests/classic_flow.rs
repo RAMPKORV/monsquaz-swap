@@ -10514,6 +10514,59 @@ fn an_album_above_the_upload_limit_needs_the_host_link_and_is_not_attached() {
     );
 }
 
+// scenario: The album art is posted before the album
+#[test]
+fn the_album_art_is_posted_before_the_album() {
+    // The ZIP cover file is covered by the upload unit tests and the format
+    // gate; this proves the Discord order.
+    let fixture = completed_pair();
+    let png = b"\x89PNG\r\n\x1a\nart";
+    swap_engine::upload_album_art(&fixture.db, &fixture.store, EVENT, "cover.png", png, T7)
+        .unwrap();
+    let zip = swap_engine::reveal_zip(&fixture.db, &fixture.store, EVENT).unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&zip)).unwrap();
+    let names: Vec<String> = (0..archive.len())
+        .map(|index| {
+            archive
+                .by_index(index)
+                .unwrap()
+                .name()
+                .unwrap()
+                .into_owned()
+        })
+        .collect();
+    assert!(
+        names.iter().any(|name| name == "album-art.png"),
+        "{names:?}"
+    );
+    assert!(names.iter().any(|name| name == "cover.svg"), "{names:?}");
+    let outcome = swap_engine::reveal_delivering(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        "chan-reveal",
+        10 * 1024 * 1024,
+        None,
+        T8,
+    )
+    .unwrap();
+    let art = outcome.effects.iter().position(|effect| {
+        matches!(
+            effect,
+            Effect::ChannelFile { filename, .. } if filename == "album-art.png"
+        )
+    });
+    let album = outcome.effects.iter().position(|effect| {
+        matches!(
+            effect,
+            Effect::ChannelFile { filename, .. } if filename == "album.zip"
+        )
+    });
+    assert!(art.is_some(), "the art is posted");
+    assert!(album.is_some(), "the album is posted");
+    assert!(art < album, "the art comes before the album");
+}
+
 // scenario: An executable is blocked
 #[test]
 fn an_executable_with_a_module_name_is_refused_and_not_stored() {

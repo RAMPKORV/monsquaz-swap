@@ -44,6 +44,27 @@
   font-size: var(--text-sm);
 }
 
+.reveal-lineage__names {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reveal-lineage__names li {
+  display: block;
+}
+
+.reveal-lineage__more {
+  margin-top: var(--space-1);
+}
+
+.reveal-lineage__more summary {
+  color: var(--faint);
+  cursor: pointer;
+}
+
 .reveal-lineage__kind {
   margin-left: auto;
 

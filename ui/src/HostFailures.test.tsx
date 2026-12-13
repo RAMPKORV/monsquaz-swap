@@ -97,7 +97,7 @@ describe("host action failures", () => {
     fireEvent.change(zone, { target: { value: other.value } });
     fireEvent.click(screen.getAllByRole("button", { name: "Save changes" })[0]);
     expect(
-      await screen.findByText("Could not save settings. Your changes are still here. Retry."),
+      await screen.findByText(/Could not save settings\..*Your changes are still here\./),
     ).toBeInTheDocument();
     expect(screen.queryByText("Settings saved on this computer.")).toBeNull();
   });

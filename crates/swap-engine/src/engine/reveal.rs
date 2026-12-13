@@ -2,9 +2,9 @@
 
 use swap_core::{AssignmentStatus, EventState, Membership, Role, album_order};
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, EventRepo, FileRepo, HiddenCreditRepo, HostDecisionRepo,
-    LateSeedRepo, ParticipantRecord, ParticipantRepo, PlanRepo, RoundRepo, TrackCommentRepo,
-    TrackRepo, TrackTitleRepo,
+    AlbumArtRepo, AssignmentRepo, AuditRepo, Db, EventRepo, FileRepo, HiddenCreditRepo,
+    HostDecisionRepo, LateSeedRepo, ParticipantRecord, ParticipantRepo, PlanRepo, RoundRepo,
+    TrackCommentRepo, TrackRepo, TrackTitleRepo,
 };
 use swap_files::BlobStore;
 
@@ -203,7 +203,7 @@ pub fn reveal_with_channel(
     reveal_channel_id: Option<&str>,
     now: i64,
 ) -> Result<RevealOutcome, EngineError> {
-    reveal_with_album(db, event_id, reveal_channel_id, None, now)
+    reveal_with_album(db, event_id, reveal_channel_id, None, None, now)
 }
 
 /// The reveal that delivers the album (D-106). The host passes the ready ZIP,
@@ -224,7 +224,13 @@ pub fn reveal_delivering(
         upload_limit,
         url: album_url.map(str::to_string),
     };
-    reveal_with_album(db, event_id, Some(reveal_channel_id), Some(album), now)
+    let art = AlbumArtRepo::get(db.conn(), event_id)?.and_then(|art| {
+        store
+            .read(&art.sha256)
+            .ok()
+            .map(|bytes| (art.extension.clone(), bytes))
+    });
+    reveal_with_album(db, event_id, Some(reveal_channel_id), Some(album), art, now)
 }
 
 fn reveal_with_album(
@@ -232,6 +238,7 @@ fn reveal_with_album(
     event_id: &str,
     reveal_channel_id: Option<&str>,
     album: Option<RevealAlbum>,
+    art: Option<(String, Vec<u8>)>,
     now: i64,
 ) -> Result<RevealOutcome, EngineError> {
     let event = load_event(db, event_id)?;
@@ -400,6 +407,15 @@ fn reveal_with_album(
         .filter(|channel_id| !channel_id.trim().is_empty())
         .map(|channel_id| {
             let mut effects = Vec::new();
+            // D-137: the album art is its own image message before the album.
+            if let Some((extension, bytes)) = &art {
+                effects.push(Effect::ChannelFile {
+                    channel_id: channel_id.to_string(),
+                    filename: format!("album-art.{extension}"),
+                    bytes: bytes.clone(),
+                    content: "Album art.".to_string(),
+                });
+            }
             // The album post comes first, so the DM's "attached above" is true
             // for a reader in the channel.
             if let Some((zip, AlbumDelivery::Attached)) = &album {
@@ -599,10 +615,14 @@ fn reveal_messages(
             .as_deref()
             .map(safe_reveal_text)
             .unwrap_or_else(|| {
-                format!(
-                    "Untitled · {}",
-                    crate::copy::possessive_track(&safe_reveal_text(&track.seed_owner_name))
-                )
+                if track.seed_owner_name == crate::blocks::HIDDEN_CREDIT_NAME {
+                    "Untitled track".to_string()
+                } else {
+                    format!(
+                        "Untitled · {}",
+                        crate::copy::possessive_track(&safe_reveal_text(&track.seed_owner_name))
+                    )
+                }
             });
         let skipped = track
             .entries
@@ -1067,6 +1087,15 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
         .map_err(|error| EngineError::RevealZip(error.to_string()))?;
     std::io::Write::write_all(&mut writer, reveal_cover(&package).as_bytes())
         .map_err(|error| EngineError::RevealZip(error.to_string()))?;
+    // D-137: the host's art ships beside the generated cover.
+    if let Some(art) = AlbumArtRepo::get(db.conn(), event_id)? {
+        let bytes = store.read(&art.sha256)?;
+        writer
+            .start_file(format!("album-art.{}", art.extension), options)
+            .map_err(|error| EngineError::RevealZip(error.to_string()))?;
+        std::io::Write::write_all(&mut writer, &bytes)
+            .map_err(|error| EngineError::RevealZip(error.to_string()))?;
+    }
     writer
         .start_file("README.txt", options)
         .map_err(|error| EngineError::RevealZip(error.to_string()))?;
@@ -1464,6 +1493,16 @@ mod reveal_tests {
         let post = reveal_messages("R", &[track], Mode::Classic, None).join("\n");
         assert!(post.contains("**Untitled · Seed's track**"), "{post}");
         assert!(!post.contains("'s seed"), "{post}");
+    }
+
+    #[test]
+    fn a_hidden_untitled_track_does_not_read_as_a_persons_name() {
+        let mut track = skipped_track(0);
+        track.title = None;
+        track.seed_owner_name = crate::blocks::HIDDEN_CREDIT_NAME.to_string();
+        let post = reveal_messages("R", &[track], Mode::Classic, None).join("\n");
+        assert!(post.contains("**Untitled track**"), "{post}");
+        assert!(!post.contains("Removed participant’s track"), "{post}");
     }
 
     #[test]

@@ -57,6 +57,7 @@ export function PublishDialog({
   albumBytes = null,
   uploadLimit = null,
   mode = "Classic",
+  channelWarning,
   onSetTitle,
   onPublish,
   onClose,
@@ -77,6 +78,8 @@ export function PublishDialog({
   uploadLimit?: number | null;
   /** D-124: a queue blocker names a track that is still out, not a turn. */
   mode?: EventMode;
+  /** D-134: the reveal channel is the announcement or host channel. */
+  channelWarning?: string | null;
   onSetTitle: (trackCode: string, title: string) => Promise<void>;
   onPublish: (albumLink?: string) => Promise<PublishResult>;
   onClose: () => void;
@@ -204,6 +207,11 @@ export function PublishDialog({
         The bot publishes every title, name, credit, and comment in the reveal channel. This ends
         anonymity and cannot be undone.
       </p>
+      {channelWarning ? (
+        <p className="banner banner--warn" role="status">
+          {channelWarning}
+        </p>
+      ) : null}
       {blockers.length > 0 ? (
         <div className="reveal-publish__untitled">
           <p>

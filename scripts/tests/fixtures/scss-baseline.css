@@ -2936,7 +2936,7 @@ select.input {
   flex-direction: column;
 }
 
-.group-list li {
+.group-list > li {
   display: grid;
   grid-template-columns: minmax(70px, auto) minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
@@ -2952,9 +2952,16 @@ select.input {
 
 .group-list__people {
   grid-column: 1/-1;
+  margin: 0;
+  padding: 0;
   color: var(--muted);
   font-size: var(--text-xs);
   line-height: 1.4;
+  list-style: none;
+}
+
+.group-list__people li {
+  display: block;
 }
 
 .group-list__tracks {
@@ -4820,6 +4827,27 @@ select.input {
 .reveal-lineage__change {
   color: var(--muted);
   font-size: var(--text-sm);
+}
+
+.reveal-lineage__names {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reveal-lineage__names li {
+  display: block;
+}
+
+.reveal-lineage__more {
+  margin-top: var(--space-1);
+}
+
+.reveal-lineage__more summary {
+  color: var(--faint);
+  cursor: pointer;
 }
 
 .reveal-lineage__kind {

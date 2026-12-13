@@ -1900,8 +1900,10 @@ export default function App() {
       setDirty(false);
       setToast("Settings saved on this computer.");
       focusMainHeading();
-    } catch {
-      showError("Could not save settings. Your changes are still here. Retry.");
+    } catch (error) {
+      showError(
+        `Could not save settings. ${describeHostError(error).message} Your changes are still here.`,
+      );
     } finally {
       setSaving(false);
     }
@@ -2000,6 +2002,7 @@ export default function App() {
         onStopQueue={handleStopQueue}
         onDecideSeedReview={handleDecideSeedReview}
         onPostJoinMessage={postJoinMessage}
+        channelWarning={revealChannelWarningText}
         onLoadFillInReview={handleLoadFillInReview}
         onAssignFillIn={handleAssignFillIn}
         onPassFillIn={handlePassFillIn}

@@ -515,8 +515,11 @@ export function PlannerView({
                 <a
                   className="warning-jump"
                   href="#warnings-title"
-                  onClick={() => {
-                    document.getElementById("warnings-title")?.focus();
+                  onClick={(event) => {
+                    event.preventDefault();
+                    const target = document.getElementById("warnings-title");
+                    target?.focus({ preventScroll: true });
+                    target?.scrollIntoView?.({ block: "start" });
                   }}
                 >
                   Show warnings
@@ -594,8 +597,11 @@ export function PlannerView({
                 <a
                   className="warning-jump"
                   href="#warnings-title"
-                  onClick={() => {
-                    document.getElementById("warnings-title")?.focus();
+                  onClick={(event) => {
+                    event.preventDefault();
+                    const target = document.getElementById("warnings-title");
+                    target?.focus({ preventScroll: true });
+                    target?.scrollIntoView?.({ block: "start" });
                   }}
                 >
                   Show warnings
@@ -1098,12 +1104,14 @@ export function PlannerView({
                           {countOf(group.tracks, "track")}
                         </span>
                         {track.names.hidden ? null : (
-                          <span
+                          <ul
                             className="group-list__people"
-                            title={group.participants.join(", ")}
+                            aria-label={`People in group ${group.name}`}
                           >
-                            {group.participants.join(", ")}
-                          </span>
+                            {group.participants.map((name) => (
+                              <li key={name}>{name}</li>
+                            ))}
+                          </ul>
                         )}
                         <details className="group-list__tracks">
                           <summary>Tracks</summary>

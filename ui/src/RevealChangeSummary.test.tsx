@@ -18,12 +18,26 @@ describe("version summary (MSW-292)", () => {
   it("shows the length, the change, and the new names", () => {
     render(<VersionSummary summary={measured} showNames />);
     expect(screen.getByText("3:04 · 12 s longer · 1 sample added")).toBeInTheDocument();
-    expect(screen.getByText("New names: Riser, Vox lead")).toBeInTheDocument();
+    expect(screen.getByText("New names:")).toBeInTheDocument();
+    expect(screen.getByText("Riser")).toBeInTheDocument();
+    expect(screen.getByText("Vox lead")).toBeInTheDocument();
+    expect(document.querySelectorAll(".reveal-lineage__names li")).toHaveLength(2);
+  });
+
+  // scenario: A long new-name list unfolds after six
+  it("keeps a long list short until Show all is opened", () => {
+    const names = Array.from({ length: 10 }, (_, index) => `Name ${index + 1}`);
+    render(<VersionSummary summary={{ ...measured, newNames: names }} showNames />);
+    expect(
+      document.querySelectorAll(".reveal-lineage__names")[0]?.querySelectorAll("li"),
+    ).toHaveLength(6);
+    expect(screen.getByText("Show all 10 names")).toBeInTheDocument();
   });
 
   it("says New name for one name", () => {
     render(<VersionSummary summary={{ ...measured, newNames: ["Riser"] }} showNames />);
-    expect(screen.getByText("New name: Riser")).toBeInTheDocument();
+    expect(screen.getByText("New name:")).toBeInTheDocument();
+    expect(screen.getByText("Riser")).toBeInTheDocument();
   });
 
   // scenario: The stream-safe reveal page shows no new name

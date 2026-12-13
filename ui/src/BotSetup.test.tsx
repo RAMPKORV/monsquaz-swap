@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { BotSetupDialog } from "./views/BotSetup";
+import { BotSetupDialog, describeError } from "./views/BotSetup";
 import {
   loadBotChannels,
   loadBotGuilds,
+  repairBotAccess,
   saveBotSetup,
   searchBotMembers,
   sendBotTestDm,
@@ -19,6 +20,7 @@ vi.mock("./data/client", async (original) => ({
   loadBotChannels: vi.fn(),
   loadBotGuilds: vi.fn(),
   searchBotMembers: vi.fn(),
+  repairBotAccess: vi.fn(),
   saveBotSetup: vi.fn(),
   sendBotTestDm: vi.fn(),
   validateBotToken: vi.fn(),
@@ -75,6 +77,41 @@ function open(owner: string, withSettings: HostSettings = settings(owner)) {
 }
 
 const NEW_TOKEN = "dddddddddddddddddddddddd.eeeeee.fffffffffffffffffffffffffff";
+
+describe("saved connection", () => {
+  it("confirms before the bot leaves the server", async () => {
+    vi.mocked(repairBotAccess).mockResolvedValue(
+      "https://discord.com/oauth2/authorize?client_id=900",
+    );
+    open("Robin", {
+      ...settings("Robin"),
+      botId: "900",
+      botInviteUrl: "https://discord.com/oauth2/authorize?client_id=900",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Repair access" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make the bot leave" }));
+    await waitFor(() => expect(repairBotAccess).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps the invite link after a restart", () => {
+    open("Robin", {
+      ...settings("Robin"),
+      botId: "900",
+      botInviteUrl: "https://discord.com/oauth2/authorize?client_id=900",
+    });
+    expect(screen.getByRole("button", { name: "Invite the bot to a server" })).toBeEnabled();
+  });
+});
+
+describe("bot access errors", () => {
+  // scenario: A bot that lost access names the repair
+  it("names the permission and the kick-and-reinvite repair", () => {
+    const error = describeError("Discord says the bot lacks access", "mapping");
+    expect(error.code).toBe("MSW-BOT-005");
+    expect(error.message).toContain("View Channel and Send Messages");
+    expect(error.message).toContain("kick the bot and invite it again");
+  });
+});
 
 describe("BotSetupDialog test message", () => {
   beforeEach(() => {

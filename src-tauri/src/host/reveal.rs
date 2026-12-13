@@ -6,9 +6,10 @@ use serde::Serialize;
 use swap_core::AssignmentStatus;
 use swap_db::{AssignmentRepo, AuditRepo, Db, FileRepo, ParticipantRepo, PlanRepo, RoundRepo};
 use swap_engine::{
-    CreditEntry, EngineError, EventSettings, Mode, TrackCredits, add_track_comment, handover_sheet,
-    redact_track_comment, reveal_delivering, reveal_package, reveal_zip, set_track_title,
-    unresolved_turns,
+    AlbumArtInfo, CreditEntry, EngineError, EventSettings, MAX_ALBUM_ART_BYTES, Mode, TrackCredits,
+    add_track_comment, album_art, handover_sheet, redact_track_comment, remove_album_art,
+    reveal_delivering, reveal_package, reveal_zip, set_track_title, unresolved_turns,
+    upload_album_art,
 };
 use tauri::{AppHandle, Manager};
 
@@ -1160,4 +1161,49 @@ mod tests {
         }
         fs::remove_dir_all(directory).unwrap();
     }
+}
+
+#[tauri::command]
+pub async fn host_album_art(app: AppHandle) -> Result<Option<AlbumArtInfo>, String> {
+    crate::off_main_thread(move || {
+        let db = open_db_read(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        album_art(&db, &event.id).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn host_upload_album_art(app: AppHandle, path: String) -> Result<AlbumArtInfo, String> {
+    crate::off_main_thread(move || {
+        let metadata = fs::metadata(&path).map_err(|error| error.to_string())?;
+        if metadata.len() > MAX_ALBUM_ART_BYTES {
+            return Err(format!(
+                "The album art is {} bytes; the limit is {} bytes.",
+                metadata.len(),
+                MAX_ALBUM_ART_BYTES
+            ));
+        }
+        let bytes = fs::read(&path).map_err(|error| error.to_string())?;
+        let filename = std::path::Path::new(&path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("album-art");
+        let db = open_db(&app)?;
+        let store = open_store(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        upload_album_art(&db, &store, &event.id, filename, &bytes, now_secs())
+            .map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn host_remove_album_art(app: AppHandle) -> Result<bool, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        remove_album_art(&db, &event.id, now_secs()).map_err(|error| error.to_string())
+    })
+    .await
 }

@@ -167,6 +167,7 @@ fn event_blobs(conn: &Connection, event_id: &str) -> Result<BTreeSet<String>, Db
          UNION SELECT original_sha256 FROM files
                WHERE event_id = ?1 AND original_sha256 IS NOT NULL
          UNION SELECT sha256 FROM packs WHERE event_id = ?1
+         UNION SELECT sha256 FROM event_album_art WHERE event_id = ?1
          UNION SELECT sha256 FROM late_seeds WHERE event_id = ?1
          UNION SELECT original_sha256 FROM late_seeds
                WHERE event_id = ?1 AND original_sha256 IS NOT NULL",
@@ -181,6 +182,7 @@ fn ok_to_remove(conn: &Connection, hash: &str) -> Result<bool, DbError> {
         "SELECT EXISTS (
              SELECT 1 FROM files WHERE sha256 = ?1 OR original_sha256 = ?1
              UNION ALL SELECT 1 FROM packs WHERE sha256 = ?1
+             UNION ALL SELECT 1 FROM event_album_art WHERE sha256 = ?1
              UNION ALL SELECT 1 FROM late_seeds
                         WHERE sha256 = ?1 OR original_sha256 = ?1
          )",

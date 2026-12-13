@@ -133,6 +133,14 @@ pub trait SetupDirectory: Send + Sync {
 
     /// Send a test direct message and return the Discord message id.
     async fn send_test_dm(&self, token: &str, user_id: &str) -> Result<String, SetupError>;
+
+    /// Make the bot leave one server, so the host can add it again with a
+    /// fresh permission grant. The default refuses in builds that cannot.
+    async fn leave_guild(&self, _token: &str, _guild_id: &str) -> Result<(), SetupError> {
+        Err(SetupError::Discord(
+            "leaving the server is not available in this build".to_string(),
+        ))
+    }
 }
 
 pub fn validate_bot_token_shape(token: &str) -> Result<(), SetupError> {
@@ -200,5 +208,21 @@ mod tests {
         assert!(url.contains("client_id=123456789"));
         assert!(url.contains("scope=bot%20applications.commands"));
         assert!(url.contains("permissions=343597509632"));
+        for (name, bit) in [
+            ("VIEW_CHANNEL", 1 << 10),
+            ("SEND_MESSAGES", 1 << 11),
+            ("MANAGE_MESSAGES", 1 << 13),
+            ("EMBED_LINKS", 1 << 14),
+            ("ATTACH_FILES", 1 << 15),
+            ("READ_MESSAGE_HISTORY", 1 << 16),
+            ("CREATE_PRIVATE_THREADS", 1 << 36),
+            ("SEND_MESSAGES_IN_THREADS", 1 << 38),
+        ] {
+            assert_ne!(
+                RECOMMENDED_PERMISSIONS & bit,
+                0,
+                "the invite must include {name}"
+            );
+        }
     }
 }

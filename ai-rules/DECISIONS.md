@@ -1223,3 +1223,63 @@ entry has no link.
 **Decision:** The late seed receipt names the cap. The starter pack stays in the announcement channel, where every participant can download it. The app does not send a second pack DM for a late seed.
 
 **Consequences:** D-130's pack DM covers the join and file-join paths. The public pack post covers a late seed.
+
+## D-137 — Album art is optional and travels with the event
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** The live host asked for a way to upload album art. The current ZIP has a generated SVG cover only.
+
+**Decision:** The host can upload one PNG or JPEG up to 8 MB before the reveal. The reveal posts it as its own image before the album. The ZIP keeps the art file and the generated cover.svg. The app refuses the upload after the reveal.
+
+**Consequences:** The host sets the visual identity without changing the generated credits cover. No image crosses IPC.
+
+## D-138 — Repair bot access makes the bot leave and rejoin
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** A live host fixed a lost bot permission by kicking the bot and adding it again. The app only said to check the connection.
+
+**Decision:** A saved connection offers Repair access. The app confirms once, makes the bot leave the server, and opens the invite link. The bot key and channel choices stay. The host adds the bot again and chooses Reconnect bot.
+
+**Consequences:** The host can repair a stale permission grant from the setup dialog. No host action is silent or automatic.
+
+## D-139 — The starter pack has its own card before Round 1
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** The host saw the pack upload inside the Round 1 card and thought Round 1 had to be configured first.
+
+**Decision:** The starter pack appears in its own card above the Round 1 card in the setup and joining phases. The upload stays optional and locks when Round 1 opens.
+
+**Consequences:** The pack order is visible before the round controls. The engine gate is unchanged.
+
+## D-140 — Long new-name lists unfold after six names
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** A live host said a comma-separated new-name list was messy and suggested a table or Read more.
+
+**Decision:** The reveal versions card lists one new name per line. A list longer than eight names keeps the first six and offers Show all with the full count. Compare before/after uses the same list.
+
+**Consequences:** A long tracker name list no longer reads as a wall. The full list stays one click away.
+
+## D-141 — A hidden owner's untitled track is not named after them
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** A hidden credit reads Removed participant. An untitled track then read Removed participant's track, which sounded like a person's name.
+
+**Decision:** When the seed owner's public credit is hidden, the public reveal and the host album label an untitled track Untitled track with its position. A normal owner keeps the possessive label.
+
+**Consequences:** The D-129 anonymity wording is consistent. The position keeps two untitled tracks apart.
+
+## D-142 — Show warnings scrolls the content pane
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** In the live app, Show warnings moved the whole shell up by 537 pixels because the hash jump scrolled the root.
+
+**Decision:** The warnings link prevents the hash jump, focuses the warnings heading without scrolling, and scrolls only the content pane.
+
+**Consequences:** The sidebar and top bar stay fixed. Keyboard focus still moves to the warnings heading.

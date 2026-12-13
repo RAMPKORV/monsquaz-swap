@@ -9,6 +9,17 @@ Feature: Host interface
     And the host can turn that off in Settings
     And an older settings file also starts at login
 
+  Scenario: Show warnings keeps the shell in place
+    Given the schedule planner has warnings
+    When the host chooses Show warnings
+    Then the content pane scrolls to the warnings
+    And the sidebar and top bar stay in place
+
+  Scenario: The reveal link opens nothing before the event is active
+    Given an event that has not started
+    When the host opens the reveal link
+    Then the publish dialog does not open
+
   Scenario: The host sees one next call
     Given an active classic event with an open decision
     When the host opens mission control

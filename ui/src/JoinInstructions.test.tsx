@@ -1,6 +1,18 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { JoinInstructions } from "./views/JoinInstructions";
+
+describe("join card post failure", () => {
+  it("does not call a failed post a copy failure", async () => {
+    const onPost = vi.fn().mockResolvedValue(false);
+    render(<JoinInstructions formats={["it"]} maxMib={20} onPost={onPost} />);
+    fireEvent.click(screen.getByRole("button", { name: "Post the join message" }));
+    expect(
+      await screen.findByText("The message was not posted. Copy the text and post it yourself."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Could not copy/)).toBeNull();
+  });
+});
 
 describe("join card with an open schedule", () => {
   // The open schedule shows who edits which track code in each round. It

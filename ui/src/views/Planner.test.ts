@@ -110,6 +110,35 @@ describe("the R1 seed band", () => {
   });
 });
 
+describe("the group people list", () => {
+  // MSW-305: each name gets its own line, not one comma string.
+  it("renders one list item per person", async () => {
+    const data = await demoPlan("flexible");
+    const group = data.groups.find((item) => item.participants.length > 1);
+    expect(group).toBeDefined();
+    window.history.pushState({}, "", "/");
+    render(view(data));
+    const lists = screen.getAllByLabelText(`People in group ${group!.name}`);
+    expect(lists.length).toBeGreaterThan(0);
+    for (const list of lists) {
+      expect(list.querySelectorAll("li")).toHaveLength(group!.participants.length);
+    }
+  });
+});
+
+describe("the warnings jump", () => {
+  // scenario: Show warnings keeps the shell in place
+  // MSW-305: the jump scrolls the content, not the fixed shell.
+  it("focuses the warnings heading without changing the hash", async () => {
+    const data = await demoPlan("flexible");
+    window.history.pushState({}, "", "/");
+    render(view(data));
+    fireEvent.click(screen.getAllByRole("link", { name: "Show warnings" })[0]!);
+    expect(window.location.hash).toBe("");
+    expect(screen.getByRole("heading", { name: "Planner warnings" })).toHaveFocus();
+  });
+});
+
 describe("infeasibleFix", () => {
   it("opens the claim cap control named as the cause", () => {
     const fix = infeasibleFix(

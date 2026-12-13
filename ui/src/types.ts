@@ -409,6 +409,9 @@ export type HostSettings = {
   botConfigured: boolean;
   gateway?: GatewayStatus;
   botIdentity: string;
+  /** The saved bot user id and invite link, so Re-invite works after a restart. */
+  botId?: string;
+  botInviteUrl?: string;
   /** The default test message recipient. Empty when Discord did not say. */
   botOwnerId: string;
   botOwnerName: string;
@@ -900,6 +903,12 @@ export type PublishBlocker = {
   trackCode: string | null;
   /** The domain round: R1 is the seed round. */
   roundNo: number | null;
+};
+
+export type AlbumArtInfo = {
+  filename: string;
+  extension: string;
+  size: number;
 };
 
 export type RevealPackage = {

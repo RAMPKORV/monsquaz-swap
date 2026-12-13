@@ -562,7 +562,7 @@
         },
         {
           "label": "Next round waits on",
-          "value": "Tomáš's track (Lena K, due 4 Dec, 19:00); Ilya's track (Zeynep, due 4 Dec, 19:00); Ada's track (Ilya, due 4 Dec, 19:00); Noor's track (Elif, due 4 Dec, 19:00); Priya's track (Chiara, due 4 Dec, 19:00); Kwame's track (Dmitri, due 4 Dec, 19:00); Zeynep's track (Farah, due 4 Dec, 19:00); Dmitri's track (Gustav, due 4 Dec, 19:00); Hana's track (Sofía, due 4 Dec, 19:00); Farah's track (Hana, due 4 Dec, 19:00)"
+          "value": "Tomáš's track (Lena K, due 4 Dec, 19:00); Ilya's track (Zeynep, due 4 Dec, 19:00); Ada's track (Ilya, due 4 Dec, 19:00) and 7 more"
         }
       ],
       "firstRun": false,
@@ -7624,7 +7624,9 @@
       "announcementChannelId": "1184276040001",
       "announcementChannelName": "swap-announcements",
       "botConfigured": true,
+      "botId": "",
       "botIdentity": "Monsquaz Bot",
+      "botInviteUrl": "",
       "botMembersIntent": true,
       "botOwnerId": "1184276030001",
       "botOwnerName": "Robin",

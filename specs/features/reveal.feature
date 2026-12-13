@@ -48,6 +48,24 @@ Feature: Reveal and album
     And the credits show the round for each edit
     And the public reveal post lists each pass in round order with its round label
 
+  Scenario: A long new-name list unfolds after six
+    Given a version with more than eight new names
+    When the host opens the reveal page
+    Then the card shows the first six names on their own lines
+    And it offers Show all with the full count
+
+  Scenario: A hidden owner's untitled track is not named after them
+    Given an untitled track whose owner's credit is hidden
+    When the reveal publishes the track
+    Then the track reads Untitled track with its position
+    And the track does not read as a person's name
+
+  Scenario: The album art is posted before the album
+    Given an event with album art
+    When the reveal publishes
+    Then the art is posted before the album
+    And the ZIP keeps the art and the generated cover
+
   Scenario: A removed participant's comment says "a removed participant"
     Given a removed participant wrote a comment on a track
     When the reveal publishes the track

@@ -627,6 +627,10 @@ impl Default for NotificationsDto {
 pub struct SettingsDto {
     pub(crate) bot_configured: bool,
     pub(crate) bot_identity: String,
+    /// The bot user id. The invite link is built from it after a restart.
+    pub(crate) bot_id: String,
+    /// The invite link that works from a saved connection.
+    pub(crate) bot_invite_url: String,
     /// The bot owner, or the team owner. The default test message recipient.
     pub(crate) bot_owner_id: String,
     pub(crate) bot_owner_name: String,
@@ -657,6 +661,8 @@ impl Default for SettingsDto {
         Self {
             bot_configured: false,
             bot_identity: String::new(),
+            bot_id: String::new(),
+            bot_invite_url: String::new(),
             bot_owner_id: String::new(),
             bot_owner_name: String::new(),
             bot_members_intent: false,

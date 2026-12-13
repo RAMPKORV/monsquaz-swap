@@ -19,10 +19,10 @@ pub use blocks::{BlockRecord, BlockRepo, HiddenCreditRepo};
 pub use db::{Db, DbError, TransitionHook};
 pub use links::{AltLinkRecord, LinkRepo};
 pub use repos::{
-    AssignmentDeadlineRecord, AssignmentRecord, AssignmentRepo, AuditRecord, AuditRepo,
-    AvailabilityRecord, AvailabilityRepo, CoHostCardRecord, CoHostCardRepo, CoHostRecord,
-    CoHostRepo, DeadlineRepo, DeliveryRecord, DeliveryRepo, DmCursorRecord, DmCursorRepo,
-    EventRecord, EventRepo, EventRoundRecord, ExpiredPairRecord, ExpiredPairRepo,
+    AlbumArtRecord, AlbumArtRepo, AssignmentDeadlineRecord, AssignmentRecord, AssignmentRepo,
+    AuditRecord, AuditRepo, AvailabilityRecord, AvailabilityRepo, CoHostCardRecord, CoHostCardRepo,
+    CoHostRecord, CoHostRepo, DeadlineRepo, DeliveryRecord, DeliveryRepo, DmCursorRecord,
+    DmCursorRepo, EventRecord, EventRepo, EventRoundRecord, ExpiredPairRecord, ExpiredPairRepo,
     ExpiryStateRecord, ExpiryStateRepo, FallbackThreadRecord, FallbackThreadRepo, FileRecord,
     FileRepo, FillInChainRecord, FillInChainRepo, HostDecisionRecord, HostDecisionRepo,
     IdentityCounts, LateSeedRecord, LateSeedRepo, MetaRepo, OutageHoldRecord, OutageHoldRepo,

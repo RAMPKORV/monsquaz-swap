@@ -4003,6 +4003,74 @@ impl PackRepo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlbumArtRecord {
+    pub event_id: String,
+    pub filename: String,
+    pub sha256: String,
+    pub size: u64,
+    pub storage_path: String,
+    pub extension: String,
+    pub created_at: i64,
+}
+
+pub struct AlbumArtRepo;
+
+impl AlbumArtRepo {
+    pub fn set(conn: &Connection, art: &AlbumArtRecord) -> Result<(), DbError> {
+        conn.execute(
+            "INSERT INTO event_album_art
+                (event_id, filename, sha256, size, storage_path, extension, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(event_id) DO UPDATE SET
+                filename = excluded.filename,
+                sha256 = excluded.sha256,
+                size = excluded.size,
+                storage_path = excluded.storage_path,
+                extension = excluded.extension,
+                created_at = excluded.created_at",
+            params![
+                &art.event_id,
+                &art.filename,
+                &art.sha256,
+                art.size as i64,
+                &art.storage_path,
+                &art.extension,
+                art.created_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn get(conn: &Connection, event_id: &str) -> Result<Option<AlbumArtRecord>, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT event_id, filename, sha256, size, storage_path, extension, created_at
+                 FROM event_album_art WHERE event_id = ?1",
+                params![event_id],
+                |row| {
+                    Ok(AlbumArtRecord {
+                        event_id: row.get(0)?,
+                        filename: row.get(1)?,
+                        sha256: row.get(2)?,
+                        size: row.get::<_, i64>(3)? as u64,
+                        storage_path: row.get(4)?,
+                        extension: row.get(5)?,
+                        created_at: row.get(6)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn delete(conn: &Connection, event_id: &str) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "DELETE FROM event_album_art WHERE event_id = ?1",
+            params![event_id],
+        )? > 0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LateSeedRecord {
     pub id: String,
     pub event_id: String,

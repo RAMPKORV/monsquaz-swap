@@ -323,6 +323,8 @@ impl SettingsDto {
     pub(crate) fn copy_bot_fields_from(&mut self, other: &Self) {
         self.bot_configured = other.bot_configured;
         self.bot_identity = other.bot_identity.clone();
+        self.bot_id = other.bot_id.clone();
+        self.bot_invite_url = other.bot_invite_url.clone();
         self.bot_owner_id = other.bot_owner_id.clone();
         self.bot_owner_name = other.bot_owner_name.clone();
         self.bot_members_intent = other.bot_members_intent;
@@ -397,6 +399,7 @@ mod tests {
     /// file opens the gated database, so a second computer's copy refuses it
     /// before it changes anything (MSW-271).
     const READ_ONLY_COMMANDS: &[&str] = &[
+        "host_album_art",
         "host_audit_log",
         "host_check_add_person",
         "host_cohosts",

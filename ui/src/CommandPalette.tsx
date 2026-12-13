@@ -39,29 +39,98 @@ export function CommandPalette({
 
   const commands = useMemo<Command[]>(
     () => [
-      { id: "mission", label: "Go to mission control", hint: "Overview", icon: "compass", run: () => onNavigate("mission") },
-      { id: "help", label: "Open help", hint: "How this app works", icon: "help", aliases: ["help", "guide", "glossary", "terms"], run: onOpenHelp },
-      { id: "setup", label: "Go to event setup", hint: "Event tools", icon: "plus", run: () => onNavigate("setup") },
-      { id: "people", label: "Go to participants", hint: "Event tools", icon: "users", aliases: ["people", "everyone", "participants"], run: () => onNavigate("people") },
+      {
+        id: "mission",
+        label: "Go to mission control",
+        hint: "Overview",
+        icon: "compass",
+        run: () => onNavigate("mission"),
+      },
+      {
+        id: "help",
+        label: "Open help",
+        hint: "How this app works",
+        icon: "help",
+        aliases: ["help", "guide", "glossary", "terms"],
+        run: onOpenHelp,
+      },
+      {
+        id: "setup",
+        label: "Go to event setup",
+        hint: "Event tools",
+        icon: "plus",
+        run: () => onNavigate("setup"),
+      },
+      {
+        id: "people",
+        label: "Go to participants",
+        hint: "Event tools",
+        icon: "users",
+        aliases: ["people", "everyone", "participants"],
+        run: () => onNavigate("people"),
+      },
       {
         id: "plan",
         label: mode === "Queue" ? "Go to queue" : "Go to schedule planner",
         hint: "Event tools",
         icon: "shuffle",
         aliases:
-          mode === "Queue"
-            ? ["queue", "batches", "release"]
-            : ["schedule", "planner", "matrix"],
+          mode === "Queue" ? ["queue", "batches", "release"] : ["schedule", "planner", "matrix"],
         run: () => onNavigate("plan"),
       },
-      { id: "reveal", label: "Go to reveal show", hint: "Show", icon: "play", aliases: ["reveal", "presenter", "publish"], run: () => onNavigate("reveal") },
-      { id: "audit", label: "Go to audit log", hint: "Records", icon: "audit", run: () => onNavigate("audit") },
-      { id: "settings", label: "Go to settings", hint: "Connection and storage", icon: "settings", aliases: ["notifications", "appearance", "theme"], run: () => onNavigate("settings") },
-      { id: "backups", label: "Go to backups", hint: "Backup folder and restore", icon: "download", aliases: ["backup", "restore", "delete backups"], run: () => onAction("Open backups") },
-      { id: "theme", label: "Toggle light and dark theme", hint: "Appearance", icon: "sun", run: onToggleTheme },
+      {
+        id: "reveal",
+        label: "Go to reveal show",
+        hint: "Show",
+        icon: "play",
+        aliases: ["reveal", "presenter", "publish"],
+        run: () => onNavigate("reveal"),
+      },
+      {
+        id: "audit",
+        label: "Go to audit log",
+        hint: "Records",
+        icon: "audit",
+        run: () => onNavigate("audit"),
+      },
+      {
+        id: "settings",
+        label: "Go to settings",
+        hint: "Connection and storage",
+        icon: "settings",
+        aliases: ["notifications", "appearance", "theme"],
+        run: () => onNavigate("settings"),
+      },
+      {
+        id: "backups",
+        label: "Go to backups",
+        hint: "Backup folder and restore",
+        icon: "download",
+        aliases: ["backup", "restore", "delete backups"],
+        run: () => onAction("Open backups"),
+      },
+      {
+        id: "theme",
+        label: "Toggle light and dark theme",
+        hint: "Appearance",
+        icon: "sun",
+        run: onToggleTheme,
+      },
       botConfigured
-        ? { id: "connection", label: "Test the bot connection", hint: "Host action", icon: "refresh", run: () => onAction("Test connection") }
-        : { id: "connection", label: "Connect the bot", hint: "Connection", icon: "bot", run: () => onAction("Connect the bot") },
+        ? {
+            id: "connection",
+            label: "Open connection settings",
+            hint: "Connection",
+            icon: "settings",
+            run: () => onAction("Test connection"),
+          }
+        : {
+            id: "connection",
+            label: "Connect the bot",
+            hint: "Connection",
+            icon: "bot",
+            run: () => onAction("Connect the bot"),
+          },
     ],
     [botConfigured, onAction, onNavigate, onOpenHelp, onToggleTheme],
   );
@@ -192,12 +261,7 @@ export function CommandPalette({
             }
           />
         </div>
-        <ul
-          className="palette__list"
-          id="palette-listbox"
-          role="listbox"
-          aria-label="Commands"
-        >
+        <ul className="palette__list" id="palette-listbox" role="listbox" aria-label="Commands">
           {filtered.map((command, index) => (
             <li key={command.id} role="presentation">
               <button
@@ -236,10 +300,7 @@ export function CommandPalette({
         </p>
         {/* One status region stays in the palette; it speaks only when no
             command matches. */}
-        <p
-          className={filtered.length === 0 ? "palette__empty" : "visually-hidden"}
-          role="status"
-        >
+        <p className={filtered.length === 0 ? "palette__empty" : "visually-hidden"} role="status">
           {filtered.length === 0 ? `No commands match “${query}”.` : ""}
         </p>
       </div>

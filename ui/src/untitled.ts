@@ -17,8 +17,11 @@ export function untitledTracks(album: RevealAlbumTrack[]): RevealAlbumTrack[] {
  * the same.
  */
 export function trackLabel(track: RevealAlbumTrack, hideNames = false): string {
-  return (
-    track.title?.trim() ||
-    (hideNames ? `Untitled track ${track.position}` : trackOf(track.seedOwnerName))
-  );
+  if (track.title?.trim()) {
+    return track.title.trim();
+  }
+  if (hideNames || track.seedOwnerName === "Removed participant") {
+    return `Untitled track ${track.position}`;
+  }
+  return trackOf(track.seedOwnerName);
 }

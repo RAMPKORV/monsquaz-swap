@@ -71,6 +71,12 @@ Feature: Host operations and recovery
     And the app allows the host to keep the choice
     And the app refuses a channel that the bot cannot see
 
+  Scenario: A bot that lost access names the repair
+    Given a saved bot connection
+    When Discord reports that the bot lacks access
+    Then the setup names the channel permission
+    And the setup offers a Repair access action
+
   Scenario: The host sends the test message to a server member
     Given a saved bot connection
     When the host selects a member of the server as the test recipient

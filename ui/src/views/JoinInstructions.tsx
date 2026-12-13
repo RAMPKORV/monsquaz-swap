@@ -113,6 +113,7 @@ export function JoinInstructions({
 }) {
   const showSteps = printSteps && open;
   const [status, setStatus] = useState<"idle" | "copied" | "failed" | "posting" | "posted">("idle");
+  const [postFailed, setPostFailed] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const timer = useRef<number | null>(null);
   const text = joinMessageText({
@@ -234,12 +235,19 @@ export function JoinInstructions({
             disabled={preview || status === "posting" || status === "posted"}
             describedBy="post-join-help"
             onClick={async () => {
+              setPostFailed(false);
               setStatus("posting");
               try {
                 const sent = await onPost(text);
-                setStatus(sent ? "posted" : "failed");
+                if (sent) {
+                  setStatus("posted");
+                } else {
+                  setStatus("idle");
+                  setPostFailed(true);
+                }
               } catch {
-                setStatus("failed");
+                setStatus("idle");
+                setPostFailed(true);
               }
             }}
           >
@@ -255,11 +263,13 @@ export function JoinInstructions({
           className={`join-copied${status === "failed" ? " join-copied--error" : ""}`}
           role="status"
         >
-          {status === "copied"
-            ? messages.join.copied
-            : status === "failed"
-              ? messages.join.copyFailed
-              : ""}
+          {postFailed
+            ? messages.join.postFailed
+            : status === "copied"
+              ? messages.join.copied
+              : status === "failed"
+                ? messages.join.copyFailed
+                : ""}
         </span>
         {!open || !onPost ? null : (
           <span className="field-help" id="post-join-help">

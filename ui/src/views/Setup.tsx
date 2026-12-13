@@ -710,6 +710,19 @@ export function SetupView({
                       Connect the bot
                     </Button>
                   ) : null}
+                  {isLast &&
+                  !editing &&
+                  readiness?.botConfigured &&
+                  (!readiness.server ||
+                    !readiness.announcementChannel ||
+                    !readiness.revealChannel) ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => onAction("Choose the server and channels")}
+                    >
+                      Choose the server and channels
+                    </Button>
+                  ) : null}
                 </div>
               ) : null}
               {isLast ? (

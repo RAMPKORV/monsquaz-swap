@@ -876,6 +876,19 @@ WHERE d.fallback_thread_id IS NOT NULL AND d.fallback_thread_id <> ''
   AND d.recipient_id IS NOT NULL
 GROUP BY d.event_id, d.recipient_id;
 "#,
+    r#"
+-- Migration 032: the host's album art. One image per event. The bytes live in
+-- the content store; the row holds the disclosure and the file facts.
+CREATE TABLE event_album_art (
+    event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    storage_path TEXT NOT NULL,
+    extension TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+) STRICT;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

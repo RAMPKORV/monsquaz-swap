@@ -508,6 +508,8 @@ async fn save_setup(
         .and_then(|application| application.owner.clone());
     settings.bot_configured = true;
     settings.bot_identity = identity_label(&identity);
+    settings.bot_id = identity.id.clone();
+    settings.bot_invite_url = invite_url(&identity.id, RECOMMENDED_PERMISSIONS);
     settings.bot_owner_id = owner
         .as_ref()
         .map(|owner| owner.id.clone())
@@ -525,6 +527,28 @@ async fn save_setup(
     settings.host_channel_id = host.map(|channel| channel.id.clone()).unwrap_or_default();
     settings.host_channel_name = host.map(|channel| channel.name.clone()).unwrap_or_default();
     Ok(())
+}
+
+/// D-137: make the bot leave the server so the host can invite it again with
+/// a fresh permission grant. The token and the mapping stay.
+pub async fn repair_access(
+    directory: &dyn SetupDirectory,
+    token: &str,
+    settings: &SettingsDto,
+) -> Result<String, String> {
+    if settings.guild_id.trim().is_empty() {
+        return Err("Connect the bot to a server first.".to_string());
+    }
+    directory
+        .leave_guild(token, settings.guild_id.trim())
+        .await
+        .map_err(|error| error.to_string())?;
+    if settings.bot_invite_url.trim().is_empty() {
+        return Err(
+            "The invite link is missing. Save the bot key again to rebuild it.".to_string(),
+        );
+    }
+    Ok(settings.bot_invite_url.clone())
 }
 
 /// The test message goes to the picked person, or to the bot owner by default.
@@ -632,6 +656,8 @@ fn clear_setup(
 fn clear_bot_fields(settings: &mut SettingsDto) {
     settings.bot_configured = false;
     settings.bot_identity.clear();
+    settings.bot_id.clear();
+    settings.bot_invite_url.clear();
     settings.bot_owner_id.clear();
     settings.bot_owner_name.clear();
     settings.bot_members_intent = false;
@@ -885,6 +911,18 @@ pub async fn host_bot_status(
 }
 
 #[tauri::command]
+pub async fn host_bot_repair(
+    app: AppHandle,
+    runtime: State<'_, BotRuntime>,
+) -> Result<String, String> {
+    let settings = crate::host::read_settings(&app)?;
+    let token = runtime
+        .current_token()?
+        .ok_or_else(|| "No bot key is stored on this computer.".to_string())?;
+    repair_access(directory().as_ref(), &token, &settings).await
+}
+
+#[tauri::command]
 pub async fn host_bot_clear(
     app: AppHandle,
     runtime: State<'_, BotRuntime>,
@@ -933,6 +971,7 @@ mod tests {
         owner: Option<MemberSummary>,
         members_intent: bool,
         fail_validation: bool,
+        left_guild: std::sync::Mutex<Option<String>>,
     }
 
     impl FakeDirectory {
@@ -985,12 +1024,17 @@ mod tests {
                 }),
                 members_intent: true,
                 fail_validation: false,
+                left_guild: std::sync::Mutex::new(None),
             }
         }
     }
 
     #[async_trait]
     impl SetupDirectory for FakeDirectory {
+        async fn leave_guild(&self, _token: &str, guild_id: &str) -> Result<(), SetupError> {
+            *self.left_guild.lock().unwrap() = Some(guild_id.to_string());
+            Ok(())
+        }
         async fn validate_token(&self, _token: &str) -> Result<BotIdentity, SetupError> {
             if self.fail_validation {
                 return Err(SetupError::TokenRejected);
@@ -1127,6 +1171,19 @@ mod tests {
                 .contains("scope=bot%20applications.commands")
         );
         assert!(preview.members_intent);
+    }
+
+    #[tokio::test]
+    async fn repair_access_makes_the_bot_leave_and_returns_the_invite() {
+        let directory = FakeDirectory::valid();
+        let mut settings = settings();
+        settings.guild_id = "10".to_string();
+        settings.bot_invite_url = "https://discord.com/oauth2/authorize?client_id=900".to_string();
+        let invite = repair_access(&directory, &token(), &settings)
+            .await
+            .unwrap();
+        assert_eq!(directory.left_guild.lock().unwrap().as_deref(), Some("10"));
+        assert_eq!(invite, settings.bot_invite_url);
     }
 
     #[tokio::test]
@@ -1267,6 +1324,8 @@ mod tests {
         assert_eq!(session.token(), Some(token()));
         assert_eq!(settings.token_storage, "session");
         assert_eq!(settings.bot_identity, "Monsquaz Bot");
+        assert_eq!(settings.bot_id, "900");
+        assert!(settings.bot_invite_url.contains("client_id=900"));
     }
 
     #[tokio::test]

@@ -327,8 +327,8 @@ export const pendingPrimaries: readonly { file: string; count: number; reason: s
   },
   {
     file: "views/BotSetup.tsx",
-    count: 4,
-    reason: "Bot setup follows the setup flow pilot.",
+    count: 5,
+    reason: "Bot setup follows the setup flow pilot; Repair access is its own confirm.",
   },
   {
     file: "views/Settings.tsx",

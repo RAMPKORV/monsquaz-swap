@@ -35,6 +35,7 @@ import type {
 import { cycleLabel } from "./mission/terms";
 import { canStopQueue as queueCanStop, queueTitlePassed } from "./mission/phase";
 import { CompareDialog } from "../components/CompareDialog";
+import { NewNames } from "../components/NewNames";
 import { compareTurns } from "../components/compare";
 
 /**
@@ -61,10 +62,10 @@ export function VersionSummary({
     <>
       {facts ? <span className="reveal-lineage__change">{facts}</span> : null}
       {showNames && summary.newNames.length > 0 ? (
-        <span className="reveal-lineage__change">
-          {summary.newNames.length === 1 ? "New name: " : "New names: "}
-          {summary.newNames.join(", ")}
-        </span>
+        <div className="reveal-lineage__change">
+          {summary.newNames.length === 1 ? "New name:" : "New names:"}
+          <NewNames names={summary.newNames} />
+        </div>
       ) : null}
     </>
   );
@@ -115,7 +116,7 @@ export function revealChannelWarning(
     return "The reveal posts to the announcement channel. A separate reveal channel keeps the album easy to find.";
   }
   if (settings.hostChannelId && settings.revealChannelId === settings.hostChannelId) {
-    return "The reveal posts to the host channel. Participants cannot see it. Choose a channel they can see.";
+    return "The reveal posts to the host channel. Participants cannot see it.";
   }
   return null;
 }
@@ -256,7 +257,8 @@ export function RevealView({
       event.stage === "Schedule review" ||
       (queue != null && queue.nextWave <= 1 && !queue.stopped));
   // While publishing is blocked, the banner explains; no dialog opens.
-  const confirmPublish = confirmPublishRequested && publishBlocked.length === 0 && !queueNotStarted;
+  const confirmPublish =
+    confirmPublishRequested && publishBlocked.length === 0 && !queueNotStarted && canPublishState;
   const [redactTarget, setRedactTarget] = useState<RevealComment | null>(() => {
     if (new URLSearchParams(window.location.search).get("dialog") !== "redact") {
       return null;

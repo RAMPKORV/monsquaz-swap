@@ -15,6 +15,7 @@ use crate::ids::{RandomError, track_code, track_code_from_secret};
 use crate::prepare::PreparedBytes;
 use crate::settings::{EventSettings, SettingsError};
 
+mod art;
 mod deadlines;
 mod join;
 mod outage;
@@ -26,6 +27,7 @@ mod setup;
 mod titles;
 mod turns;
 
+pub use self::art::*;
 pub(crate) use self::deadlines::auto_skip_at_in;
 pub use self::deadlines::*;
 pub use self::join::*;
@@ -72,6 +74,10 @@ pub enum EngineError {
     InvalidEventId,
     #[error("the event name is empty")]
     EmptyEventName,
+    #[error("the album art must be a PNG or JPEG image")]
+    ArtType,
+    #[error("the album art is {size} bytes; the limit is {max} bytes")]
+    ArtTooLarge { size: u64, max: u64 },
     #[error("participant not found: {0}")]
     ParticipantNotFound(String),
     #[error("the event is in state {state:?}; {action} requires {expected}")]

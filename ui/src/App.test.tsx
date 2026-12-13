@@ -964,16 +964,12 @@ describe("App", () => {
   // R10 #3: the shared publish dialog blocks a reveal with no tracks, even
   // when the link opens it directly.
   // scenario: The publish dialog blocks a reveal with no tracks
+  // scenario: The reveal link opens nothing before the event is active
   it("keeps Publish off in the reveal link before the event has tracks", async () => {
     setUrl("?demo=1&state=join-empty&view=mission&dialog=reveal");
     render(<App />);
-    const dialog = await screen.findByRole("dialog", {
-      name: "Publish the reveal?",
-    });
-    expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeDisabled();
-    expect(dialog).toHaveTextContent(
-      "The event has no tracks. Publish opens after the event has tracks.",
-    );
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(screen.queryByRole("dialog", { name: "Publish the reveal?" })).toBeNull();
   });
 
   // R10 #3: the shared stop dialog opens nothing before the queue starts.
@@ -2233,7 +2229,7 @@ describe("App", () => {
     });
     expect(within(second).queryByRole("option", { name: /connect the bot/i })).toBeNull();
     expect(
-      within(second).getByRole("option", { name: /test the bot connection/i }),
+      within(second).getByRole("option", { name: /open connection settings/i }),
     ).toBeInTheDocument();
   });
 

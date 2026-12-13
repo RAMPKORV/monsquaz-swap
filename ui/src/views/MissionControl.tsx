@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type {
+  AlbumArtInfo,
   Decision,
   EventSummary,
   FillInReview,
@@ -14,7 +15,7 @@ import type {
 import type { PublishResult } from "../PublishDialog";
 import { PublishDialog } from "../PublishDialog";
 import { StopQueueDialog } from "../StopQueueDialog";
-import { describeHostError } from "../data/client";
+import { describeHostError, loadAlbumArt, removeAlbumArt, uploadAlbumArt } from "../data/client";
 import {
   Button,
   Dialog,
@@ -103,6 +104,7 @@ export function MissionControlView({
   onDecideSeedReview,
   onPostJoinMessage,
   publish,
+  channelWarning,
 }: {
   data: MissionControl;
   timezone?: string;
@@ -165,6 +167,8 @@ export function MissionControlView({
     onPublish: () => Promise<PublishResult>;
     onReviewTurns: () => void;
   };
+  /** D-134: the reveal channel overlaps the announcement or host channel. */
+  channelWarning?: string | null;
 }) {
   const query = new URLSearchParams(window.location.search);
   // D-113: every card names the seed owner, never the track code.
@@ -180,7 +184,11 @@ export function MissionControlView({
   // The top join action posts through the outbox and reports once.
   const [joinPost, setJoinPost] = useState<"idle" | "posting" | "posted" | "failed">("idle");
   const [uploadRequest, setUploadRequest] = useState(() => (carriedUpload ? 1 : 0));
-  const [confirmReveal, setConfirmReveal] = useState(query.get("dialog") === "reveal");
+  const [confirmReveal, setConfirmReveal] = useState(
+    () =>
+      query.get("dialog") === "reveal" &&
+      (data.event?.stage === "Active" || data.event?.stage === "Paused"),
+  );
   const [confirmPass, setConfirmPass] = useState<QueueItem | null>(null);
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(() =>
     // The design matrix opens the confirmation at 1280 with one query.
@@ -648,21 +656,30 @@ export function MissionControlView({
       {event.stage === "Setup" ||
       event.stage === "Join phase" ||
       event.stage === "Schedule review" ? (
-        <SeedRoundCard
-          event={event}
-          lateSeeds={data.lateSeeds}
-          zone={zone}
-          uploadRequest={uploadRequest}
-          closeRequest={closeRequest}
-          closeInNextStep={joinPrimary?.label === closeLabel(event)}
-          onUploadPack={onUploadPack}
-          onOpenSeedRound={onOpenSeedRound}
-          onCloseSeedRound={onCloseSeedRound}
-          onReopenSeedRound={onReopenSeedRound}
-          onExtendSeedDeadline={onExtendSeedDeadline}
-          onOpenSettings={() => onNavigate("settings")}
-        />
+        <>
+          {event.stage === "Schedule review" || event.seedRoundOpen ? null : (
+            <StarterPackCard
+              event={event}
+              uploadRequest={uploadRequest}
+              onUploadPack={onUploadPack}
+            />
+          )}
+          <SeedRoundCard
+            event={event}
+            lateSeeds={data.lateSeeds}
+            zone={zone}
+            closeRequest={closeRequest}
+            closeInNextStep={joinPrimary?.label === closeLabel(event)}
+            onOpenSeedRound={onOpenSeedRound}
+            onCloseSeedRound={onCloseSeedRound}
+            onReopenSeedRound={onReopenSeedRound}
+            onExtendSeedDeadline={onExtendSeedDeadline}
+            onOpenSettings={() => onNavigate("settings")}
+          />
+        </>
       ) : null}
+
+      {event.stage !== "Reveal" ? <AlbumArtCard /> : null}
 
       <div className="mission-grid">
         <div className="mission-main">
@@ -843,6 +860,7 @@ export function MissionControlView({
           uploadLimit={publish.uploadLimit ?? null}
           pendingLateSeeds={data.lateSeeds.length}
           mode={event.mode}
+          channelWarning={channelWarning}
           maskPosts={names.hidden}
           names={names}
           onSetTitle={publish.onSetTitle}
@@ -1273,14 +1291,209 @@ const PACK_EXTENSIONS = [
   "ogg",
 ];
 
+function AlbumArtCard() {
+  const [art, setArt] = useState<AlbumArtInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<HostProblem | null>(null);
+  const isTauri = "__TAURI_INTERNALS__" in window;
+
+  useEffect(() => {
+    loadAlbumArt()
+      .then(setArt)
+      .catch((error) => setProblem(describeHostError(error)));
+  }, []);
+
+  async function chooseArt() {
+    setProblem(null);
+    try {
+      if (!isTauri) {
+        setArt(await uploadAlbumArt("demo.png"));
+        return;
+      }
+      const picked = await openDialog({
+        multiple: false,
+        directory: false,
+        filters: [{ name: "Album art", extensions: ["png", "jpg", "jpeg"] }],
+      });
+      if (!picked || Array.isArray(picked)) {
+        return;
+      }
+      setBusy(true);
+      setArt(await uploadAlbumArt(picked));
+    } catch (error) {
+      setProblem(describeHostError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearArt() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await removeAlbumArt();
+      setArt(null);
+    } catch (error) {
+      setProblem(describeHostError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card" aria-labelledby="album-art-title">
+      <div className="card__header">
+        <div>
+          <h2 id="album-art-title">Album art (optional)</h2>
+          <p className="card__subtitle">
+            A PNG or JPEG, up to 8 MB. The reveal posts it before the album and the ZIP keeps it
+            beside the generated cover.
+          </p>
+        </div>
+      </div>
+      {problem ? (
+        <div className="banner banner--danger" role="alert">
+          <Icon name="alert" size={20} />
+          <div>
+            <p>{problem.message}</p>
+            <p className="banner__meta">
+              Error code <code>{problem.code}</code>
+            </p>
+          </div>
+        </div>
+      ) : null}
+      <div className="seed-round-row">
+        <p className="card__meta">
+          {art ? `${art.filename} · ${(art.size / (1024 * 1024)).toFixed(1)} MB` : "No album art"}
+        </p>
+        <div className="header-actions">
+          <Button variant="secondary" icon="file" onClick={chooseArt} disabled={busy}>
+            {art ? "Replace the art…" : "Upload art…"}
+          </Button>
+          {art ? (
+            <Button variant="quiet" onClick={clearArt} disabled={busy}>
+              Remove
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function StarterPackCard({
+  event,
+  uploadRequest,
+  onUploadPack,
+}: {
+  event: MissionControl["event"] & EventSummary;
+  uploadRequest: number;
+  onUploadPack: (path: string) => Promise<PackInfo>;
+}) {
+  const [pack, setPack] = useState<PackInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<HostProblem | null>(null);
+  const isTauri = "__TAURI_INTERNALS__" in window;
+  const noun = packNoun();
+
+  useEffect(() => {
+    if (uploadRequest > 0) {
+      void choosePack();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uploadRequest]);
+
+  async function choosePack() {
+    setProblem(null);
+    try {
+      let path = "demo-pack.zip";
+      if (isTauri) {
+        const picked = await openDialog({
+          multiple: false,
+          directory: false,
+          filters: [
+            {
+              name: "Starter pack",
+              extensions: PACK_EXTENSIONS,
+            },
+          ],
+        });
+        if (!picked || Array.isArray(picked)) {
+          return;
+        }
+        path = picked;
+      }
+      setBusy(true);
+      setPack(await onUploadPack(path));
+    } catch (uploadError) {
+      setProblem(describeHostError(uploadError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card" aria-labelledby="starter-pack-title">
+      <div className="card__header">
+        <div>
+          <h2 id="starter-pack-title">Starter pack (optional)</h2>
+          <p className="card__subtitle">
+            Upload it before Round 1 opens. People start from it; without one they start from
+            nothing. The bot posts it in the announcement channel.
+          </p>
+        </div>
+      </div>
+      {problem ? (
+        <div className="banner banner--danger" role="alert">
+          <Icon name="alert" size={20} />
+          <div>
+            <p>{problem.message}</p>
+            <p className="banner__meta">
+              Error code <code>{problem.code}</code>
+            </p>
+          </div>
+        </div>
+      ) : null}
+      <div className="seed-round-row">
+        <div>
+          <div className="join-formats">
+            <span>Allowed files:</span>
+            <ul role="list">
+              {PACK_EXTENSIONS.map((item) => (
+                <li key={item}>
+                  <code>.{item}</code>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="card__meta">
+            {pack
+              ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`
+              : event.packId
+                ? `The ${noun} is uploaded`
+                : `No ${noun} uploaded`}
+          </p>
+        </div>
+        <Button
+          id="upload-host-pack"
+          variant="secondary"
+          icon="file"
+          onClick={choosePack}
+          disabled={busy}
+        >
+          {pack !== null || event.packId !== null ? `Replace the ${noun}…` : `Upload a ${noun}…`}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 function SeedRoundCard({
   event,
   lateSeeds,
   zone,
-  uploadRequest,
   closeRequest,
   closeInNextStep,
-  onUploadPack,
   onOpenSeedRound,
   onCloseSeedRound,
   onReopenSeedRound,
@@ -1290,11 +1503,9 @@ function SeedRoundCard({
   event: MissionControl["event"] & EventSummary;
   lateSeeds: MissionControl["lateSeeds"];
   zone?: string;
-  /** The next step asks the card to upload or to confirm the close. */
-  uploadRequest: number;
+  /** The next step asks the card to confirm the close. */
   closeRequest: number;
   closeInNextStep: boolean;
-  onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
   onCloseSeedRound: () => Promise<void>;
   onReopenSeedRound: (deadlineAt: number) => Promise<void>;
@@ -1303,7 +1514,6 @@ function SeedRoundCard({
   onOpenSettings: () => void;
 }) {
   const track = useTrackName();
-  const [pack, setPack] = useState<PackInfo | null>(null);
   // `null` means the field shows the default, which is computed at render and
   // can never be in the past. A stored deadline that passed starts the
   // field at the default too (R3 #1: reopen needs a future time).
@@ -1323,7 +1533,7 @@ function SeedRoundCard({
       event.stage === "Schedule review" &&
       event.mode !== "Queue",
   );
-  const [problem, setProblem] = useState<HostProblem | null>(() =>
+  const [problem] = useState<HostProblem | null>(() =>
     new URLSearchParams(window.location.search).get("seedError") === "1"
       ? {
           code: "MSW-PACK-001",
@@ -1372,13 +1582,7 @@ function SeedRoundCard({
     }
   }, [replacingDeadline]);
 
-  // The next step asks; the card owns the file picker and the close dialog.
-  useEffect(() => {
-    if (uploadRequest > 0) {
-      void choosePack();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uploadRequest]);
+  // The next step asks; the card owns the close dialog.
   useEffect(() => {
     if (closeRequest > 0) {
       // Opening a dialog from a prop is an effect, not a render decision.
@@ -1389,37 +1593,6 @@ function SeedRoundCard({
   function focusTitle() {
     document.getElementById("seed-round-title")?.focus();
   }
-  const isTauri = "__TAURI_INTERNALS__" in window;
-
-  async function choosePack() {
-    setProblem(null);
-    try {
-      let path = "demo-pack.zip";
-      if (isTauri) {
-        const picked = await openDialog({
-          multiple: false,
-          directory: false,
-          filters: [
-            {
-              name: "Starter pack",
-              extensions: PACK_EXTENSIONS,
-            },
-          ],
-        });
-        if (!picked || Array.isArray(picked)) {
-          return;
-        }
-        path = picked;
-      }
-      setBusy(true);
-      setPack(await onUploadPack(path));
-    } catch (uploadError) {
-      setProblem(describeHostError(uploadError));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function openRound() {
     const deadlineAt = zonedEpoch(effectiveDeadline, zone);
     if (!seedDeadlineValid) {
@@ -1464,9 +1637,8 @@ function SeedRoundCard({
     }
   }
 
+  const make = packMake(event.hasPack);
   const noun = packNoun();
-  const packExtensions = PACK_EXTENSIONS;
-  const make = packMake(event.hasPack || pack !== null);
   const queueMode = event.mode === "Queue";
   // D-126: while paused the clock waits, so a deadline that the raw clock has
   // passed is not shown as expired.
@@ -1493,7 +1665,12 @@ function SeedRoundCard({
     : seedClosed || lateSeeds.length > 0
       ? "warn"
       : "muted";
-  const lateSeedNames = track.mask(lateSeeds.map((seed) => seed.displayName).join(", "));
+  const lateSeedNames = track.mask(
+    lateSeeds
+      .slice(0, 3)
+      .map((seed) => seed.displayName)
+      .join(", ") + (lateSeeds.length > 3 ? ` and ${lateSeeds.length - 3} more` : ""),
+  );
   const reopen = async () => {
     setBusy(true);
     try {
@@ -1558,49 +1735,6 @@ function SeedRoundCard({
 
       {!event.seedRoundOpen ? (
         <>
-          {/* D-117: pack or no pack. The upload is optional and never blocks
-              the round; an upload makes the event a pack event. */}
-          {reviewing ? null : (
-            <div className="seed-round-row">
-              <div>
-                <strong>Starter pack (optional)</strong>
-                <p className="field-help">
-                  People start from it in Round 1. Without one, they start from nothing. The bot
-                  posts it in the announcement channel.
-                </p>
-                {/* The same chip list as the join card's formats. */}
-                <div className="join-formats">
-                  <span>Allowed files:</span>
-                  <ul role="list">
-                    {packExtensions.map((item) => (
-                      <li key={item}>
-                        <code>.{item}</code>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <p className="card__meta">
-                  {pack
-                    ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`
-                    : event.packId
-                      ? `The ${noun} is uploaded`
-                      : `No ${noun} uploaded`}
-                </p>
-              </div>
-              <Button
-                id="upload-host-pack"
-                variant="secondary"
-                icon="file"
-                onClick={choosePack}
-                disabled={busy}
-              >
-                {pack !== null || event.packId !== null
-                  ? `Replace the ${noun}…`
-                  : `Upload a ${noun}…`}
-              </Button>
-            </div>
-          )}
-
           {showDeadlineField ? (
             <>
               <div className="seed-round-row seed-round-row--field">

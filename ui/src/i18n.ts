@@ -34,6 +34,7 @@ export const messages = {
     copy: "Copy join instructions",
     copied: "Join instructions copied.",
     copyFailed: "Could not copy. Select the text below and copy it.",
+    postFailed: "The message was not posted. Copy the text and post it yourself.",
     copyFallback: "Select this text and copy it:",
     closed: "Joining is closed. Nobody can join now.",
     closedDetail: "Nobody can join now. These are the formats this event used.",

@@ -1120,9 +1120,14 @@ pub(super) fn mission_control_with_health(
             })
             .collect();
         if !waits.is_empty() {
+            let total = waits.len();
+            let mut value = waits.into_iter().take(3).collect::<Vec<_>>().join("; ");
+            if total > 3 {
+                value.push_str(&format!(" and {} more", total - 3));
+            }
             facts.push(EventFactDto {
                 label: "Next round waits on".to_string(),
-                value: waits.join("; "),
+                value,
             });
         }
     }

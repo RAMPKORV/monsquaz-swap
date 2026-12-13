@@ -9,6 +9,7 @@ import {
 } from "@tauri-apps/plugin-notification";
 import type {
   AddPersonCheck,
+  AlbumArtInfo,
   AuditEntry,
   AuditPage,
   BackupItem,
@@ -402,6 +403,37 @@ export async function sendBotTestDm(userId?: string): Promise<TestDmResult> {
     return { messageId: "", recipient: "" };
   }
   return invoke<TestDmResult>("host_bot_test_dm", { userId: userId ?? null });
+}
+
+export async function loadAlbumArt(): Promise<AlbumArtInfo | null> {
+  if (isDemoMode()) {
+    return null;
+  }
+  return invoke<AlbumArtInfo | null>("host_album_art");
+}
+
+export async function uploadAlbumArt(path: string): Promise<AlbumArtInfo> {
+  if (isDemoMode()) {
+    await pause(240);
+    return { filename: "album-art.png", extension: "png", size: 240_000 };
+  }
+  return invoke<AlbumArtInfo>("host_upload_album_art", { path });
+}
+
+export async function removeAlbumArt(): Promise<boolean> {
+  if (isDemoMode()) {
+    await pause(120);
+    return true;
+  }
+  return invoke<boolean>("host_remove_album_art");
+}
+
+export async function repairBotAccess(): Promise<string> {
+  if (isDemoMode()) {
+    await pause(240);
+    return demoBotPreview.inviteUrl;
+  }
+  return invoke<string>("host_bot_repair");
 }
 
 export async function clearBotSetup(): Promise<HostSettings> {

@@ -343,6 +343,19 @@ impl SetupDirectory for TwilightSetup {
         })
     }
 
+    async fn leave_guild(&self, token: &str, guild_id: &str) -> Result<(), SetupError> {
+        validate_bot_token_shape(token)?;
+        let guild_id = guild_id
+            .parse::<u64>()
+            .map(Id::new)
+            .map_err(|_| SetupError::InvalidSelection)?;
+        self.client(token)
+            .leave_guild(guild_id)
+            .await
+            .map_err(map_setup_error)?;
+        Ok(())
+    }
+
     async fn send_test_dm(&self, token: &str, user_id: &str) -> Result<String, SetupError> {
         validate_bot_token_shape(token)?;
         let port = {

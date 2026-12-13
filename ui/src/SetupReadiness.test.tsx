@@ -129,7 +129,7 @@ describe("Setup Review readiness", () => {
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     // The demo build has no file picker: the card uploads the demo pack.
     await waitFor(() =>
-      expect(document.querySelector(".seed-round-card")).toHaveTextContent(
+      expect(document.getElementById("starter-pack-title")?.closest("section")).toHaveTextContent(
         /demo-pack|The starter pack is uploaded/,
       ),
     );

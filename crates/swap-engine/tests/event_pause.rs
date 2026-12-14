@@ -229,6 +229,20 @@ fn an_offer_stays_claimable_after_resume() {
     let offer = fixture.active()[0].clone();
     pause_event(&fixture.db, EVENT, T4 + 10).unwrap();
     resume_event(&fixture.db, EVENT, T4 + 200).unwrap();
+    // The offer message keeps the old time, so the resume DM names the new one.
+    let claim_by = AssignmentRepo::get(fixture.db.conn(), &offer.id)
+        .unwrap()
+        .unwrap()
+        .claim_deadline_at
+        .expect("the offer has a claim deadline");
+    let dm = DeliveryRepo::pending(fixture.db.conn(), 100)
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.recipient_id.as_deref() == Some(offer.participant_id.as_str()))
+        .map(|row| String::from_utf8_lossy(&row.payload).into_owned())
+        .find(|payload| payload.contains("Your offer for"))
+        .expect("the resume DM for the offer");
+    assert!(dm.contains(&format!("<t:{claim_by}:f>")), "{dm}");
     claim(
         &fixture.db,
         &fixture.store,

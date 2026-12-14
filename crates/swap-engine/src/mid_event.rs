@@ -443,21 +443,26 @@ pub fn welcome_signed_up(
             crate::copy::format_list(&extensions)
         ),
     };
+    // D-126: a paused signup shows the deadline as it will stand after the
+    // resume, and the drop rule names the step that closes.
+    let clock = crate::engine::deadline_clock(conn, event_id, now)?;
+    let shift = (now - clock).max(0);
+    let drop = crate::copy::drop_rule(settings.mode == crate::settings::Mode::Queue);
     let ask = if open {
         let deadline = round
             .as_ref()
             .and_then(|row| row.deadline_at)
-            .map(|at| format!(" before <t:{at}:f>"))
+            .map(|at| format!(" before <t:{}:f>", at + shift))
             .unwrap_or_default();
         format!(
-            "The host added you to {}. Send one seed file here{deadline}; your seed is {seed}. {}\n{}",
+            "The host added you to {}. Send one seed file here{deadline}; your seed is {seed}. {} {drop}\n{}",
             event.name,
             crate::copy::NAME_RULE,
             rules
         )
     } else {
         format!(
-            "The host added you to {}. Joining has not opened yet. Wait for the host.\n{}",
+            "The host added you to {}. Joining has not opened yet. Wait for the host. {drop}\n{}",
             event.name, rules
         )
     };

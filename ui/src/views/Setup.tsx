@@ -1027,7 +1027,7 @@ function TurnRulesFields({
                 field="auto-skip-hours"
                 value={grace}
                 min={1}
-                max={168}
+                max={336}
                 describedBy="auto-skip-help"
                 onChange={(next) => update("autoSkipGraceHours", next ?? 1)}
               />
@@ -1080,6 +1080,8 @@ function BasicsFields({
   const claimCapError = claimCapFailure(draft);
   const claimWindowError = claimWindowFailure(draft);
   const roundWindowError = roundWindowFailure(draft);
+  // The same bound in the message and the field.
+  const roundWindowMin = draft.mode === "Classic" ? Math.max(24, draft.claimWindowHours) : 1;
   const fillInClaimWindowError = fillInClaimWindowFailure(draft);
   const fillInWindowError = fillInWindowFailure(draft);
   // The plan's minimum and the engine's refusal share the one field slot.
@@ -1347,11 +1349,11 @@ function BasicsFields({
                     id="round-window"
                     field="round-window"
                     value={draft.roundWindowHours}
-                    min={12}
+                    min={roundWindowMin}
                     max={336}
                     describedBy={roundWindowError ? "round-help round-window-error" : "round-help"}
                     invalid={Boolean(roundWindowError)}
-                    onChange={(next) => update("roundWindowHours", next ?? 12)}
+                    onChange={(next) => update("roundWindowHours", next ?? roundWindowMin)}
                   />
                   <span>hours</span>
                 </div>

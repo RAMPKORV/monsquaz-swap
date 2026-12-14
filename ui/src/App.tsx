@@ -1354,6 +1354,7 @@ export default function App() {
       await assignFillIn(trackCode, roundNo, participantId, dueAt);
       setToast("Someone will take the empty track. The offer is queued.");
       void refreshMission();
+      void refreshPlan();
     } catch (error) {
       showError(`Could not send the offer to take the track. ${errorDetail(error)}`);
       throw error;
@@ -1365,6 +1366,7 @@ export default function App() {
       await passFillIn(trackCode, roundNo);
       setToast("Track passed unchanged. The next round opens normally.");
       void refreshMission();
+      void refreshPlan();
     } catch (error) {
       showError(`Could not pass the track. ${errorDetail(error)}`);
       throw error;
@@ -1388,6 +1390,7 @@ export default function App() {
             : "List saved. The bot offers the track to the first person on the list.",
       );
       void refreshMission();
+      void refreshPlan();
     } catch (error) {
       showError(`Could not save the list. ${errorDetail(error)}`);
       throw error;
@@ -1697,8 +1700,13 @@ export default function App() {
   async function handleUploadPack(path: string) {
     const pack = await uploadPack(path);
     // The join message names the pack. Reload the mission so the draft the
-    // host reads next already includes it.
+    // host reads next already includes it, and the setup review rows too.
     void refreshMission({ quiet: true });
+    if (setup) {
+      void loadSetup(scenario)
+        .then(setSetup)
+        .catch(() => undefined);
+    }
     return pack;
   }
 

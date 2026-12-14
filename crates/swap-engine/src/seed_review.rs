@@ -13,7 +13,7 @@
 use std::collections::BTreeSet;
 
 use serde_json::Value;
-use swap_core::RoundStatus;
+use swap_core::{EventState, RoundStatus};
 use swap_db::{AuditRecord, AuditRepo, Db, RoundRepo};
 use swap_files::policy::detect_kind;
 use swap_files::{BlobStore, PackReport, intake_report, module_profile, pack_baseline, sha256_hex};
@@ -52,13 +52,27 @@ pub enum SeedReviewError {
 
 /// Why the host cannot ask for a new seed now (D-125). `None` means the ask
 /// is open. The reason names the step that the host must reopen first.
-pub fn resend_blocked_reason(db: &Db, event_id: &str) -> Result<Option<String>, SeedReviewError> {
+pub fn resend_blocked_reason(
+    db: &Db,
+    event_id: &str,
+    now: i64,
+) -> Result<Option<String>, SeedReviewError> {
     let event = load_event(db, event_id)?;
     let queue = parse_settings(&event)?.mode == Mode::Queue;
     let Some(round) = RoundRepo::get(db.conn(), event_id, 1)? else {
         return Ok(None);
     };
     if round.status == RoundStatus::Open {
+        // A passed deadline refuses a new seed, and a pause freezes it.
+        if event.state != EventState::Paused && round.deadline_at.is_some_and(|at| at <= now) {
+            return Ok(Some(if queue {
+                "The joining deadline passed. Reopen joining before you ask for a new seed."
+                    .to_string()
+            } else {
+                "The Round 1 deadline passed. Reopen Round 1 before you ask for a new seed."
+                    .to_string()
+            }));
+        }
         return Ok(None);
     }
     Ok(Some(if queue {
@@ -256,7 +270,7 @@ pub fn decide_seed_review(
         decided_by
     };
     let action = if keep { KEEP_ACTION } else { RESEND_ACTION };
-    if !keep && let Some(reason) = resend_blocked_reason(db, event_id)? {
+    if !keep && let Some(reason) = resend_blocked_reason(db, event_id, now)? {
         return Err(SeedReviewError::ResendBlocked(reason));
     }
     let reason = if keep {

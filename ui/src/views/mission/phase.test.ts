@@ -138,6 +138,13 @@ describe("mission phase line", () => {
   });
 
   // MSW-113: a paused event says so in the phase line. No deadline runs.
+  it("says to build the schedule in schedule review", () => {
+    const review = event({ phase: "seed-complete", stage: "Schedule review", round: 1 });
+    expect(missionPhaseLine(review, "Europe/Stockholm")).toBe(
+      "Round 1 complete · build the schedule",
+    );
+  });
+
   it("says Paused for a paused event, classic and queue", () => {
     expect(missionPhaseLine(event({ phase: "paused", stage: "Paused" }))).toBe(
       "Paused · no deadline runs",
@@ -496,6 +503,11 @@ describe("queue wave lines", () => {
     nextReleaseAt: 1_795_798_800,
   };
   const queue = event({ mode: "Queue", phase: "exchange-round" });
+
+  it("says the queue has not started before its first batch", () => {
+    const before = event({ mode: "Queue", phase: "seed-complete", stage: "Schedule review" });
+    expect(missionPhaseLine(before, "Europe/Stockholm", overview)).toBe("Queue · not started");
+  });
 
   it("names the wave, not a bare number", () => {
     expect(quietLine(queue, "Europe/Stockholm", overview)).toMatch(

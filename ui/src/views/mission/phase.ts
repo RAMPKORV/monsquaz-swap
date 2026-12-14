@@ -281,6 +281,11 @@ export function missionPhaseLine(
           }`
         : `Joining is open · closes ${relative(event.seedDeadlineAt)}`;
     }
+    // Before the queue starts there is no batch to send, whatever an older
+    // overview snapshot says.
+    if (event.stage !== "Active" && event.stage !== "Paused" && event.stage !== "Reveal") {
+      return "Queue · not started";
+    }
     if (overview) {
       // D-127: the reveal ends the queue. No host page advertises a batch
       // after the package is published.
@@ -346,7 +351,9 @@ export function missionPhaseLine(
           }`
         : `Round 1 is open · joining · deadline ${relative(event.seedDeadlineAt)}`;
     case "seed-complete":
-      return `${roundName(1)} complete · ${roundName(2)} is ready`;
+      return event.stage === "Schedule review"
+        ? `${roundName(1)} complete · build the schedule`
+        : `${roundName(1)} complete · ${roundName(2)} is ready`;
     case "exchange-round":
       if (!event.roundDeadlineAt) {
         return `${roundName(event.round)} is open`;

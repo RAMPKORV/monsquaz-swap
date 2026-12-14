@@ -348,7 +348,10 @@ export function PersonPicker({
             </p>
           ) : (
             <p className="field-help">
-              Use this when search does not find the person. The account must be in this server.
+              Use this when search does not find the person.{" "}
+              {allowNonMember
+                ? "The account can be outside this server."
+                : "The account must be in this server."}
             </p>
           )}
         </details>

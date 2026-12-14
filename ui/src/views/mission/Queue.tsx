@@ -58,6 +58,9 @@ export type QueueItem = {
   missedConsequence?: string;
   /** The next step happens by itself; its button is secondary. */
   optional?: boolean;
+  /** The next step cannot run yet, with the help that says why. */
+  disabled?: boolean;
+  describedBy?: string;
 };
 
 /** The next step as the index lists it (MSW-162). */
@@ -71,6 +74,9 @@ export type NextStepItem = {
   passTurns?: { trackCode: string; roundNo: number }[];
   /** The step happens by itself, so its button is secondary (R1 #8). */
   optional?: boolean;
+  /** The step cannot run yet, with the help that says why. */
+  disabled?: boolean;
+  describedBy?: string;
 };
 
 /** What the index knows beyond the mission snapshot. */
@@ -315,6 +321,8 @@ export function buildQueue(
       note: step.note ?? null,
       passTurns: step.passTurns ?? [],
       optional: step.optional ?? false,
+      disabled: step.disabled,
+      describedBy: step.describedBy,
     });
   }
   const reviews = input.seedReviews ?? mission.seedReviews ?? [];
@@ -807,6 +815,8 @@ function Actions({
             <Button
               variant={item.optional ? "secondary" : main}
               icon={item.actionLabel?.startsWith("Upload") ? "file" : "arrow-right"}
+              disabled={item.disabled}
+              describedBy={item.describedBy}
               onClick={() => handlers.onNextStep?.(item)}
             >
               {item.actionLabel ?? item.title}

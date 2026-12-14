@@ -1324,7 +1324,7 @@ pub(super) fn seed_reviews(db: &Db, event_id: &str) -> Result<Vec<SeedReviewDto>
             "The schedule has started. Keep the seed, or remove them from the swap.".to_string()
         })
     } else {
-        swap_engine::seed_review::resend_blocked_reason(db, event_id)
+        swap_engine::seed_review::resend_blocked_reason(db, event_id, now_secs())
             .map_err(|error| error.to_string())?
     };
     Ok(swap_engine::seed_reviews(db, event_id)

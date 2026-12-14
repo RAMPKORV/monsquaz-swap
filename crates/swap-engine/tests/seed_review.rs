@@ -282,7 +282,7 @@ fn a_resend_ask_is_disabled_after_round_one_closes() {
         &it_module(&["Bass"], "kick", b"5678"),
     );
     lock_roster(&fixture.db, EVENT, 2_000).unwrap();
-    let reason = swap_engine::seed_review::resend_blocked_reason(&fixture.db, EVENT)
+    let reason = swap_engine::seed_review::resend_blocked_reason(&fixture.db, EVENT, 2_000)
         .unwrap()
         .expect("the closed step names a reason");
     assert!(reason.contains("Round 1 is closed"), "{reason}");
@@ -300,6 +300,25 @@ fn a_resend_ask_is_disabled_after_round_one_closes() {
     );
     // The host can still keep the seed after the close.
     decide_seed_review(&fixture.db, EVENT, &track, true, "Robin", 2_020).unwrap();
+}
+
+// The seed deadline also closes the ask: a new seed after it is refused.
+#[test]
+fn a_resend_ask_is_disabled_after_the_seed_deadline() {
+    let fixture = pack_fixture();
+    let seed = it_module(&["Bass", "Lead"], "kick", b"1234");
+    let track = submit_seed(&fixture, "user-hana", "Hana", &seed);
+    review(&fixture, &track, "user-hana", "Hana", &seed).expect("a review mark");
+    let after = 100_001;
+    let reason = swap_engine::seed_review::resend_blocked_reason(&fixture.db, EVENT, after)
+        .unwrap()
+        .expect("the passed deadline names a reason");
+    assert!(reason.contains("Round 1 deadline passed"), "{reason}");
+    assert!(reason.contains("Reopen Round 1"), "{reason}");
+    assert!(matches!(
+        decide_seed_review(&fixture.db, EVENT, &track, false, "Robin", after),
+        Err(swap_engine::seed_review::SeedReviewError::ResendBlocked(_))
+    ));
 }
 
 #[test]

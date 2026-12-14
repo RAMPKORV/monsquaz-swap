@@ -829,23 +829,31 @@ fn resume_event_in(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, En
     // refreshed by the host command; this message is the durable record.
     let mut told = std::collections::BTreeSet::new();
     for assignment in AssignmentRepo::list_for_event(&transaction, event_id)? {
-        if !matches!(
-            assignment.status,
-            AssignmentStatus::Claimed | AssignmentStatus::Overdue
-        ) || !told.insert(assignment.participant_id.clone())
-        {
+        if !told.insert(assignment.participant_id.clone()) {
             continue;
         }
-        if let Some(due) = assignment.due_at {
+        let turn = crate::copy::turn_name(&transaction, &assignment);
+        let content = match assignment.status {
+            AssignmentStatus::Claimed | AssignmentStatus::Overdue => assignment
+                .due_at
+                .map(|due| format!("The event resumed. {} is due <t:{due}:f>.", turn.your_start())),
+            // An offer stays claimable through a pause, and the resume moved
+            // its claim deadline. The old offer message keeps the old time.
+            AssignmentStatus::Offered => assignment.claim_deadline_at.map(|claim| {
+                format!(
+                    "The event resumed. Your offer for {} is still open. Claim it by <t:{claim}:f>.",
+                    turn.your()
+                )
+            }),
+            _ => None,
+        };
+        if let Some(content) = content {
             enqueue_effect(
                 &transaction,
                 event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: format!(
-                        "The event resumed. {} is due <t:{due}:f>.",
-                        crate::copy::turn_name(&transaction, &assignment).your_start()
-                    ),
+                    content,
                     file_ask: true,
                 },
                 now,

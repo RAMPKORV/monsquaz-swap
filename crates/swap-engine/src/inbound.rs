@@ -1727,11 +1727,20 @@ impl InboundService {
                         .and_then(|id| EventRepo::get(db.conn(), &id).ok().flatten())
                         .filter(|event| event.state == swap_core::EventState::Draft)
                 };
+                let revealed = {
+                    let db = self.lock();
+                    EventRepo::revealed_for_user(db.conn(), user_id)
+                        .map_err(|error| error.to_string())?
+                };
                 let answer = match draft {
                     Some(event) => crate::copy::join_first(
                         serde_json::from_str::<EventSettings>(&event.settings_json)
                             .is_ok_and(|settings| settings.mode == crate::settings::Mode::Queue),
                     ),
+                    // The event ended: asking the host to add them cannot work.
+                    None if !revealed.is_empty() => {
+                        "This swap is over. Your reveal message has your credits."
+                    }
                     None => crate::copy::seed_refused_no_event(),
                 };
                 self.notify(user_id, answer).await;
@@ -4360,7 +4369,7 @@ impl InboundService {
             Err(crate::cohost::CoHostError::CardNotFound) => {
                 self.reply(
                     interaction,
-                    "That card is closed. Ask for /swap needs to see what waits.",
+                    "That card is closed. Ask for /swap needs in the event server to see what waits.",
                     Vec::new(),
                 )
                 .await;
@@ -5432,10 +5441,13 @@ impl InboundService {
                                 let mut content = crate::copy::paused_text(
                                     &self.given_up_rounds(&event_id, &user_id.0),
                                 );
-                                if let Some(due) = open_until {
-                                    content.push_str(&format!(
-                                        " Your open offer is still yours until <t:{due}:f> (<t:{due}:R>)."
-                                    ));
+                                if open_until.is_some() {
+                                    // The pause freezes the clock and the resume
+                                    // moves the claim time, so the stored time
+                                    // would read as passed.
+                                    content.push_str(
+                                        " Your open offer is still yours. Its claim time moves when the event resumes.",
+                                    );
                                 }
                                 self.notify(&user_id.0, &content).await;
                                 self.refresh_track_card(&event_id, &user_id.0).await;

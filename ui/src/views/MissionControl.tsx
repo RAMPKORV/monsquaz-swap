@@ -379,6 +379,14 @@ export function MissionControlView({
           title: stepHeadline,
           detail: stepAction.detail,
           actionLabel: stepAction.label,
+          // The join card is not here to carry the close state, so the row does.
+          disabled: stepAction.label === closeLabel(event) ? !canClose : undefined,
+          describedBy:
+            stepAction.label === closeLabel(event) && !canClose
+              ? data.lateSeeds.length > 0
+                ? "late-seed-help"
+                : "seed-minimum-help"
+              : undefined,
           note: openingStep ? emptyTracksLine(emptyTracks.map((code) => track.name(code))) : null,
           optional: optionalStep,
           passTurns: openingStep

@@ -38,6 +38,8 @@ export function QueueView({
   const [stopBusy, setStopBusy] = useState(false);
   const paused = event.stage === "Paused";
   const revealed = event.stage === "Reveal";
+  const notStarted =
+    event.stage !== "Active" && event.stage !== "Paused" && event.stage !== "Reveal";
   const stopped = overview.stopped === true;
   // D-127: the reveal ends the queue. An older overview that still says
   // "running" must not advertise a next batch on this page.
@@ -84,11 +86,13 @@ export function QueueView({
           <div>
             <h2 id="queue-page-status">{line}</h2>
             <p className="card__subtitle">
-              {revealed
-                ? "The reveal is published. This queue is complete."
-                : stopped || done
-                  ? "The bot sends no more offers. Open turns finish, then the reveal can publish."
-                  : "A batch is one group of offers the bot sends. The queue sends each batch by itself at the release time."}
+              {notStarted
+                ? "The queue has not started. Start it when participants and seeds are ready."
+                : revealed
+                  ? "The reveal is published. This queue is complete."
+                  : stopped || done
+                    ? "The bot sends no more offers. Open turns finish, then the reveal can publish."
+                    : "A batch is one group of offers the bot sends. The queue sends each batch by itself at the release time."}
             </p>
           </div>
           {stopped ? (
@@ -111,13 +115,15 @@ export function QueueView({
           <div>
             <dt>Next batch</dt>
             <dd>
-              {stopped || done
-                ? "No batch"
-                : `Batch ${overview.nextWave}${
-                    overview.nextReleaseAt
-                      ? ` · ${formatInstant(overview.nextReleaseAt, timezone)}`
-                      : ""
-                  }`}
+              {notStarted
+                ? "No batch yet"
+                : stopped || done
+                  ? "No batch"
+                  : `Batch ${overview.nextWave}${
+                      overview.nextReleaseAt
+                        ? ` · ${formatInstant(overview.nextReleaseAt, timezone)}`
+                        : ""
+                    }`}
             </dd>
           </div>
           <div>
@@ -141,9 +147,15 @@ export function QueueView({
               Stop the queue
             </Button>
           ) : null}
-          <Button variant="primary" icon="play" onClick={onOpenReveal}>
-            {done ? "Reveal event" : "Open reveal preview"}
-          </Button>
+          {notStarted ? (
+            <Button variant="primary" icon="play" onClick={() => onAction("Start queue")}>
+              Start queue
+            </Button>
+          ) : (
+            <Button variant="primary" icon="play" onClick={onOpenReveal}>
+              {done ? "Reveal event" : "Open reveal preview"}
+            </Button>
+          )}
           <Button variant="quiet" onClick={onOpenMission}>
             Open Mission control
           </Button>

@@ -2465,9 +2465,7 @@ async fn pause_says_an_open_offer_survives() {
     command(&service, &user_id, SlashCommand::Pause).await;
     let text = dm_starting(&discord, &user_id, "Paused.").content;
     assert!(
-        text.contains(
-            "Your open offer is still yours. Its claim time moves when the event resumes."
-        ),
+        text.contains("Your open offer is still yours until"),
         "{text}"
     );
 }

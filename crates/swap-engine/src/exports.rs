@@ -1100,11 +1100,7 @@ fn keepsake_markdown(
     text.push_str("This folder is your personal copy of the event. It contains your own turns.\n");
     text.push_str(&format!("Built: {}.\n\n", utc_iso(now)));
     text.push_str("## Your turns\n\n");
-    let turn_word = if mode == Mode::Queue {
-        "Batch"
-    } else {
-        "Round"
-    };
+    let turn_word = if mode == Mode::Queue { "Turn" } else { "Round" };
     text.push_str(&format!(
         "| {turn_word} | Track | Your file | Your version |\n|---|---|---|---|\n"
     ));
@@ -1114,18 +1110,29 @@ fn keepsake_markdown(
         let code = &turn.assignment.track_code;
         let label = entry_label(revealed, position, code, labels);
         let part = crate::copy::file_part(&label, "track");
-        let round = turn_label(mode, turn.assignment.round);
+        // A queue has no rounds: the person saw "your turn N", so the row and
+        // the file name use that number.
+        let turn_no = if mode == Mode::Queue {
+            position as u32
+        } else {
+            turn_label(mode, turn.assignment.round)
+        };
+        let mark = if mode == Mode::Queue {
+            format!("T{turn_no}")
+        } else {
+            format!("R{turn_no}")
+        };
         let your_file = if turn.own.sha256 == turn.final_file.sha256 {
             format!("finals/{position:02}_{part}.{}", turn.final_file.extension)
         } else {
             format!(
-                "turns/{position:02}_{part}_R{round}_you.{}",
+                "turns/{position:02}_{part}_{mark}_you.{}",
                 turn.own.extension
             )
         };
         text.push_str(&format!(
             "| {} | {} | {} | {} |\n",
-            round, label, your_file, turn.own.version
+            turn_no, label, your_file, turn.own.version
         ));
         final_lines.push(format!(
             "- `finals/{position:02}_{part}.{}` — the final version of {label}.",

@@ -578,6 +578,7 @@ fn apply_claim_cap(
     let event = EventRepo::get(db.conn(), event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     let allowed = matches!(event.state, EventState::Draft | EventState::Signup)
+        || crate::engine::paused_signup_in(db.conn(), event_id, event.state)?
         || (by_host && event.state == EventState::ScheduleReview);
     if !allowed {
         return Err(EngineError::WrongEventState {

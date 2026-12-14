@@ -829,7 +829,13 @@ fn resume_event_in(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, En
     // refreshed by the host command; this message is the durable record.
     let mut told = std::collections::BTreeSet::new();
     for assignment in AssignmentRepo::list_for_event(&transaction, event_id)? {
-        if !told.insert(assignment.participant_id.clone()) {
+        // Only an open turn has a deadline to announce. An older submitted
+        // turn must not mark the person as told.
+        if !matches!(
+            assignment.status,
+            AssignmentStatus::Offered | AssignmentStatus::Claimed | AssignmentStatus::Overdue
+        ) || !told.insert(assignment.participant_id.clone())
+        {
             continue;
         }
         let turn = crate::copy::turn_name(&transaction, &assignment);

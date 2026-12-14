@@ -2619,7 +2619,8 @@ impl InboundService {
                     matches!(
                         event.state,
                         swap_core::EventState::Draft | swap_core::EventState::Signup
-                    )
+                    ) || crate::engine::paused_signup_in(db.conn(), event_id, event.state)
+                        .unwrap_or(false)
                 })
         };
         if !open {
@@ -5441,13 +5442,10 @@ impl InboundService {
                                 let mut content = crate::copy::paused_text(
                                     &self.given_up_rounds(&event_id, &user_id.0),
                                 );
-                                if open_until.is_some() {
-                                    // The pause freezes the clock and the resume
-                                    // moves the claim time, so the stored time
-                                    // would read as passed.
-                                    content.push_str(
-                                        " Your open offer is still yours. Its claim time moves when the event resumes.",
-                                    );
+                                if let Some(due) = open_until {
+                                    content.push_str(&format!(
+                                        " Your open offer is still yours until <t:{due}:f> (<t:{due}:R>)."
+                                    ));
                                 }
                                 self.notify(&user_id.0, &content).await;
                                 self.refresh_track_card(&event_id, &user_id.0).await;

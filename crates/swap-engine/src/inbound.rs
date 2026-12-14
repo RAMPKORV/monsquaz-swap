@@ -913,7 +913,7 @@ impl InboundService {
         .await
         .map_err(|error| error.to_string())?;
         match outcome {
-            Ok(_) => {
+            Ok(join) => {
                 // The seed is in. A queued pack ask would now look like a
                 // failure, so cancel it: nothing may ask for this seed again.
                 let db = self.lock();
@@ -935,8 +935,12 @@ impl InboundService {
                 drop(db);
                 // D-125: a person who joins by sending a file still gets the
                 // starter pack once. The pack key keeps a second join from
-                // sending it again. A pack failure must not fail the join.
-                if let Err(error) = self.enqueue_pack_after_join(&event.id, user_id, true, now) {
+                // sending it again. D-136: a held late seed gets no pack DM;
+                // the public pack post covers it. A pack failure must not
+                // fail the join.
+                if !join.held
+                    && let Err(error) = self.enqueue_pack_after_join(&event.id, user_id, true, now)
+                {
                     eprintln!("join-by-file pack failed: {error}");
                 }
                 self.mark_processed(user_id, message_id, &attachment.id)?;
@@ -2262,8 +2266,10 @@ impl InboundService {
         } else {
             Some(max_handoffs)
         };
-        let can_change = picks
-            && named_cap.is_some_and(|cap| cap > crate::preferences::minimum_tracks(&settings));
+        // The range decides whether a change is possible, not the saved
+        // value: a saved minimum still has every larger cap to pick.
+        let can_change =
+            picks && maximum.is_some_and(|cap| cap > crate::preferences::minimum_tracks(&settings));
         let buttons = if can_change {
             change_limit_button(&event.id, user_id)
         } else {
@@ -3574,7 +3580,7 @@ impl InboundService {
                         .and_then(|event| crate::engine::parse_settings(&event).ok())
                         .is_some_and(|settings| settings.mode == crate::settings::Mode::Queue)
                         && crate::engine::titles_waiting_in(db.conn(), event_id, user_id)
-                            .map(|(codes, _)| !codes.is_empty())
+                            .map(|(_, holds_final)| holds_final)
                             .unwrap_or(false)
                 };
                 if queue_waiting {
@@ -4207,7 +4213,7 @@ impl InboundService {
         if leave_confirm_expired(token, now) {
             self.reply(
                 interaction,
-                "This confirmation expired. Nothing changed. Press Leave event again, or type /swap leave.",
+                "This confirmation expired. Nothing changed. Press Leave event again, or type /swap leave in the event server.",
                 Vec::new(),
             )
             .await;
@@ -4332,7 +4338,7 @@ impl InboundService {
         let Some(token) = token else {
             self.reply(
                 interaction,
-                "That button belongs to a card that no longer works. Ask for /swap needs.",
+                "That button belongs to a card that no longer works. Ask for /swap needs in the event server.",
                 Vec::new(),
             )
             .await;
@@ -4834,7 +4840,8 @@ A second account counts as you only after the host links it.
 
 /swap status shows your turns.
 /swap pause stops new offers; /swap resume starts them again.
-/swap leave leaves the event.";
+/swap leave leaves the event.
+Run these commands in the event server.";
 
 /// The one answer to a file from a person who left (D-051). The button lets
 /// them ask to come back (idea 6).
@@ -6220,7 +6227,7 @@ fn submit_message(error: &EngineError, settings: &EventSettings) -> String {
     match error {
         // The turn ended, for example after the host marked it missed.
         EngineError::NoActiveAssignment => {
-            "You hold no track that takes a file now, so this file was not stored. /swap status shows your turns.".to_string()
+            "You hold no track that takes a file now, so this file was not stored. /swap status in the event server shows your turns.".to_string()
         }
         EngineError::FormatChange { current, submitted } => {
             format!("Keep the same file format. This track uses .{current}, not .{submitted}.")
@@ -6229,7 +6236,9 @@ fn submit_message(error: &EngineError, settings: &EventSettings) -> String {
             required,
             submitted,
         } => crate::copy::seed_refused_extension(submitted, std::slice::from_ref(required)),
-        EngineError::OfferExpired => "This offer ended. Check /swap status.".to_string(),
+        EngineError::OfferExpired => {
+            "This offer ended. Check /swap status in the event server.".to_string()
+        }
         EngineError::DeadlinePassed => {
             "The deadline for this track passed, so this file was not stored. The file you sent before still counts."
                 .to_string()

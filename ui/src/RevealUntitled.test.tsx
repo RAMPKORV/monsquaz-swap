@@ -159,6 +159,6 @@ describe("the blocker count", () => {
     };
     renderReveal(data);
     const card = screen.getByRole("heading", { name: "Turns to resolve" }).closest("section")!;
-    expect(within(card).getByText("3 turns")).toBeInTheDocument();
+    expect(within(card).getByText("2 turns · 1 round")).toBeInTheDocument();
   });
 });

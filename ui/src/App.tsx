@@ -541,6 +541,7 @@ export default function App() {
   const [toastHovered, setToastHovered] = useState(false);
   const [toastFocused, setToastFocused] = useState(false);
   const toastId = useRef(0);
+  const themeSave = useRef(0);
   const toastDwellLeft = useRef(TOAST_DWELL_MS);
   // A demo notice is a deliberate starting state, not a stale confirmation.
   const toastTouched = useRef(toast !== null);
@@ -1885,10 +1886,27 @@ export default function App() {
 
   function changeTheme(next: HostSettings["theme"]) {
     setThemeChoice(next);
-    if (settings) {
-      setSettings({ ...settings, theme: next });
-      setDirty(true);
+    if (!settings) {
+      return;
     }
+    const updated = { ...settings, theme: next };
+    setSettings(updated);
+    // A theme press is a finished choice. Save it alone when no other edit
+    // waits, so it survives a restart. With other edits, the Settings form
+    // saves it with them.
+    if (dirty) {
+      return;
+    }
+    const token = ++themeSave.current;
+    void saveSettings(updated)
+      .then((saved) => {
+        if (themeSave.current !== token) {
+          return;
+        }
+        setSettings((current) => (current ? { ...current, theme: saved.theme } : current));
+        setOriginalSettings((current) => (current ? { ...current, theme: saved.theme } : current));
+      })
+      .catch(() => setDirty(true));
   }
 
   function toggleTheme() {

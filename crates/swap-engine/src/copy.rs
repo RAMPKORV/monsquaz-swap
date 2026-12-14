@@ -274,7 +274,7 @@ pub fn pack_file_name(event: &str, queue: bool, recipient: &str, host_filename: 
 /// cells when those rounds open, so the answer names the rounds.
 pub fn paused_text(rounds: &[u32]) -> String {
     format!(
-        "Paused. {} Your current track and its deadline do not change. Press Resume offers on your track card, or open /swap status and press Resume offers, when you are ready.",
+        "Paused. {} Your current track and its deadline do not change. Press Resume offers on your track card, or open /swap status in the event server and press Resume offers, when you are ready.",
         given_up(rounds)
     )
 }
@@ -477,7 +477,7 @@ pub fn queue_stopped_turn(
 /// ended, not because the person had no track.
 pub fn turn_ended(turn: TurnName) -> String {
     format!(
-        "{} ended without an edit, so this file was not stored. You do not need to send it. /swap status shows your turns.",
+        "{} ended without an edit, so this file was not stored. You do not need to send it. /swap status in the event server shows your turns.",
         turn.your_start()
     )
 }
@@ -741,7 +741,7 @@ pub fn joined_phase(phase: JoinPhase<'_>) -> String {
     } else {
         ""
     };
-    format!("You're in. {phase}{paused_line} /swap status shows your turns.")
+    format!("You're in. {phase}{paused_line} /swap status in the event server shows your turns.")
 }
 
 /// The join DM with the event mode (S3). It starts with what the swap is,

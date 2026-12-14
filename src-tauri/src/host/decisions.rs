@@ -219,6 +219,17 @@ pub async fn host_pause_event(app: AppHandle) -> Result<PauseEventDto, String> {
         let db = open_db(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let outcome = pause_event(&db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+        // The pause freezes every deadline. Refresh the cards now, as the
+        // resume does, so no card keeps a time that has already passed.
+        #[cfg(feature = "live")]
+        if outcome.changed {
+            let users: Vec<String> = AssignmentRepo::list_active(db.conn(), &event.id)
+                .map(|rows| rows.into_iter().map(|row| row.participant_id).collect())
+                .unwrap_or_default();
+            app.state::<crate::live_runtime::LiveRuntime>()
+                .refresh_cards(&event.id, &users);
+            app.state::<crate::live_runtime::LiveRuntime>().wake();
+        }
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         Ok(PauseEventDto {
             changed: outcome.changed,

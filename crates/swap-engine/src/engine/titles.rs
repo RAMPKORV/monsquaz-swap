@@ -435,7 +435,7 @@ pub fn title_error_text(error: &EngineError) -> String {
                 .to_string()
         }
         EngineError::TitleTrackChoice(_) => {
-            "More than one track waits for a title from you. Run /swap title and pick one.".to_string()
+            "More than one track waits for a title from you. Run /swap title in the event server and pick one.".to_string()
         }
         EngineError::WrongEventState { .. } => "Titles are closed for this event now.".to_string(),
         _ => "The title was not saved. Try again or ask the host.".to_string(),

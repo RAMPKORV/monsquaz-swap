@@ -589,11 +589,15 @@ export function FillInLauncher({
 
   const empty = !loading && !loadError && candidates.length === 0;
   const canPass = empty && (review?.passable ?? false);
+  // The engine takes a future time within 14 days. The field and the primary
+  // button read the same bounds.
+  const dueMin = nowSecs();
+  const dueMax = dueMin + 14 * 86_400;
   const dueValid =
     !customDue ||
     (Number.isFinite(zonedEpoch(dueInput, timezone)) &&
-      zonedEpoch(dueInput, timezone) > Math.max(nowSecs(), target.deadlineAt ?? 0) &&
-      zonedEpoch(dueInput, timezone) <= nowSecs() + 30 * 86_400);
+      zonedEpoch(dueInput, timezone) > dueMin &&
+      zonedEpoch(dueInput, timezone) <= dueMax);
   const primaryLabel =
     flow === "host_list"
       ? `Start list${ordered.length > 0 ? ` (${ordered.length})` : ""}`
@@ -837,8 +841,8 @@ export function FillInLauncher({
               timezone={timezone}
               custom={customDue}
               value={dueInput}
-              minSeconds={nowSecs()}
-              maxSeconds={nowSecs() + 14 * 86_400}
+              minSeconds={dueMin}
+              maxSeconds={dueMax}
               defaultHelp={
                 target.deadlineAt
                   ? `The round deadline, or ${editWindowHours} hours from now if that is later.`

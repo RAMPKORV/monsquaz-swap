@@ -144,7 +144,7 @@ describe("blocker counts", () => {
       />,
     );
     const card = screen.getByRole("heading", { name: "Turns to resolve" }).closest("section")!;
-    expect(within(card).getByText("1 turn")).toBeInTheDocument();
+    expect(within(card).getByText("1 round")).toBeInTheDocument();
     expect(within(card).getByText(/Round 2 has not opened yet\./)).toBeInTheDocument();
   });
 });

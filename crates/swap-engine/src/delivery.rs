@@ -285,6 +285,12 @@ pub fn track_card_state(
         return Ok(None);
     };
     let turn = crate::copy::turn_name(conn, &assignment);
+    // A paused event judges the turn at the pause start, so the card must not
+    // show a stored time that has already passed.
+    let event_paused = EventRepo::get(conn, event_id)
+        .ok()
+        .flatten()
+        .is_some_and(|event| event.state == swap_core::EventState::Paused);
     let (content, buttons) = match assignment.status {
         AssignmentStatus::Claimed | AssignmentStatus::Overdue => {
             let Some(due_at) = assignment.due_at else {
@@ -296,15 +302,19 @@ pub fn track_card_state(
                 .map(|deadline| deadline.extension_count < crate::engine::MAX_EXTENSIONS)
                 .unwrap_or(true);
             let queue = is_queue(conn, event_id);
+            let due_line = if event_paused {
+                format!(
+                    "{}. The swap is paused, so your deadline waits.",
+                    turn.your_start()
+                )
+            } else {
+                card_due_text(turn, due_at)
+            };
             (
                 if queue {
-                    card_due_text(turn, due_at)
+                    due_line
                 } else {
-                    format!(
-                        "{} {}",
-                        card_due_text(turn, due_at),
-                        crate::copy::STEP_IN_HINT
-                    )
+                    format!("{due_line} {}", crate::copy::STEP_IN_HINT)
                 },
                 crate::preferences::track_card_buttons(
                     event_id,
@@ -1257,21 +1267,22 @@ pub(crate) fn offer_text(conn: &Connection, assignment_id: &str, due_at: i64) ->
 /// The derived maximum and the one place that changes it (D-077, MSW-251). The
 /// join DM and the welcome for a person a host adds read the same sentence.
 pub fn change_limit_line(maximum: u32, can_change: bool, button: bool) -> String {
+    let tracks = if maximum == 1 { "track" } else { "tracks" };
     if can_change {
         // D-122: only rounds mode lets people pick, and there Round 1 closes.
         // The join DM carries the button; a receipt and the status name the
         // command, because they have no button.
         if button {
             format!(
-                "You will edit up to {maximum} tracks. Press Change limit to change that until Round 1 closes."
+                "You will edit up to {maximum} {tracks}. Press Change limit to change that until Round 1 closes."
             )
         } else {
             format!(
-                "You will edit up to {maximum} tracks. Open /swap status to change that until Round 1 closes."
+                "You will edit up to {maximum} {tracks}. Open /swap status in the event server to change that until Round 1 closes."
             )
         }
     } else {
-        format!("You will edit up to {maximum} tracks. The host sets this number.")
+        format!("You will edit up to {maximum} {tracks}. The host sets this number.")
     }
 }
 
@@ -1285,6 +1296,7 @@ pub fn fill_in_welcome(
     phase: &str,
     pack: bool,
     open_schedule: bool,
+    queue_follows: bool,
 ) -> String {
     let pack_line = if pack {
         " Your starter pack is in a separate message in this chat."
@@ -1292,7 +1304,13 @@ pub fn fill_in_welcome(
         ""
     };
     let cap_line = match maximum {
+        Some(maximum) if queue_follows => format!(
+            "You can claim up to {maximum} tracks now. That follows the number of tracks in the queue."
+        ),
         Some(maximum) => crate::delivery::change_limit_line(maximum, false, false),
+        None if queue_follows => {
+            "How many tracks you claim follows the tracks in the queue.".to_string()
+        }
         None => "The host can set a cap on the tracks you claim. Until then, it follows the tracks in the event.".to_string(),
     };
     crate::copy::name_event(

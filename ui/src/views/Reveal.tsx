@@ -307,6 +307,17 @@ export function RevealView({
   // blocker count, not only the turn-linked ones.
   // Every blocker is something to resolve, linked to a turn or not.
   const blockedCount = publishBlocked.length;
+  const blockedRounds = blockedCount - blockedTurns;
+  // The meta names what each line is: a turn, a round, or a queue track.
+  const blockedMeta =
+    event?.mode === "Queue"
+      ? countOf(blockedCount, "track")
+      : [
+          blockedTurns > 0 ? countOf(blockedTurns, "turn") : "",
+          blockedRounds > 0 ? countOf(blockedRounds, "round") : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
   // The album row carries its own state, so the gate above needs one line.
   const blockedCodes = new Set(
     publishBlocked.flatMap((blocked) => (blocked.trackCode ? [blocked.trackCode] : [])),
@@ -514,9 +525,9 @@ export function RevealView({
               <Button
                 variant="primary"
                 actionId="open-event-setup"
-                onClick={() => onAction("Open event setup")}
+                onClick={() => onAction("Open Mission control")}
               >
-                Open event setup
+                Open Mission control
               </Button>
             }
           />
@@ -587,7 +598,9 @@ export function RevealView({
                   ? "publish-blockers"
                   : queueNotStarted
                     ? "reveal-queue-gate"
-                    : undefined
+                    : !canPublishState
+                      ? "reveal-round-gate"
+                      : undefined
               }
             >
               Publish reveal
@@ -641,9 +654,15 @@ export function RevealView({
             </div>
           ) : null
         ) : (
-          <p className="reveal-gate" role="status">
+          <p
+            className="reveal-gate"
+            role="status"
+            id={canPublishState ? undefined : "reveal-round-gate"}
+          >
             <Icon name="clock" size={16} />
-            {`Preview. Round ${Math.max(1, event?.round ?? 1)} of ${event?.totalRounds ?? "?"} is still running. You can check titles and credits now.`}
+            {event?.phase === "exchange-round"
+              ? `Preview. Round ${Math.max(1, event?.round ?? 1)} of ${event?.totalRounds ?? "?"} is still running. You can check titles and credits now.`
+              : "Preview. No round is running. Finish the schedule and open the next round. You can check titles and credits now."}
           </p>
         )
       ) : !data.published && publishBlocked.length > 0 ? (
@@ -1146,9 +1165,7 @@ export function RevealView({
             <h2 id="publish-blockers-title" tabIndex={-1}>
               {event?.mode === "Queue" ? "Tracks to resolve" : "Turns to resolve"}
             </h2>
-            <span className="card__meta">
-              {countOf(blockedCount, event?.mode === "Queue" ? "track" : "turn")}
-            </span>
+            <span className="card__meta">{blockedMeta}</span>
           </div>
           <ul className="publish-blockers" role="list">
             {orderedBlockers

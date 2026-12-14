@@ -385,6 +385,7 @@ pub fn welcome_fill_in(
         &phase_text(event.state, open.as_ref(), queue, queue_phase),
         pack.is_some(),
         settings.schedule_visibility.as_deref() == Some("Open"),
+        queue && settings.queue_claims_per_participant.is_none(),
     );
     enqueue_pending(
         conn,
@@ -921,6 +922,7 @@ mod tests {
             Some(4),
             "The swap has already started: Round 2 is open.",
             true,
+            false,
             false,
         );
         for banned in ["time button", "handoff", "assignment", "roster"] {

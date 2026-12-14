@@ -356,13 +356,10 @@ export function buildQueue(
     }
     items.push(item);
   }
-  // A late seed waits for the host. Classic: before the seed round can
-  // close. Queue: once intake has closed (MSW-091); while it is open the
-  // seed card lists them.
-  const lateSeeds = (mission.lateSeeds ?? []).filter(
-    // A paused queue keeps its decision: the seed card is not on screen then.
-    () => event.mode !== "Queue" || !event.seedRoundOpen || event.stage === "Paused",
-  );
+  // A late seed waits for the host, in either mode (MSW-091).
+  // Every late seed is a decision: the seed card warns but has no
+  // Accept/Decline, and it keeps joining from closing while one waits.
+  const lateSeeds = mission.lateSeeds ?? [];
   lateSeeds.forEach((seed, index) => {
     // Masked rows read the same: number them so each decision is distinct.
     const distinct =

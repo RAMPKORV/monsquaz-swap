@@ -2153,7 +2153,11 @@ function CreateReviewStep({
         )}
         <ReviewRow
           label="Starter pack"
-          value="Optional. Add one on mission control. The bot posts it in the announcement channel."
+          value={
+            readiness?.packUploaded
+              ? "Uploaded. The bot posts it in the announcement channel."
+              : "Optional. Add one on mission control. The bot posts it in the announcement channel."
+          }
         />
         <ReviewRow label="Lock" value={lockSentence(draft.mode, queueStarted)} />
         <ReviewRow

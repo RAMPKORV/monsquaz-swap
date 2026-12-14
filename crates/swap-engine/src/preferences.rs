@@ -229,9 +229,20 @@ pub fn parse_limit(raw: &str, minimum: u32, maximum: u32) -> Result<u32, String>
     Ok(count)
 }
 
+/// The cap rule for a receipt. A queue with no host cap follows the tracks
+/// that arrive, so it never says the host set the number.
+pub fn claim_cap_rule(settings: &EventSettings) -> &'static str {
+    if settings.mode == Mode::Queue && settings.queue_claims_per_participant.is_none() {
+        "How many tracks you claim follows the tracks in the queue. A claim is one track you take when it is offered."
+    } else {
+        "The host sets how many tracks you claim. A claim is one track you take when it is offered."
+    }
+}
+
 /// The sentence that says how many tracks the person will edit.
 pub fn limit_confirmation(count: u32) -> String {
-    format!("You will edit at most {count} tracks.")
+    let tracks = if count == 1 { "track" } else { "tracks" };
+    format!("You will edit at most {count} {tracks}.")
 }
 
 /// The buttons under `/swap status`. The claim cap can change only before

@@ -511,8 +511,7 @@ pub fn add_seeded_person_as(
     let cap = if crate::preferences::picks_tracks(&settings) {
         crate::delivery::change_limit_line(request.max_handoffs, can_change, false)
     } else {
-        "The host sets how many tracks you claim. A claim is one track you take when it is offered."
-            .to_string()
+        crate::preferences::claim_cap_rule(&settings).to_string()
     };
     let receipt = format!(
         "The host added you to {}. {} {next}\n{cap}\n{}\n{}",
@@ -958,8 +957,7 @@ pub fn join_with_seed_from(
     let can_change = crate::preferences::picks_tracks(&settings)
         && request.max_handoffs > crate::preferences::minimum_tracks(&settings);
     let cap = if !crate::preferences::picks_tracks(&settings) {
-        "The host sets how many tracks you claim. A claim is one track you take when it is offered."
-            .to_string()
+        crate::preferences::claim_cap_rule(&settings).to_string()
     } else {
         crate::delivery::change_limit_line(request.max_handoffs, can_change, false)
     };
@@ -1230,8 +1228,7 @@ pub fn accept_late_seed_as(
     let can_change = crate::preferences::picks_tracks(&settings)
         && max > crate::preferences::minimum_tracks(&settings);
     let cap = if !crate::preferences::picks_tracks(&settings) {
-        "The host sets how many tracks you claim. A claim is one track you take when it is offered."
-            .to_string()
+        crate::preferences::claim_cap_rule(&settings).to_string()
     } else {
         crate::delivery::change_limit_line(max, can_change, false)
     };

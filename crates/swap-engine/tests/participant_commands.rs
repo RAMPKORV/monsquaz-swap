@@ -1439,7 +1439,8 @@ async fn join_after_a_seed_names_the_replace_window() {
         join.content
     );
     assert!(
-        join.content.contains("/swap status shows your turns."),
+        join.content
+            .contains("/swap status in the event server shows your turns."),
         "{}",
         join.content
     );
@@ -3812,7 +3813,7 @@ async fn join_names_the_running_paused_and_queue_phases() {
     let active = last_dm_message(&discord, &user(0)).content;
     assert!(active.contains("No round is open now."), "{active}");
     assert!(
-        active.contains("/swap status shows your turns."),
+        active.contains("/swap status in the event server shows your turns."),
         "{active}"
     );
 

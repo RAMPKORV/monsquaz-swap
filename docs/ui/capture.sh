@@ -1157,7 +1157,7 @@ assert_text setup-queue-open-schedule "view=setup&state=seed-setup&mode=Queue&vi
 assert_text people-delivery-risk "view=people&risk=1" "participants did not get the join DM"
 # R10: the add-person captures must show the dialog, never the load-error page.
 assert_text people-add-person "view=people&dialog=add-person&person=1184276030002" "Add a person"
-assert_text plan-infeasible "view=plan&state=infeasible" "set Participation to \"Gaps allowed\""
+assert_text plan-infeasible "view=plan&state=infeasible" "Raise the tracks to edit for the person named in the notice."
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
 assert_text setup-queue-basics "view=setup&state=queue" "Claim reminder"
 assert_text setup-locked "view=setup" "Event settings"

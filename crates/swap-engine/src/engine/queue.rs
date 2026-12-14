@@ -892,9 +892,12 @@ impl<'a> ReadinessPass<'a> {
                         self.event_id,
                         &Effect::Dm {
                             user_id: participant.user_id.clone(),
-                            content: format!(
-                                "You have no claims left in this event: you took all {cap} tracks you can get. No more tracks come to you. Finish any track you hold now."
-                            ),
+                            content: {
+                                let tracks = if cap == 1 { "track" } else { "tracks" };
+                                format!(
+                                    "You have no claims left in this event: you took all {cap} {tracks} you can get. No more tracks come to you. Finish any track you hold now."
+                                )
+                            },
                             file_ask: false,
                         },
                         self.now,

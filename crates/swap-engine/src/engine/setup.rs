@@ -837,7 +837,7 @@ fn start_event_inner(
         .map(|channel_id| Effect::Channel {
             channel_id: channel_id.to_string(),
             content: format!(
-                "{} is ready. The schedule is locked and the first round opens next. Tracks to edit then arrive in your DMs.",
+                "{} is ready. The schedule is locked and the next round opens next. Tracks to edit then arrive in your DMs.",
                 event.name
             ),
         });

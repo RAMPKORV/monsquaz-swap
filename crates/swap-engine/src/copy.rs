@@ -118,6 +118,11 @@ pub fn track_label(conn: &swap_db::Connection, event_id: &str, track_code: &str)
         .unwrap_or_else(|| "a track with no known owner".to_string())
 }
 
+/// "1 more hour", "6 more hours".
+pub fn more_hours(count: i64) -> String {
+    format!("{count} more hour{}", if count == 1 { "" } else { "s" })
+}
+
 /// "Mira's track", or "James' track" for a name that ends in s (D-122).
 pub fn possessive_track(name: &str) -> String {
     format!("{} track", possessive(name))
@@ -531,11 +536,13 @@ pub fn extension_window(due_at: i64, paused: bool) -> String {
 pub fn extension_window_host_alert(hours: i64, due_at: i64, paused: bool) -> String {
     if paused {
         format!(
-            "A participant took {hours} more hours for a track. The event is paused, so the new deadline moves with the resume."
+            "A participant took {} for a track. The event is paused, so the new deadline moves with the resume.",
+            crate::copy::more_hours(hours)
         )
     } else {
         format!(
-            "A participant took {hours} more hours for a track. The new deadline is <t:{due_at}:f>."
+            "A participant took {} for a track. The new deadline is <t:{due_at}:f>.",
+            crate::copy::more_hours(hours)
         )
     }
 }

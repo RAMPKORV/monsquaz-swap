@@ -242,7 +242,15 @@ fn render(
         .iter()
         .filter(|round| round.status == RoundStatus::Planned)
         .min_by_key(|round| round.round_no);
-    let phase = match event.state {
+    // A paused signup is still the signup: it takes joiners and seeds.
+    let paused_signup = event.state == EventState::Paused
+        && crate::engine::paused_signup_in(conn, &event.id, event.state).unwrap_or(false);
+    let phase_state = if paused_signup {
+        EventState::Signup
+    } else {
+        event.state
+    };
+    let phase = match phase_state {
         EventState::Draft => "Setup".to_string(),
         // D-116: Round 1 is a normal round; the queue has no rounds.
         EventState::Signup if settings.mode == Mode::Queue => "Joining".to_string(),
@@ -304,8 +312,8 @@ fn render(
     // answer for later phases, so it does not appear before the seeds are in.
     // S9: after the roster lock the seed ratio reads as missing seeds; the
     // post counts the tracks instead.
-    let roster = if matches!(event.state, EventState::Signup) {
-        format!("Joined {joined} · Tracks in {seeds} of {joined}\nType `/swap join` here to join.")
+    let roster = if paused_signup || matches!(event.state, EventState::Signup) {
+        format!("Joined {joined} · Tracks in {seeds}\nType `/swap join` here to join.")
     } else {
         format!("Joined {joined} · Tracks: {seeds} · Ready {ready}")
     };
@@ -536,7 +544,7 @@ mod tests {
         // One seed allows no exchange round, so Round 1 is the length.
         assert!(text.contains("Round 1 of 1 · joining open"), "{text}");
         assert!(text.contains("Joined 3"), "{text}");
-        assert!(text.contains("Tracks in 1 of 3"), "{text}");
+        assert!(text.contains("Tracks in 1"), "{text}");
         // During signup the post carries the one join step, not a roster
         // readiness total that nobody can act on yet.
         assert!(text.contains("Type `/swap join` here to join."), "{text}");

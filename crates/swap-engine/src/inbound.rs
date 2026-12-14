@@ -2759,8 +2759,9 @@ impl InboundService {
     ) -> Result<(), String> {
         let maximum = maximum.clamp(minimum, MAX_TRACKS);
         let (buttons, selects) = limit_picker(event_id, user_id, minimum, maximum);
+        let current_tracks = if current == 1 { "track" } else { "tracks" };
         let mut content = format!(
-            "{}{} You now edit up to {current} tracks. How many tracks will you edit? Pick a number from {minimum} to {maximum}.",
+            "{}{} You now edit up to {current} {current_tracks}. How many tracks will you edit? Pick a number from {minimum} to {maximum}.",
             error.map(|copy| format!("{copy}\n\n")).unwrap_or_default(),
             Self::seed_line(seed_in)
         );
@@ -4868,7 +4869,7 @@ const LEFT_FILE_TEXT: &str = "You left this swap, so the bot did not keep this f
 
 /// D-123: Step in is a real opt-in. The answer says what changed and how to
 /// undo it.
-const STEP_IN_ON: &str = "You stepped in. When a track needs an extra editor, you are asked before others. The offer arrives here: press Claim to take it or Skip to pass. Press Step in again to undo this.";
+const STEP_IN_ON: &str = "You stepped in. When a track needs an extra editor, you are asked before others. The offer arrives here: press Claim to take it or Skip to pass. Press Stepped in again to undo this.";
 const STEP_IN_OFF: &str =
     "You no longer step in. You can still get an extra track when no one else can take it.";
 const STEP_IN_NO_EVENT: &str = "You are not in a running swap, so there is nothing to step in to.";

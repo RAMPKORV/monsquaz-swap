@@ -357,10 +357,15 @@ fn announce(
             &Effect::Channel {
                 channel_id,
                 content: format!(
-                    "The host changed the round length from {} h to {} h. Rounds {} now end later, so the schedule moved. Check your DM for your new date.",
+                    "The host changed the round length from {} h to {} h. Rounds {} now end {}, so the schedule moved. Check your DM for your new date.",
                     hours(settings.round_window_secs),
                     hours(length_secs),
-                    round_range(from_round, to_round)
+                    round_range(from_round, to_round),
+                    if length_secs > settings.round_window_secs {
+                        "later"
+                    } else {
+                        "earlier"
+                    }
                 ),
             },
             now,

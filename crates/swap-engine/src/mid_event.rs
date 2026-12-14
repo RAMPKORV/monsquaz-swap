@@ -473,8 +473,14 @@ pub fn welcome_signed_up(
         )
     } else {
         format!(
-            "The host added you to {}. Joining has not opened yet. Wait for the host. {drop}\n{}",
-            event.name, rules
+            "The host added you to {}. {} Wait for the host. {drop}\n{}",
+            event.name,
+            if settings.mode == crate::settings::Mode::Queue {
+                "Joining has not opened yet."
+            } else {
+                "Round 1 has not started yet."
+            },
+            rules
         )
     };
     enqueue_pending(

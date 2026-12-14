@@ -208,7 +208,8 @@ pub fn request_extension(
                 &Effect::Dm {
                     user_id: user_id.to_string(),
                     content: format!(
-                        "You have {hours} more hours for {}. {}",
+                        "You have {} for {}. {}",
+                        crate::copy::more_hours(hours),
                         crate::copy::turn_name(&transaction, &assignment).your(),
                         crate::copy::extension_window(new_due + shift, paused)
                     ),
@@ -287,7 +288,8 @@ pub fn request_extension(
             &Effect::Dm {
                 user_id: user_id.to_string(),
                 content: format!(
-                    "You asked for {hours} more hours. You get a message here when the host decides."
+                    "You asked for {}. You get a message here when the host decides.",
+                    crate::copy::more_hours(hours)
                 ),
                 file_ask: false,
             },
@@ -436,7 +438,8 @@ pub fn decide_extension_as(
                 user_id: assignment.participant_id.clone(),
                 content: if actor.is_cohost() {
                     format!(
-                        "You got {hours} more hours for {}. {}",
+                        "You got {} for {}. {}",
+                        crate::copy::more_hours(hours),
                         crate::copy::turn_name(&transaction, &assignment).your(),
                         crate::copy::extension_window(new_due + shift, paused)
                     )
@@ -1320,7 +1323,10 @@ impl EventTick<'_> {
                     };
                     match self.settings.queue_claims_per_participant {
                         Some(cap) => {
-                            format!("{missed} This turn counts as one of your {cap} tracks.")
+                            format!(
+                                "{missed} This turn counts as one of your {cap} track{}.",
+                                if cap == 1 { "" } else { "s" }
+                            )
                         }
                         None => missed,
                     }

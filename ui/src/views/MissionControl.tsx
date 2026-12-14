@@ -2010,7 +2010,8 @@ function SeedRoundCard({
             <div>
               <dt>Seeds in</dt>
               <dd aria-live="polite">
-                {event.seeded} of {event.participants} participants. You need at least 2.
+                {event.seeded} of {Math.max(0, event.participants - event.fillIns)} participants.
+                You need at least 2.
               </dd>
             </div>
             <div>
@@ -2075,8 +2076,8 @@ function SeedRoundCard({
             {queueMode
               ? "New seeds stop and joining closes."
               : "New seeds stop. This also closes joining."}{" "}
-            {event.seeded} of {event.participants} people seeded a track. New people cannot join
-            after this.
+            {event.seeded} of {Math.max(0, event.participants - event.fillIns)} people seeded a
+            track. New people cannot join after this.
             {missingSeeds > 0
               ? ` ${missingSeeds === 1 ? "One person without a first track leaves the event and gets one message." : `${missingSeeds} people without a first track leave the event and get one message.`}`
               : ""}{" "}

@@ -120,7 +120,7 @@ export function ExportsCard() {
           </Button>
           {zipReason ? (
             <p className="field-help" id="export-zip-reason">
-              {zipReason}
+              {track.mask(zipReason)}
             </p>
           ) : null}
         </div>
@@ -137,7 +137,7 @@ export function ExportsCard() {
           </Button>
           {keepsakesReason ? (
             <p className="field-help" id="export-keepsakes-reason">
-              {keepsakesReason}
+              {track.mask(keepsakesReason)}
             </p>
           ) : null}
         </div>
@@ -163,8 +163,13 @@ export function ExportsCard() {
           <ul className="dialog-list">
             {folders.map((folder) => (
               <li key={folder.folder}>
-                <code>{folder.folder}</code> —{" "}
-                {track.names.hidden ? "a person" : folder.displayName}
+                {track.names.hidden ? (
+                  "a person"
+                ) : (
+                  <>
+                    <code>{folder.folder}</code> — {folder.displayName}
+                  </>
+                )}
               </li>
             ))}
           </ul>

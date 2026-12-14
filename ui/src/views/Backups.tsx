@@ -2579,6 +2579,9 @@ function RestoreWizard({
                           setProblem(null);
                           setRestoreFailed(false);
                           setRestoreApplied(false);
+                          // The old check belongs to the old backup: never
+                          // let Restore act on a preview the host did not pick.
+                          setPreview(null);
                           setLive("");
                         }}
                       />

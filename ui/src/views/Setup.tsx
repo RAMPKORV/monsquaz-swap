@@ -2018,7 +2018,13 @@ function ReadinessCheck({
           state={botReady ? "ready" : "blocked"}
           label="Bot"
           value={readiness?.botConfigured ? (bot?.chip ?? "Connected") : "No bot key"}
-          action={botReady ? undefined : "Connect the bot"}
+          action={
+            botReady
+              ? undefined
+              : readiness?.botConfigured
+                ? "Reconnect in Settings"
+                : "Connect the bot"
+          }
           onAction={onAction}
         />
         <ReadinessItem

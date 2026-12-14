@@ -502,6 +502,20 @@ describe("BackupCard", () => {
     expect(list.textContent ?? "").toMatch(/A track 2/);
   });
 
+  // A failed restore shows the list again: a new pick must clear the old
+  // preview, or Restore acts on the backup the host did not pick.
+  it("clears the old check when the host picks another backup", async () => {
+    vi.mocked(restoreBackup).mockRejectedValueOnce(new Error("The drive is gone"));
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Restore" }));
+    const radios = await within(dialog).findAllByRole("radio");
+    fireEvent.click(radios[1]!);
+    expect(within(dialog).queryByRole("button", { name: "Restore" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Check backup" })).toBeInTheDocument();
+  });
+
   // MSW-185: the restore is reversible, so it takes one plain confirm.
   it("confirms the restore with one button and no text input", async () => {
     renderCard();

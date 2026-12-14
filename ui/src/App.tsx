@@ -448,6 +448,8 @@ export default function App() {
       }),
     [settings?.botConfigured, settings?.gateway, mission, botLock, botStopped],
   );
+  // One clock for every event screen: the event's own zone wins.
+  const eventZone = mission?.event?.hostTimezone ?? settings?.timezone;
   function handleBotStopped() {
     setBotStopped(true);
     setBackupRefresh((count) => count + 1);
@@ -1008,6 +1010,11 @@ export default function App() {
     }
     if (label === "Open Mission control") {
       setView("mission");
+      return;
+    }
+    if (label === "Reconnect in Settings") {
+      // The Settings header owns the reconnect: the bot dialog cannot start it.
+      setView("settings");
       return;
     }
     if (label === "Post the join message") {
@@ -2045,7 +2052,7 @@ export default function App() {
       <MissionControlView
         data={mission}
         bot={bot}
-        timezone={settings?.timezone}
+        timezone={eventZone}
         botConfigured={settings ? settings.botConfigured : true}
         channelsReady={channelsReady}
         onAction={notify}
@@ -2097,7 +2104,7 @@ export default function App() {
     ) : view === "setup" && setup ? (
       <SetupView
         data={setup}
-        timezone={settings?.timezone}
+        timezone={eventZone}
         readiness={setupReadiness}
         bot={bot}
         onAction={notify}
@@ -2133,7 +2140,7 @@ export default function App() {
         }}
         onOpenSettings={() => setView("settings")}
         onRefresh={reloadView}
-        timezone={settings?.timezone}
+        timezone={eventZone}
         queueStopped={mission?.queueOverview?.stopped === true}
         queueDone={mission?.queueOverview?.done === true}
       />
@@ -2141,7 +2148,7 @@ export default function App() {
       <QueueView
         event={mission.event}
         overview={mission.queueOverview}
-        timezone={settings?.timezone}
+        timezone={eventZone}
         onAction={notify}
         onStopQueue={handleStopQueue}
         onResumeEvent={handleResumeEvent}
@@ -2151,7 +2158,7 @@ export default function App() {
     ) : view === "plan" && plan ? (
       <PlannerView
         data={plan}
-        timezone={settings?.timezone}
+        timezone={eventZone}
         onAction={notify}
         onGeneratePlan={handleGeneratePlan}
         onEditAssignment={handleEditAssignment}
@@ -2315,7 +2322,7 @@ export default function App() {
           onSearch={(query) => void searchAudit(query)}
           searching={busyRegion === "audit"}
           hasEvent={Boolean(mission?.event)}
-          timezone={settings?.timezone ?? localZone()}
+          timezone={eventZone ?? localZone()}
           onExport={() => {
             // The export is complete even when the view shows one page.
             void (async () => {
@@ -2448,7 +2455,7 @@ export default function App() {
             <StatusMenu
               mission={mission}
               status={status}
-              timezone={settings?.timezone}
+              timezone={eventZone}
               bot={bot}
               initiallyOpen={initialStatusMenuOpen}
               onOpenSettings={() => setView("settings")}

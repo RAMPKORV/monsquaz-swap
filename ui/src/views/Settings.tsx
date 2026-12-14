@@ -385,10 +385,10 @@ export function SettingsView({
             </div>
             <div className="form-grid form-grid--schedule">
               <Field
-                label="Event timezone"
+                label="Default timezone"
                 htmlFor="timezone"
                 helpId="timezone-help"
-                help="Dates and times show in this zone."
+                help="New events use this zone. Each event keeps its own."
               >
                 <select
                   id="timezone"

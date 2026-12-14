@@ -46,7 +46,7 @@ describe("time zone", () => {
   // scenario: A new install uses the time zone of the computer
   it("shows UTC without a valid computer zone and lets the host pick another", async () => {
     render(<App />);
-    const zone = (await screen.findByLabelText("Event timezone")) as HTMLSelectElement;
+    const zone = (await screen.findByLabelText("Default timezone")) as HTMLSelectElement;
     expect(zone.value).toBe("UTC");
     fireEvent.change(zone, { target: { value: "Asia/Tokyo" } });
     expect(zone.value).toBe("Asia/Tokyo");

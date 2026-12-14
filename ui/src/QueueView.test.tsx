@@ -192,7 +192,7 @@ describe("the queue after the reveal", () => {
     expect(text).toContain("Queue done · the reveal is published");
     expect(text).toContain("The reveal is published. This queue is complete.");
     expect(text).not.toMatch(/Batch 4/);
-    expect(screen.getByRole("button", { name: "Reveal event" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open the reveal" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Stop the queue" })).toBeNull();
   });
 });

@@ -92,7 +92,7 @@ describe("host action failures", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     // D-117: no file retention field. Any settings change makes the form dirty.
-    const zone = screen.getByLabelText("Event timezone") as HTMLSelectElement;
+    const zone = screen.getByLabelText("Default timezone") as HTMLSelectElement;
     const other = Array.from(zone.options).find((option) => option.value !== zone.value)!;
     fireEvent.change(zone, { target: { value: other.value } });
     fireEvent.click(screen.getAllByRole("button", { name: "Save changes" })[0]);

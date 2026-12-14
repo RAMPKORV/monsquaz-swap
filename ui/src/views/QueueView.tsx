@@ -178,7 +178,7 @@ export function QueueView({
             </Button>
           ) : (
             <Button variant="primary" icon="play" onClick={onOpenReveal}>
-              {done ? "Reveal event" : "Open reveal preview"}
+              {revealed ? "Open the reveal" : "Open reveal preview"}
             </Button>
           )}
           <Button variant="quiet" onClick={onOpenMission}>

@@ -1019,6 +1019,7 @@ pub fn keepsakes(
             &event.name,
             settings.mode,
             now,
+            settings.host_timezone.as_deref().unwrap_or("UTC"),
             &plan.turns,
             credits.as_ref(),
             revealed,
@@ -1095,10 +1096,12 @@ struct TrackCredit {
 }
 
 /// The personal page. It names only this person's tracks before the reveal.
+#[allow(clippy::too_many_arguments)]
 fn keepsake_markdown(
     event_name: &str,
     mode: Mode,
     now: i64,
+    timezone: &str,
     turns: &[PersonTurn],
     credits: Option<&HashMap<String, TrackCredit>>,
     revealed: bool,
@@ -1106,7 +1109,7 @@ fn keepsake_markdown(
 ) -> String {
     let mut text = format!("# Keepsake — {event_name}\n\n");
     text.push_str("This folder is your personal copy of the event. It contains your own turns.\n");
-    text.push_str(&format!("Built: {}.\n\n", utc_iso(now)));
+    text.push_str(&format!("Built: {}.\n\n", local_time(now, timezone)));
     text.push_str("## Your turns\n\n");
     let turn_word = if mode == Mode::Queue { "Turn" } else { "Round" };
     text.push_str(&format!(

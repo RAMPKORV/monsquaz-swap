@@ -593,8 +593,6 @@ pub fn add_seeded_person_as(
         now,
     )?;
     if let Some(pack) = event_pack(&transaction, request.event_id)? {
-        let deadline =
-            RoundRepo::get(&transaction, request.event_id, 1)?.and_then(|round| round.deadline_at);
         let event = EventRepo::get(&transaction, request.event_id)?
             .ok_or_else(|| EngineError::EventNotFound(request.event_id.to_string()))?;
         let filename = crate::engine::delivered_pack_name(
@@ -603,20 +601,9 @@ pub fn add_seeded_person_as(
             request.user_id,
             &pack.filename,
         )?;
-        // D-126: a paused signup still takes a host-added person, and the
-        // pack names the deadline at the pause clock.
-        let clock = deadline_clock(&transaction, request.event_id, now)?;
-        let shift = (now - clock).max(0);
-        let caption = match deadline {
-            // The caption names the shifted deadline. It judges it at the real
-            // clock, so a deadline that already passed before the pause still
-            // reads as passed (D-126).
-            Some(at) => pack_caption(&filename, at + shift, now, &settings.track_extensions()),
-            _ if settings.mode == crate::settings::Mode::Queue => {
-                format!("Starter pack {filename}. The host opens joining later.")
-            }
-            _ => format!("Starter pack {filename}. The host opens Round 1 later."),
-        };
+        // The person already has a seed: the pack is a working file, not a
+        // second seed ask, and no deadline applies to it.
+        let caption = crate::engine::fill_in_pack_caption(&filename, &settings.track_extensions());
         enqueue_pending(
             &transaction,
             request.event_id,

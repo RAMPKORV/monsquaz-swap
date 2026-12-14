@@ -715,13 +715,9 @@ fn a_host_added_seed_during_a_paused_signup_names_the_shifted_deadline() {
     else {
         panic!("expected a pack");
     };
-    let due = T0 + 1_000_000;
-    let shift = now - (T0 + 100);
-    assert!(
-        caption.contains(&format!("<t:{}:f>", due + shift)),
-        "{caption}"
-    );
-    assert!(!caption.contains(&format!("<t:{due}:f>")), "{caption}");
+    // The seed is already in, so the pack is a working file, not a second
+    // seed ask with a deadline.
+    assert!(!caption.contains("<t:"), "{caption}");
 }
 
 // R9-1: a pack caption must not name a time that already passed before the
@@ -760,8 +756,9 @@ fn a_paused_pack_keeps_a_deadline_that_passed_before_the_pause_past() {
     else {
         panic!("expected a pack");
     };
-    assert!(caption.contains("The deadline has passed"), "{caption}");
+    // No deadline is named at all, so none can read as passed or future.
     assert!(!caption.contains("<t:"), "{caption}");
+    assert!(!caption.contains("The deadline has passed"), "{caption}");
 }
 
 // D-126/R10-1: the auto-approved first extension during a pause names no

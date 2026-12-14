@@ -1227,6 +1227,8 @@ export default function App() {
       setPeople(await addPerson(userId, name, seedPath));
       setToast(`${name} is in for the rounds ahead.`);
       void refreshMission();
+      // A new person voids the draft plan, so the planner must not keep it.
+      void refreshPlan();
     } catch (error) {
       showError(`Could not add ${name}. ${errorDetail(error)}`);
       throw error;
@@ -1619,7 +1621,7 @@ export default function App() {
         // A refusal without a blocker used to close the dialog with no word
         // (R7 #1). Never leave the host without a reason.
         if (blockers.length === 0) {
-          setToast("The reveal did not publish. Open the Reveal show and try again.");
+          setToast("Could not publish the reveal. Open the Reveal show and try again.");
         }
         setView("reveal");
         return { published: false, blocked: blockers };
@@ -1759,6 +1761,8 @@ export default function App() {
         }`,
       );
       void refreshMission();
+      // The close drops people without a seed: the roster must show it.
+      void refreshPeople();
     } catch (error) {
       showError(`Could not close ${queue ? "joining" : "Round 1"}. ${errorDetail(error)}`);
     }
@@ -2109,6 +2113,7 @@ export default function App() {
         timezone={settings?.timezone}
         onAction={notify}
         onStopQueue={handleStopQueue}
+        onResumeEvent={handleResumeEvent}
         onOpenReveal={() => setView("reveal")}
         onOpenMission={() => setView("mission")}
       />

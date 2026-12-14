@@ -948,10 +948,18 @@ pub fn keepsakes(
                 missing_own.push((assignment.track_code.clone(), assignment.round + 2));
             }
             if let (Some(own), Some(final_file)) = (own, final_file) {
+                // The number the bot used in every message. A queue counts
+                // claims, so a skipped turn still has its number.
+                let turn_no = if settings.mode == Mode::Queue {
+                    crate::copy::queue_turn_number(&assignments, assignment).unwrap_or(0)
+                } else {
+                    assignment.round + 2
+                };
                 turns.push(PersonTurn {
                     assignment: assignment.clone(),
                     own,
                     final_file,
+                    turn_no,
                 });
             }
         }
@@ -1025,7 +1033,12 @@ pub fn keepsakes(
             let code = &turn.assignment.track_code;
             let label = entry_label(revealed, position, code, &labels);
             let part = crate::copy::file_part(&label, "track");
-            let round = turn_label(settings.mode, turn.assignment.round);
+            let turn_no = turn.turn_no;
+            let mark = if settings.mode == Mode::Queue {
+                format!("T{turn_no}")
+            } else {
+                format!("R{turn_no}")
+            };
             let final_name = format!(
                 "{}/finals/{:02}_{}.{}",
                 plan.folder, position, part, turn.final_file.extension
@@ -1037,8 +1050,8 @@ pub fn keepsakes(
             if turn.own.sha256 != turn.final_file.sha256 {
                 entries.push(ZipEntry {
                     name: format!(
-                        "{}/turns/{:02}_{}_R{}_you.{}",
-                        plan.folder, position, part, round, turn.own.extension
+                        "{}/turns/{:02}_{}_{}_you.{}",
+                        plan.folder, position, part, mark, turn.own.extension
                     ),
                     bytes: store.read(&turn.own.sha256)?,
                 });
@@ -1071,19 +1084,14 @@ struct PersonTurn {
     assignment: AssignmentRecord,
     own: FileRecord,
     final_file: FileRecord,
+    /// The turn number that the person read in the bot's messages.
+    turn_no: u32,
 }
 
 struct TrackCredit {
     title: Option<String>,
     seed_owner: String,
     editors: Vec<String>,
-}
-
-fn turn_label(mode: Mode, round: u32) -> u32 {
-    match mode {
-        Mode::Classic => round + 2,
-        Mode::Queue => round + 1,
-    }
 }
 
 /// The personal page. It names only this person's tracks before the reveal.
@@ -1112,11 +1120,7 @@ fn keepsake_markdown(
         let part = crate::copy::file_part(&label, "track");
         // A queue has no rounds: the person saw "your turn N", so the row and
         // the file name use that number.
-        let turn_no = if mode == Mode::Queue {
-            position as u32
-        } else {
-            turn_label(mode, turn.assignment.round)
-        };
+        let turn_no = turn.turn_no;
         let mark = if mode == Mode::Queue {
             format!("T{turn_no}")
         } else {

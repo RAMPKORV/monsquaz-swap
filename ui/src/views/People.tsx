@@ -751,6 +751,7 @@ export function PeopleView({
           ? await removeParticipant(personDialog.row.id, removeReason)
           : await linkAccounts(personDialog.row.id, linkTarget);
       setRows(next.rows);
+      onRosterChanged?.(next);
       setPersonDialog(null);
     } catch (error) {
       setPersonError(
@@ -773,6 +774,7 @@ export function PeopleView({
     try {
       const next = await unlinkAccounts(row.id);
       setRows(next.rows);
+      onRosterChanged?.(next);
     } catch (error) {
       setFileError({
         id: row.id,
@@ -1814,7 +1816,9 @@ export function PeopleView({
                 </li>
                 <li>The bot sends one message. They get no more messages about this event.</li>
                 <li>The audit log records the reason. The person does not read it.</li>
-                <li>They can join again only as a new person.</li>
+                <li>
+                  They cannot join again by themselves. You can restore them from Participants.
+                </li>
               </ul>
               <Field
                 label="Reason"
@@ -1904,6 +1908,7 @@ export function PeopleView({
           onClose={() => setBanFor(null)}
           onBanned={(next) => {
             setRows(next.rows);
+            onRosterChanged?.(next);
             setBanFor(null);
           }}
         />

@@ -609,7 +609,14 @@ export function MissionControlView({
         handlers={handlers}
         primary={queuePrimary}
         paused={paused}
-        empty={<QuietState event={event} zone={zone} overview={data.queueOverview} />}
+        empty={
+          <QuietState
+            event={event}
+            zone={zone}
+            overview={data.queueOverview}
+            onReveal={() => setConfirmReveal(true)}
+          />
+        }
       />
       {joinPrimary?.label === "Post the join message" ||
       joinPrimary?.label === "Join message posted" ? (
@@ -1014,10 +1021,12 @@ function QuietState({
   event,
   zone,
   overview,
+  onReveal,
 }: {
   event: EventSummary;
   zone?: string;
   overview?: MissionControl["queueOverview"];
+  onReveal?: () => void;
 }) {
   // Nothing is open: one line says so. Every open decision is a row in the
   // index above, so a calm page never repeats the list (MSW-162).
@@ -1032,6 +1041,14 @@ function QuietState({
       <div>
         <Eyebrow>What needs you</Eyebrow>
         <h2 id="quiet-title">{line}</h2>
+        {onReveal &&
+        event.mode === "Queue" &&
+        event.stage !== "Reveal" &&
+        (overview?.stopped || overview?.done) ? (
+          <Button variant="secondary" icon="play" onClick={onReveal}>
+            Open reveal preview
+          </Button>
+        ) : null}
       </div>
     </section>
   );
@@ -1403,12 +1420,11 @@ function StarterPackCard({
   // The reason the host sees must match where the host is: an open step, or
   // the schedule review where the card below reopens it.
   const step = event.mode === "Queue" ? "joining" : "Round 1";
-  const lockedNote =
-    event.stage === "Schedule review"
-      ? `The starter pack is locked in schedule review. Reopen ${step} to change it.`
-      : event.seedRoundOpen
-        ? `The starter pack is locked while ${step} is open.`
-        : null;
+  const lockedNote = event.seedRoundOpen
+    ? `The starter pack cannot change after ${step} opens. Use a new event to change it.`
+    : event.stage === "Schedule review"
+      ? `The starter pack cannot change after ${step} opens. Use a new event to change it.`
+      : null;
   const [pack, setPack] = useState<PackInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<HostProblem | null>(null);
@@ -1494,11 +1510,7 @@ function StarterPackCard({
           </p>
         </div>
         {locked ? (
-          <p className="field-help">
-            {event.stage === "Schedule review"
-              ? `Locked in schedule review.`
-              : `Locked while ${step} is open.`}
-          </p>
+          <p className="field-help">{`Locked after ${step} opens.`}</p>
         ) : (
           <Button
             id="upload-host-pack"

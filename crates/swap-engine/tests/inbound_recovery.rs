@@ -933,6 +933,7 @@ async fn a_join_after_a_restore_reads_the_dms_before_it_is_accepted() {
             content: swap_engine::delivery::track_file_caption(
                 swap_engine::copy::TurnName::Round(2),
                 T0,
+                false,
             ),
             buttons: vec![swap_discord::Button {
                 custom_id: format!("swap:{EVENT}:leave:{token}"),

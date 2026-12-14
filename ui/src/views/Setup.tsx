@@ -1657,7 +1657,7 @@ function CreateStartStep({
             lock={lock}
             onReminderChange={onReminderChange}
           />
-          <FilesStep maxMib={maxMib} mode={draft.mode} formats={formats} />
+          <FilesStep maxMib={maxMib} formats={formats} />
           <h3>Groups</h3>
           {draft.mode === "Queue" ? (
             <p className="field-help">
@@ -1675,27 +1675,12 @@ function CreateStartStep({
   );
 }
 
-function FilesStep({
-  maxMib,
-  mode,
-  formats,
-}: {
-  maxMib: number;
-  mode: EventDraft["mode"];
-  formats: string[];
-}) {
+function FilesStep({ maxMib, formats }: { maxMib: number; formats: string[] }) {
   const fromPack =
     formats.length !== DEFAULT_FORMATS.length ||
     formats.some((item) => !DEFAULT_FORMATS.includes(item));
   return (
     <div className="wizard-grid">
-      {/* D-117: pack or no pack. The upload is on Mission control. */}
-      <p className="field-help" id="pack-help">
-        {mode === "Queue"
-          ? "A starter pack is optional. Upload one on Mission control before you open joining, or skip it and people start from nothing."
-          : "A starter pack is optional. Upload one on Mission control before Round 1 opens, or skip it and people start from nothing."}{" "}
-        The bot posts it in the announcement channel so anyone can download it.
-      </p>
       <p className="field-help">
         {fromPack ? "The starter pack sets the formats" : "The app takes the default formats"}:{" "}
         {formats.map((item) => `.${item}`).join(", ")}.
@@ -2049,8 +2034,8 @@ function ReadinessCheck({
               ? "Uploaded."
               : eventExists
                 ? draft.mode === "Queue"
-                  ? "Optional. Upload it before you open joining, or people start from nothing."
-                  : "Optional. Upload it before you open Round 1, or people start from nothing."
+                  ? "Optional. Upload it before you open joining, or people start from nothing. The bot posts it in the announcement channel."
+                  : "Optional. Upload it before you open Round 1, or people start from nothing. The bot posts it in the announcement channel."
                 : "Optional. You can add it after you create the event."
           }
           // R1 #14: the link names the action and opens the upload itself.

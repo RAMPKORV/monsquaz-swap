@@ -118,14 +118,19 @@ describe("the locked setup", () => {
 
 describe("the starter pack step", () => {
   // scenario: A starter pack is optional and has no type to choose
-  it("says the pack is optional and asks for no type or requirement (D-117)", async () => {
+  it("states the file facts only and asks for no type or requirement (D-149)", async () => {
     await renderSetup("empty");
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
     expect(screen.queryByLabelText("Starter pack type")).toBeNull();
     expect(
       screen.queryByRole("switch", { name: "A pack is required before Round 1 opens" }),
     ).toBeNull();
-    expect(screen.getByText(/A starter pack is optional\./)).toBeVisible();
+    // D-149: no pack-upload pointer in this block.
+    expect(screen.queryByText(/starter pack is optional/i)).toBeNull();
+    expect(screen.queryByText(/Upload one on Mission control/i)).toBeNull();
+    expect(screen.getByText(/The app takes the default formats/)).toBeVisible();
+    expect(screen.getByText(/The app removes hidden file data/)).toBeVisible();
+    expect(screen.getByText(/People can send a file link instead of a file/)).toBeVisible();
   });
 
   it("previews the one pack message that participants receive", async () => {

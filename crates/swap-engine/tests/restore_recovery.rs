@@ -846,6 +846,7 @@ async fn a_late_joiner_is_read_before_the_join() {
             content: swap_engine::delivery::track_file_caption(
                 swap_engine::copy::TurnName::Round(2),
                 T0,
+                false,
             ),
             buttons: vec![swap_discord::Button {
                 custom_id: format!("swap:{EVENT}:leave:{token}"),
@@ -916,6 +917,7 @@ async fn a_late_join_reads_the_claim_in_the_stored_fallback_thread() {
             content: swap_engine::delivery::track_file_caption(
                 swap_engine::copy::TurnName::Round(2),
                 T0,
+                false,
             ),
             buttons: vec![swap_discord::Button {
                 custom_id: format!("swap:{EVENT}:leave:{token}"),
@@ -1049,7 +1051,7 @@ fn the_parser_reads_every_caption_the_app_has_sent() {
     // nothing; the sealed token on the button carries the track.
     use swap_engine::copy::TurnName;
     for current in [
-        swap_engine::delivery::track_file_caption(TurnName::Round(2), T0),
+        swap_engine::delivery::track_file_caption(TurnName::Round(2), T0, false),
         swap_engine::delivery::receipt_content(TurnName::Round(2), false, Some(T0), false, false),
         swap_engine::delivery::receipt_content(TurnName::Turn(1), true, None, true, false),
         swap_engine::delivery::skip_receipt(TurnName::Round(2), true, true, false),

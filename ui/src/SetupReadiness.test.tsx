@@ -111,7 +111,7 @@ describe("Setup Review readiness", () => {
     const list = readinessList();
     expect(
       within(list).getByText(
-        "Optional. Upload it before you open Round 1, or people start from nothing.",
+        "Optional. Upload it before you open Round 1, or people start from nothing. The bot posts it in the announcement channel.",
       ),
     ).toBeInTheDocument();
     // R1 #14: the link names the action, and it opens the upload itself.
@@ -161,7 +161,7 @@ describe("Setup Review readiness", () => {
     const list = readinessList();
     expect(
       within(list).getByText(
-        "Optional. Upload it before you open joining, or people start from nothing.",
+        "Optional. Upload it before you open joining, or people start from nothing. The bot posts it in the announcement channel.",
       ),
     ).toBeInTheDocument();
     expect(within(list).queryByText(/Round 1/)).toBeNull();

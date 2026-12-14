@@ -23,6 +23,7 @@ export function QueueView({
   timezone,
   onAction,
   onStopQueue,
+  onResumeEvent,
   onOpenReveal,
   onOpenMission,
 }: {
@@ -31,6 +32,7 @@ export function QueueView({
   timezone?: string;
   onAction: (label: string) => void;
   onStopQueue: () => Promise<void>;
+  onResumeEvent?: () => void;
   onOpenReveal: () => void;
   onOpenMission: () => void;
 }) {
@@ -40,6 +42,8 @@ export function QueueView({
   const revealed = event.stage === "Reveal";
   const notStarted =
     event.stage !== "Active" && event.stage !== "Paused" && event.stage !== "Reveal";
+  // The engine starts a queue only from schedule review.
+  const canStart = event.stage === "Schedule review";
   const stopped = overview.stopped === true;
   // D-127: the reveal ends the queue. An older overview that still says
   // "running" must not advertise a next batch on this page.
@@ -52,7 +56,7 @@ export function QueueView({
   const titlesPassed = queueTitlePassed(event, overview);
   const clearToPublish = done && (overview.openTurns ?? 0) === 0;
   const titleLine =
-    stopped && !revealed && overview.titlesDueAt
+    (stopped || done) && !revealed && overview.titlesDueAt
       ? titlesPassed
         ? `The title window ended ${formatInstant(overview.titlesDueAt, timezone)}. ${
             clearToPublish ? "You can publish." : "Publish opens when the last open turn ends."
@@ -90,9 +94,13 @@ export function QueueView({
                 ? "The queue has not started. Start it when participants and seeds are ready."
                 : revealed
                   ? "The reveal is published. This queue is complete."
-                  : stopped || done
-                    ? "The bot sends no more offers. Open turns finish, then the reveal can publish."
-                    : "A batch is one group of offers the bot sends. The queue sends each batch by itself at the release time."}
+                  : paused
+                    ? "The queue is paused. No batch goes out until you resume."
+                    : stopped || done
+                      ? done
+                        ? "The queue is done. The final editors can name their tracks, then the reveal can publish."
+                        : "The bot sends no more offers. Open turns finish, then the reveal can publish."
+                      : "A batch is one group of offers the bot sends. The queue sends each batch by itself at the release time."}
             </p>
           </div>
           {stopped ? (
@@ -117,13 +125,15 @@ export function QueueView({
             <dd>
               {notStarted
                 ? "No batch yet"
-                : stopped || done
-                  ? "No batch"
-                  : `Batch ${overview.nextWave}${
-                      overview.nextReleaseAt
-                        ? ` · ${formatInstant(overview.nextReleaseAt, timezone)}`
-                        : ""
-                    }`}
+                : paused
+                  ? "On hold until you resume"
+                  : stopped || done
+                    ? "No batch"
+                    : `Batch ${overview.nextWave}${
+                        overview.nextReleaseAt
+                          ? ` · ${formatInstant(overview.nextReleaseAt, timezone)}`
+                          : ""
+                      }`}
             </dd>
           </div>
           <div>
@@ -134,6 +144,11 @@ export function QueueView({
         {titleLine ? (
           <p className="field-help" role="status">
             <Icon name="clock" size={16} /> {titleLine}
+          </p>
+        ) : null}
+        {notStarted && !canStart ? (
+          <p className="field-help" id="queue-start-help">
+            Close joining first. The queue starts from Mission control after that.
           </p>
         ) : null}
         <div className="header-actions">
@@ -147,8 +162,18 @@ export function QueueView({
               Stop the queue
             </Button>
           ) : null}
-          {notStarted ? (
-            <Button variant="primary" icon="play" onClick={() => onAction("Start queue")}>
+          {paused && onResumeEvent ? (
+            <Button variant="primary" icon="play" onClick={onResumeEvent}>
+              Resume
+            </Button>
+          ) : notStarted ? (
+            <Button
+              variant="primary"
+              icon="play"
+              disabled={!canStart}
+              describedBy={!canStart ? "queue-start-help" : undefined}
+              onClick={() => onAction("Start queue")}
+            >
               Start queue
             </Button>
           ) : (

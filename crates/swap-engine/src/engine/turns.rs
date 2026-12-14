@@ -138,7 +138,11 @@ pub fn claim(
         .unwrap_or_default();
     let filename =
         crate::copy::delivered_file_name(&event.name, turn, &recipient, &current.extension);
-    let caption = crate::delivery::track_file_caption(turn, next_due);
+    let caption = crate::delivery::track_file_caption(
+        turn,
+        next_due,
+        event.state == swap_core::EventState::Paused,
+    );
     let bytes = store.read(&current.sha256)?;
     let pending = PendingDelivery::File {
         user_id: user_id.to_string(),

@@ -1330,7 +1330,15 @@ pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Edit it, sen
 /// The caption of the track file after a claim (M1). It names the turn and
 /// the deadline, so the newest message in view always holds the time. The
 /// file carries the sealed track token on its Leave button (D-090, D-113).
-pub fn track_file_caption(turn: crate::copy::TurnName, due_at: i64) -> String {
+pub fn track_file_caption(turn: crate::copy::TurnName, due_at: i64, paused: bool) -> String {
+    if paused {
+        // The resume moves the stored deadline, so the caption names no time.
+        return format!(
+            "{}. The swap is paused, so your deadline waits. Send the edited file in this chat. {}",
+            turn.your_start(),
+            crate::copy::LINK_TIP
+        );
+    }
     format!(
         "{}. Edit the file and send it back here by <t:{due_at}:F> (<t:{due_at}:R>). {}",
         turn.your_start(),
@@ -3612,6 +3620,15 @@ mod tests {
     use swap_db::{EventRecord, EventRepo};
     use swap_discord::FakeDiscord;
     use tempfile::tempdir;
+
+    #[test]
+    fn a_paused_claim_caption_names_no_time() {
+        let caption = track_file_caption(crate::copy::TurnName::Turn(2), 1_000, true);
+        assert!(!caption.contains("<t:"), "{caption}");
+        assert!(caption.contains("deadline waits"), "{caption}");
+        let live = track_file_caption(crate::copy::TurnName::Turn(2), 1_000, false);
+        assert!(live.contains("<t:1000:F>"), "{live}");
+    }
 
     fn database() -> Db {
         let db = Db::open_in_memory().unwrap();

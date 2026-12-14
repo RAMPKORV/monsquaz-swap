@@ -1680,6 +1680,9 @@ impl InboundService {
                             Some(_) => format!(
                                 "{closed}, so your file was not stored. Your seed stays as it is."
                             ),
+                            None if queue => format!(
+                                "{closed}, so your file was not stored. Ask the host to add you when a track needs you."
+                            ),
                             None => format!(
                                 "{closed}, so your file was not stored. You can still step in when no one else can take a track."
                             ),
@@ -5443,9 +5446,27 @@ impl InboundService {
                                     &self.given_up_rounds(&event_id, &user_id.0),
                                 );
                                 if let Some(due) = open_until {
-                                    content.push_str(&format!(
-                                        " Your open offer is still yours until <t:{due}:f> (<t:{due}:R>)."
-                                    ));
+                                    let paused_event = {
+                                        let db = self.lock();
+                                        EventRepo::get(db.conn(), &event_id)
+                                            .ok()
+                                            .flatten()
+                                            .is_some_and(|event| {
+                                                event.state == swap_core::EventState::Paused
+                                            })
+                                    };
+                                    if paused_event {
+                                        // The event pause shifts this time on
+                                        // resume, so the stored time can read
+                                        // as passed.
+                                        content.push_str(
+                                            " Your open offer is still yours. The claim time moves when the event resumes.",
+                                        );
+                                    } else {
+                                        content.push_str(&format!(
+                                            " Your open offer is still yours until <t:{due}:f> (<t:{due}:R>)."
+                                        ));
+                                    }
                                 }
                                 self.notify(&user_id.0, &content).await;
                                 self.refresh_track_card(&event_id, &user_id.0).await;
@@ -6275,11 +6296,18 @@ fn status_text(
     shift: i64,
     limit: u32,
 ) -> String {
-    let plural = if view.edited == 1 { "" } else { "s" };
+    // The queue cap counts claims, so the line does too. A fill-in or late
+    // seed can claim one more than the printed cap, so the cap is a base.
+    let edits = if queue {
+        view.seen as u32
+    } else {
+        view.edited as u32
+    };
+    let verb = if queue { "claimed" } else { "edited" };
+    let plural = if edits == 1 { "" } else { "s" };
     let limit_plural = if limit == 1 { "" } else { "s" };
     let mut content = format!(
-        "You have edited {} track{plural}. Your track limit is {limit} track{limit_plural}.",
-        view.edited
+        "You have {verb} {edits} track{plural}. Your track limit is {limit} track{limit_plural}.",
     );
     // D-126: a paused event says so before any deadline.
     if state == swap_core::EventState::Paused {
@@ -6356,7 +6384,10 @@ fn status_text(
     content.push('\n');
     // D-113: a line names the turn, never the track code. The queue number is
     // the same number that every message uses (R7 participant S10).
-    for turn in &view.own {
+    // Keep the newest turns: the cap below cuts from the end, and the current
+    // turn is the answer to "what now".
+    let own_start = view.own.len().saturating_sub(20);
+    for turn in view.own.iter().skip(own_start) {
         if queue && turn.status == swap_core::AssignmentStatus::SkippedBeforeClaim {
             content.push_str("You passed on an offer.\n");
             continue;

@@ -551,6 +551,8 @@ export function BlockedPeopleCard({
           onClose={() => setOpen(false)}
           onBlocked={(next) => {
             setEntries(next);
+            // The People rows cache the blocked flag and the turn.
+            onUnblocked?.();
             setOpen(false);
           }}
         />

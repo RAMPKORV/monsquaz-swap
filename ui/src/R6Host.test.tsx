@@ -187,11 +187,12 @@ describe("setup copy for a queue event", () => {
   // D-125/D-126: a pack can go up only before joining opens.
   // scenario: Queue setup adds the pack before opening joining
   it("says the pack goes up before opening joining and the bot posts it", async () => {
-    setUrl("?demo=1&static=1&view=setup&state=seed-setup&mode=Queue");
+    setUrl("?demo=1&static=1&view=setup&step=review&state=seed-setup&mode=Queue");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    fireEvent.click(screen.getByText("Advanced", { exact: true }));
     const main = document.querySelector("main") as HTMLElement;
+    // D-149: the advanced files block states facts only. The pack rule lives
+    // with the pack readiness row.
     expect(main.textContent ?? "").toContain("before you open joining");
     expect(main.textContent ?? "").not.toContain(
       "Upload one on mission control before you close joining",

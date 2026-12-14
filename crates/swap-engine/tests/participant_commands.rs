@@ -3965,7 +3965,7 @@ async fn the_queue_status_names_no_plan() {
     skip(&fixture.db, EVENT, &user(0), T2 + 1).unwrap();
     let (service, discord, _db, _directory) = service(fixture);
     command(&service, &user(0), SlashCommand::Status).await;
-    let status = dm_starting(&discord, &user(0), "Test Swap: You have edited").content;
+    let status = dm_starting(&discord, &user(0), "Test Swap: You have claimed").content;
     assert!(
         status.contains("The next offer arrives here when the queue has a track for you."),
         "{status}"
@@ -4184,7 +4184,7 @@ async fn the_status_names_the_queue_stop_while_a_turn_is_held() {
     let (service, discord, _db, _directory) = service(fixture);
     command(&service, &user(0), SlashCommand::Status).await;
     service.drain_pending().await.unwrap();
-    let status = dm_starting(&discord, &user(0), "Test Swap: You have edited").content;
+    let status = dm_starting(&discord, &user(0), "Test Swap: You have claimed").content;
     assert!(
         status.contains("The host stopped the queue. You get no more offers."),
         "{status}"

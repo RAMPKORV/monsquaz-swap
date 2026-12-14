@@ -105,6 +105,7 @@ export function MissionControlView({
   onPostJoinMessage,
   publish,
   channelWarning,
+  channelMissing = false,
 }: {
   data: MissionControl;
   timezone?: string;
@@ -169,6 +170,8 @@ export function MissionControlView({
   };
   /** D-134: the reveal channel overlaps the announcement or host channel. */
   channelWarning?: string | null;
+  /** True when the app knows that no reveal channel is mapped. */
+  channelMissing?: boolean;
 }) {
   const query = new URLSearchParams(window.location.search);
   // D-113: every card names the seed owner, never the track code.
@@ -182,7 +185,9 @@ export function MissionControlView({
   const [compareOpen, setCompareOpen] = useState(() => query.get("dialog") === "compare");
   const [closeRequest, setCloseRequest] = useState(0);
   // The top join action posts through the outbox and reports once.
-  const [joinPost, setJoinPost] = useState<"idle" | "posting" | "posted" | "failed">("idle");
+  const [joinPost, setJoinPost] = useState<"idle" | "posting" | "posted" | "already" | "failed">(
+    "idle",
+  );
   const [uploadRequest, setUploadRequest] = useState(() => (carriedUpload ? 1 : 0));
   const [confirmReveal, setConfirmReveal] = useState(
     () =>
@@ -308,9 +313,12 @@ export function MissionControlView({
         }
       : bot.kind === "online"
         ? {
-            label: joinPost === "posted" ? "Join message posted" : "Post the join message",
+            label:
+              joinPost === "posted" || joinPost === "already"
+                ? "Join message posted"
+                : "Post the join message",
             icon: "mail",
-            disabled: joinPost === "posting" || joinPost === "posted",
+            disabled: joinPost === "posting" || joinPost === "posted" || joinPost === "already",
             describedBy: "join-post-help",
             run: () => {
               setJoinPost("posting");
@@ -326,7 +334,9 @@ export function MissionControlView({
                   hasPack: event.hasPack,
                   seedStep: join.seedStep,
                 }),
-              ).then((sent) => setJoinPost(sent ? "posted" : "failed"));
+              )
+                .then((sent) => setJoinPost(sent ? "posted" : "already"))
+                .catch(() => setJoinPost("failed"));
             },
           }
         : null;
@@ -624,11 +634,13 @@ export function MissionControlView({
           Sends this text to the announcement channel for you.
         </span>
       ) : null}
-      {joinPost === "posted" || joinPost === "failed" ? (
+      {joinPost === "posted" || joinPost === "already" || joinPost === "failed" ? (
         <p className="field-help" role="status">
           {joinPost === "posted"
             ? "The message is in the announcement channel."
-            : "The message was not posted. Try again."}
+            : joinPost === "already"
+              ? "The message was already in the announcement channel."
+              : "The message was not posted. Try again."}
         </p>
       ) : null}
 
@@ -878,6 +890,7 @@ export function MissionControlView({
           uploadLimit={publish.uploadLimit ?? null}
           pendingLateSeeds={data.lateSeeds.length}
           mode={event.mode}
+          channelMissing={channelMissing}
           channelWarning={channelWarning}
           maskPosts={names.hidden}
           names={names}

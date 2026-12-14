@@ -3730,7 +3730,7 @@ mod tests {
                 &PendingDelivery::RestoreAnswer {
                     user_id: "u1".to_string(),
                     event_id: "evt-1".to_string(),
-                    content: "The host declined your request. You stay out of the event."
+                    content: "You stay out of the event. The bot sends you no DMs unless the host asks you again."
                         .to_string(),
                 },
                 10,

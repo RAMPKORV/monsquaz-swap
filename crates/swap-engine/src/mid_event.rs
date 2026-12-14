@@ -498,7 +498,7 @@ pub fn welcome_signed_up(
                 caption: crate::engine::pack_caption(
                     &filename,
                     deadline_at.map(|at| at + shift).unwrap_or(now),
-                    clock,
+                    now,
                     &extensions,
                 ),
                 filename,

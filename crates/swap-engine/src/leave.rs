@@ -925,7 +925,8 @@ pub fn answer_restore(
             None => crate::restore_recovery::welcome_text(queue).to_string(),
         },
         RestoreAnswer::Declined => {
-            "The host declined your request. You stay out of the event.".to_string()
+            "You stay out of the event. The bot sends you no DMs unless the host asks you again."
+                .to_string()
         }
     };
     enqueue_pending_once(
@@ -1011,10 +1012,18 @@ fn pre_lock_seed_ask(
         return Ok(None);
     };
     let clock = crate::engine::deadline_clock(conn, &event.id, now)?;
-    if deadline <= clock {
-        return Ok(None);
-    }
     let settings = crate::engine::parse_settings(event)?;
+    if deadline <= clock {
+        let queue = settings.mode == crate::settings::Mode::Queue;
+        return Ok(Some(format!(
+            "{} passed. Send one track file in this chat; the host decides whether to add it.",
+            if queue {
+                "The joining deadline"
+            } else {
+                "The Round 1 deadline"
+            }
+        )));
+    }
     let format_line = match settings.track_extensions().as_slice() {
         [only] => format!("Use {}.", crate::settings::format_phrase(only)),
         _ => String::new(),

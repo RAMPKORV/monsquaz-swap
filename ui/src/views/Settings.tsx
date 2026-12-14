@@ -499,10 +499,7 @@ export function SettingsView({
                     name="theme"
                     value={theme.value}
                     checked={settings.theme === theme.value}
-                    onChange={() => {
-                      update("theme", theme.value);
-                      onTheme(theme.value);
-                    }}
+                    onChange={() => onTheme(theme.value)}
                   />
                   <Icon
                     name={

@@ -58,6 +58,7 @@ export function PublishDialog({
   uploadLimit = null,
   mode = "Classic",
   channelWarning,
+  channelMissing = false,
   onSetTitle,
   onPublish,
   onClose,
@@ -80,6 +81,8 @@ export function PublishDialog({
   mode?: EventMode;
   /** D-134: the reveal channel is the announcement or host channel. */
   channelWarning?: string | null;
+  /** True when no reveal channel is mapped. */
+  channelMissing?: boolean;
   onSetTitle: (trackCode: string, title: string) => Promise<void>;
   onPublish: (albumLink?: string) => Promise<PublishResult>;
   onClose: () => void;
@@ -124,7 +127,8 @@ export function PublishDialog({
     blockers.length > 0 ||
     albumLinkMissing ||
     albumLinkInvalid ||
-    pendingLateSeeds > 0;
+    pendingLateSeeds > 0 ||
+    channelMissing;
 
   useEffect(() => {
     if (editing) {
@@ -209,6 +213,11 @@ export function PublishDialog({
       {channelWarning ? (
         <p className="banner banner--warn" role="status">
           {channelWarning}
+        </p>
+      ) : null}
+      {channelMissing ? (
+        <p className="banner banner--warn" role="status">
+          Map the reveal channel in Settings before you publish.
         </p>
       ) : null}
       {blockers.length > 0 ? (

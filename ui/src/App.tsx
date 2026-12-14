@@ -2065,6 +2065,7 @@ export default function App() {
         onDecideSeedReview={handleDecideSeedReview}
         onPostJoinMessage={postJoinMessage}
         channelWarning={revealChannelWarningText}
+        channelMissing={settings !== null && !settings.revealChannelName}
         onLoadFillInReview={handleLoadFillInReview}
         onAssignFillIn={handleAssignFillIn}
         onPassFillIn={handlePassFillIn}
@@ -2696,8 +2697,11 @@ export default function App() {
             setBotDialogIntent(null);
             if (!demo) {
               // The dialog changes the bot row and the channel map, not the
-              // roster or the schedule.
-              void refreshSettings();
+              // roster or the schedule. An unsaved form edit stays: the
+              // saved bot fields already merged in onSaved.
+              if (!dirty) {
+                void refreshSettings();
+              }
               void refreshMission();
             }
           }}

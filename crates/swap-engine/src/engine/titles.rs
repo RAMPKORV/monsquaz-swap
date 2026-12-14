@@ -257,6 +257,13 @@ fn final_edits_in(conn: &Connection, event_id: &str) -> Result<Vec<AssignmentRec
 pub(crate) fn title_open_in(conn: &Connection, event_id: &str) -> Result<bool, EngineError> {
     let event = EventRepo::get(conn, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    // The album is out: a name typed now could never be saved.
+    if matches!(
+        event.state,
+        swap_core::EventState::Reveal | swap_core::EventState::Archived
+    ) {
+        return Ok(false);
+    }
     if super::parse_settings(&event)?.mode != Mode::Queue {
         return Ok(true);
     }

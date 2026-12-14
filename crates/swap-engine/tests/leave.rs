@@ -596,7 +596,7 @@ fn a_restore_needs_the_persons_consent() {
     assert_eq!(answers.len(), 1, "one decline answer");
     assert!(matches!(
         PendingDelivery::decode(&answers[0].payload).unwrap(),
-        PendingDelivery::RestoreAnswer { content, .. } if content.contains("The host declined")
+        PendingDelivery::RestoreAnswer { content, .. } if content.contains("You stay out of the event")
     ));
     assert!(matches!(
         answer_restore(&fixture.db, EVENT, &leaver, true, T4 + 4),

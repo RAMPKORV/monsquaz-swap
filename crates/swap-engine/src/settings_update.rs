@@ -469,9 +469,16 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
     );
     values.insert(
         "auto_skip",
-        settings
-            .auto_skip_grace_hours
-            .map_or_else(|| "Off".to_string(), |hours| format!("{hours} hours")),
+        settings.auto_skip_grace_hours.map_or_else(
+            || "Off".to_string(),
+            |hours| {
+                if hours == 1 {
+                    "1 hour".to_string()
+                } else {
+                    format!("{hours} hours")
+                }
+            },
+        ),
     );
     values.insert("fill_in_window", hours(settings.fill_in_window_secs));
     values.insert(

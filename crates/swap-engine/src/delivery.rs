@@ -1305,7 +1305,8 @@ pub fn fill_in_welcome(
     };
     let cap_line = match maximum {
         Some(maximum) if queue_follows => format!(
-            "You can claim up to {maximum} tracks now. That follows the number of tracks in the queue."
+            "You can claim up to {maximum} track{} now. That follows the number of tracks in the queue.",
+            if maximum == 1 { "" } else { "s" }
         ),
         Some(maximum) => crate::delivery::change_limit_line(maximum, false, false),
         None if queue_follows => {
@@ -1589,9 +1590,7 @@ pub fn receipt_content(
     // time that the resume will move.
     if paused {
         return match due_at {
-            Some(due) => format!(
-                "{got} The edit deadline is fixed at <t:{due}:f>. You can send a newer file before then while the track waits."
-            ),
+            Some(due) => format!("{got} The edit deadline is fixed at <t:{due}:f>."),
             None => got,
         };
     }

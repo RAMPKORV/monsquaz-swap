@@ -2276,7 +2276,9 @@ impl InboundService {
         let named_cap = if settings.mode == crate::settings::Mode::Queue {
             maximum
         } else {
-            Some(max_handoffs)
+            // A saved cap above the current plan is not a number the event
+            // can use: the picker offers the maximum.
+            Some(max_handoffs.min(maximum.unwrap_or(max_handoffs)))
         };
         // The range decides whether a change is possible, not the saved
         // value: a saved minimum still has every larger cap to pick.
@@ -2291,7 +2293,8 @@ impl InboundService {
             && settings.queue_claims_per_participant.is_none();
         let cap = match named_cap {
             Some(cap) if queue_derived => format!(
-                "You can claim up to {cap} tracks now. That follows the number of tracks in the event."
+                "You can claim up to {cap} track{} now. That follows the number of tracks in the event.",
+                if cap == 1 { "" } else { "s" }
             ),
             Some(cap) => crate::delivery::change_limit_line(cap, can_change, can_change),
             None => "The host can set a cap on the tracks you claim. Until then, it follows the tracks in the event.".to_string(),
@@ -3845,7 +3848,7 @@ impl InboundService {
                     .len();
                 crate::preferences::queue_claim_cap(&settings, tracks).unwrap_or(stored)
             } else {
-                stored
+                stored.min(crate::preferences::maximum_tracks(&settings))
             }
         };
         // The seed phase has no plan. The one screen a person can ask must

@@ -991,8 +991,8 @@ fn a_submission_during_a_pause_is_on_time() {
     );
     assert!(receipt.contains("fixed"), "{receipt}");
     assert!(
-        receipt.contains("before then while the track waits"),
-        "the receipt names the deadline condition: {receipt}"
+        !receipt.contains("newer file"),
+        "the receipt promises no retry after the fixed deadline: {receipt}"
     );
     assert!(!receipt.contains("moves with the resume"), "{receipt}");
     // Resume: the submitted turn keeps its fixed deadline, and a newer file

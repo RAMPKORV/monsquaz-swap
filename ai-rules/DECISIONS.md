@@ -1283,3 +1283,83 @@ entry has no link.
 **Decision:** The warnings link prevents the hash jump, focuses the warnings heading without scrolling, and scrolls only the content pane.
 
 **Consequences:** The sidebar and top bar stay fixed. Keyboard focus still moves to the warnings heading.
+
+## D-143 — Deadline fields offer hour chips
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** Every deadline change is typed as a date-time string. A host usually nudges a deadline by hours, not by days, because a round is about one day.
+
+**Decision:** A deadline field can show +1 h, +6 h, and +12 h chips beside the text field. A chip adds its hours to the parsed value and writes the one text format. The seed deadline, the round deadline, and the seed extension offer the chips.
+
+**Consequences:** The host adjusts a deadline with one click and can still type any value. No day or week chip is offered because it would double a one-day round.
+
+## D-144 — The lock toast carries the next step
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** After Lock schedule the host stayed on the planner while Open Round 2 lived only on Mission control.
+
+**Decision:** The lock confirmation keeps its two decisions, and its success toast carries a Go to Mission control action.
+
+**Consequences:** The host reaches the next step in one click without merging two decisions.
+
+## D-145 — Status carries the current limit and the stage
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** A person pressing Change limit saw only the allowed range, and /swap status before the first step opened read like a running event.
+
+**Decision:** The status first line says how many tracks the person can edit now. The limit picker repeats the current number. Before the first step opens, status says Round 1 has not started (or joining has not opened) with the same words as the join answer. Help names /swap status, /swap pause, /swap resume, and /swap leave.
+
+**Consequences:** A known value is shown where it changes, and a draft event never reads as running.
+
+## D-146 — Participant copy tells the truth about who can see what
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** A participant review found 'Nobody sees who made what until the reveal', which is false because the host sees the mapping, and a DM hint that pointed to a guild-only command.
+
+**Decision:** The about line says other participants do not see who made what until the reveal. The join rules say the name stays secret from other participants. The DM text hint names sending a file or a card button, never /swap help. The offer explanation ends at the track going to someone else. A skip answers the interaction once and leaves the detail to the DM receipt.
+
+**Consequences:** No participant copy implies perfect anonymity or points to a command that cannot run in the chat.
+
+## D-147 — The reveal closes with a thank-you
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** The reveal post and DM reported the album but said nothing to the people who made it.
+
+**Decision:** The reveal channel post and the reveal DM end with 'Thank you for making something none of us could have made alone.'
+
+**Consequences:** The reveal reads as a closing moment, not only a report.
+
+## D-148 — The join and pack copy names the tracker and the link tip once
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** A join with a starter pack read OpenMPT three times and repeated the 'send a link' tip in two messages.
+
+**Decision:** The tracker line is 'Use a tracker such as OpenMPT (free, openmpt.org).' The join DM leaves out the link tip when the starter pack message carries it.
+
+**Consequences:** Each message names the tool and the tip once. A join without a pack keeps both.
+
+## D-149 — The setup files block states facts only
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** The Setup advanced block had a 'Starter pack and files' heading and a paragraph that sent the host to Mission control, where the pack upload lives.
+
+**Decision:** The block has no heading and no pack-upload pointer. It keeps the default formats, the scrub fact, the size limit, and the link-download privacy note.
+
+**Consequences:** Setup never looks like the place to upload a pack, and the privacy note keeps its one home.
+
+## D-150 — The pause confirmation matches its control
+
+**Status:** accepted. **Decided by:** agent.
+
+**Context:** The card said Pause offers while the confirmation button said Pause. A pause is reversible but gives up planned turns.
+
+**Decision:** The confirmation keeps the danger style and its button says Pause offers.
+
+**Consequences:** The label matches the control the person pressed, and the style still states the cost.

@@ -247,7 +247,7 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({ p
   await page.reload();
   await shot(page, dir, 25, "late-seed-arrived");
   await read(page, "late seed");
-  const lateRow = page.getByRole("button", { name: /Open: .*late seed/i });
+  const lateRow = page.getByRole("button", { name: /(Open|Needs your decision): .*late seed/i });
   if (await lateRow.count()) {
     await lateRow.first().click();
   }
@@ -309,7 +309,7 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({ p
   await read(page, "reveal publish blocked");
   // Handle a late seed if one still waits.
   await page.getByRole("button", { name: "Mission control", exact: true }).click();
-  const lateAgain = page.getByRole("button", { name: /Open: .*late seed/i });
+  const lateAgain = page.getByRole("button", { name: /(Open|Needs your decision): .*late seed/i });
   if (await lateAgain.count()) {
     await lateAgain.first().click();
     await shot(page, dir, 35, "late-seed-before-decline");

@@ -379,7 +379,7 @@ async fn help_and_step_in_use_participant_words() {
     );
     assert!(help.contains("its card stays in this chat"), "{help}");
     assert!(
-        help.contains("Extend, Pause offers, Leave, Skip, Title, and Step in"),
+        help.contains("Extend, Pause offers, Leave event, Skip, Name the track, and Step in"),
         "{help}"
     );
     assert!(help.contains("/swap status"), "{help}");
@@ -404,7 +404,7 @@ async fn the_offer_explains_itself_in_a_private_answer() {
     let reply = last_reply(&discord);
     assert_eq!(
         reply.content,
-        "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends, the track goes to someone else, and you are asked later for extra editors."
+        "Claim it and the file arrives. Edit it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends and the track goes to someone else."
     );
     assert_eq!(discord.sent_dms().len(), before, "the answer stays private");
 }
@@ -483,7 +483,7 @@ async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
             "Pause offers",
             "Skip",
             "Leave event",
-            "Title",
+            "Name the track",
             "Step in"
         ]
     );
@@ -525,7 +525,7 @@ async fn a_claim_sends_a_track_card_with_every_control() {
             "Pause offers",
             "Skip",
             "Leave event",
-            "Title",
+            "Name the track",
             "Step in"
         ]
     );
@@ -1595,7 +1595,7 @@ async fn the_join_asks_nothing_and_offers_one_limit_change() {
     );
     assert!(
         join.content.contains(
-            "You will edit up to 4 tracks. Open /swap status to change that until Round 1 closes.",
+            "You will edit up to 4 tracks. Press Change limit to change that until Round 1 closes.",
         ),
         "{}",
         join.content
@@ -1710,7 +1710,7 @@ async fn the_join_names_the_same_bounds_as_the_picker() {
         let join = last_dm_message(&discord, "user-09");
         assert!(
             join.content.contains(
-                "You will edit up to 12 tracks. Open /swap status to change that until Round 1 closes."
+                "You will edit up to 12 tracks. Press Change limit to change that until Round 1 closes."
             ),
             "{}",
             join.content
@@ -1998,7 +1998,7 @@ async fn a_bad_limit_shows_one_validation_message() {
     let answer = last_answer(&discord);
     assert_eq!(
         answer.content,
-        "Pick a whole number from 1 to 4.\n\nSend one track file in this chat when you are ready. How many tracks will you edit? Pick a number from 1 to 4."
+        "Pick a whole number from 1 to 4.\n\nSend one track file in this chat when you are ready. You now edit up to 4 tracks. How many tracks will you edit? Pick a number from 1 to 4."
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 4);
 }
@@ -2388,7 +2388,7 @@ async fn an_old_limit_button_does_nothing_after_close() {
         let answer = last_answer(&discord);
         assert_eq!(
             answer.content,
-            "Signups are closed, so your claim cap stays as it is."
+            "Joining is closed, so your track limit stays as it is."
         );
         assert!(answer.buttons.is_empty());
     }
@@ -2487,7 +2487,7 @@ async fn the_pause_button_asks_first_and_errors_read_plain() {
     let ask = discord.ephemeral_replies().last().unwrap().reply.clone();
     assert!(ask.content.starts_with("Pause offers?"), "{}", ask.content);
     assert!(ask.content.contains("give up"), "{}", ask.content);
-    assert_eq!(labels(&ask.buttons), ["Pause", "Keep offers coming"]);
+    assert_eq!(labels(&ask.buttons), ["Pause offers", "Keep offers coming"]);
     assert_eq!(readiness(&db), before, "one tap changes nothing");
 
     press(&service, &user_id, &ask.buttons[0].custom_id).await;

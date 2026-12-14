@@ -84,6 +84,71 @@ describe("the album scrolls when it overflows", () => {
   });
 });
 
+describe("album marks", () => {
+  // TODO(scenario): map "The album marks the track a publish blocker names" after approval.
+  it("marks the track that a publish blocker names", () => {
+    const album = [track(1), track(2)];
+    render(
+      <RevealView
+        data={{
+          ...packageWith(album),
+          publishBlockers: [
+            {
+              message: "Ari's track still needs a turn.",
+              trackCode: album[1]!.trackCode,
+              roundNo: 2,
+            },
+          ],
+        }}
+        streamSafe={false}
+        onStreamSafeChange={() => undefined}
+        onSetTitle={vi.fn().mockResolvedValue(undefined)}
+        onAddComment={vi.fn().mockResolvedValue(undefined)}
+        onRedact={vi.fn().mockResolvedValue(undefined)}
+        onPublish={vi.fn().mockResolvedValue({ published: true, blocked: [] })}
+        onAction={() => undefined}
+        onExport={vi.fn().mockResolvedValue(undefined)}
+        onGoToMission={() => undefined}
+      />,
+    );
+    const list = screen.getByRole("navigation", { name: "Album order" });
+    const rows = within(list).getAllByRole("button");
+    expect(within(rows[0]!).getByText("Ready")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("Blocked")).toBeInTheDocument();
+  });
+});
+
+describe("blocker counts", () => {
+  it("counts a blocker with no track in the turn total", () => {
+    render(
+      <RevealView
+        data={{
+          ...packageWith([track(1)]),
+          publishBlockers: [
+            {
+              message: "Round 2 has not opened yet.",
+              trackCode: null,
+              roundNo: null,
+            },
+          ],
+        }}
+        streamSafe={false}
+        onStreamSafeChange={() => undefined}
+        onSetTitle={vi.fn().mockResolvedValue(undefined)}
+        onAddComment={vi.fn().mockResolvedValue(undefined)}
+        onRedact={vi.fn().mockResolvedValue(undefined)}
+        onPublish={vi.fn().mockResolvedValue({ published: true, blocked: [] })}
+        onAction={() => undefined}
+        onExport={vi.fn().mockResolvedValue(undefined)}
+        onGoToMission={() => undefined}
+      />,
+    );
+    const card = screen.getByRole("heading", { name: "Turns to resolve" }).closest("section")!;
+    expect(within(card).getByText("1 turn")).toBeInTheDocument();
+    expect(within(card).getByText(/Round 2 has not opened yet\./)).toBeInTheDocument();
+  });
+});
+
 describe("album keyboard", () => {
   it("keeps one tab stop and moves between tracks with the arrow keys", () => {
     const album = Array.from({ length: 20 }, (_, index) => track(index + 1));

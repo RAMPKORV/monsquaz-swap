@@ -102,7 +102,7 @@ describe("Hide names tells the truth on every host screen", () => {
     );
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     expect(main.textContent ?? "").toContain(
-      "Names are hidden for screen sharing. The app says “a track”.",
+      "Seed owner names are hidden for screen sharing. The app says “a track”.",
     );
     expect(main.textContent ?? "").not.toContain("You can see who made what.");
   });
@@ -349,11 +349,18 @@ describe("the pack review after the start", () => {
     await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
     const packRow = screen.getByText("Pack review").closest("li");
     if (packRow) {
-      fireEvent.click(within(packRow as HTMLElement).getByRole("button", { name: /Open:/ }));
+      fireEvent.click(
+        within(packRow as HTMLElement).getByRole("button", {
+          name: /^(Open|Needs your decision):/,
+        }),
+      );
     }
     expect(
-      (await screen.findAllByText("The queue has started. Keep the seed or remove the person."))
-        .length,
+      (
+        await screen.findAllByText(
+          "The queue has started. Keep the seed, or remove them from the swap.",
+        )
+      ).length,
     ).toBeGreaterThan(0);
     const main = document.querySelector<HTMLElement>("main")!;
     expect(main.textContent ?? "").not.toContain("Reopen joining before you ask for a new seed.");

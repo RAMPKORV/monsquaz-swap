@@ -17,8 +17,8 @@ use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use swap_core::{AssignmentStatus, EventState, Membership, RoundKind, RoundStatus};
 use swap_db::{
-    AssignmentRecord, AssignmentRepo, Db, EventRepo, FileRecord, FileRepo, ParticipantRepo,
-    PlanRepo, RoundRepo, TrackRepo,
+    AssignmentRecord, AssignmentRepo, Db, EventRepo, FileRecord, FileRepo, HiddenCreditRepo,
+    ParticipantRepo, PlanRepo, RoundRepo, TrackRepo,
 };
 use swap_files::BlobStore;
 
@@ -853,13 +853,17 @@ pub fn keepsakes(
     }
     // Titles and names only leave the database after the reveal. Before it,
     // the package must stand alone without help from the reveal package.
+    // D-141: a hidden credit is not a name, so its track is untitled.
+    let hidden_credits = HiddenCreditRepo::list_for_event(db.conn(), event_id)?;
     let labels: HashMap<String, String> = tracks
         .iter()
         .map(|track| {
-            (
-                track.code.clone(),
-                crate::copy::track_label(db.conn(), event_id, &track.code),
-            )
+            let label = if hidden_credits.iter().any(|id| id == &track.owner_id) {
+                "Untitled track".to_string()
+            } else {
+                crate::copy::track_label(db.conn(), event_id, &track.code)
+            };
+            (track.code.clone(), label)
         })
         .collect();
     let credits = if revealed {

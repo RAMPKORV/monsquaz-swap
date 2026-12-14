@@ -394,7 +394,7 @@ mod tests {
 
     #[test]
     fn the_starter_pack_copy_passes() {
-        let text = "Starter pack pack.zip. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as .it.\n3. Send that one file here before <t:1764412800:f>.";
+        let text = "Starter pack pack.zip. Use a tracker such as OpenMPT (free, openmpt.org). A tracker is a music app that edits these files.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as .it.\n3. Send that one file here before <t:1764412800:f>.";
         assert_eq!(participant_copy_defects(text), Vec::<&str>::new());
     }
 

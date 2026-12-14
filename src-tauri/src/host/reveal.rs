@@ -452,14 +452,15 @@ pub(super) fn publish_blockers(
     // host stopped the queue. After a stop the engine names only the turns
     // that are still open, so the page is blocked exactly while they exist.
     if *mode == Mode::Queue {
-        let tracks = swap_engine::queue_tracks_out(db, event_id, now_secs())
+        let tracks = swap_engine::queue_tracks_out_detail(db, event_id, now_secs())
             .map_err(|error| error.to_string())?;
         return Ok(tracks
             .into_iter()
             .map(|track| PublishBlockerDto {
-                message: format!("{track} still needs a turn."),
-                track_code: None,
-                round_no: None,
+                message: format!("{} still needs a turn.", track.label),
+                track_code: Some(track.code),
+                // R1 is the seed round, as on every host turn card.
+                round_no: track.round.map(|round| round + 2),
             })
             .collect());
     }
@@ -803,7 +804,10 @@ mod tests {
         for blocker in &blockers {
             assert!(blocker.message.contains("'s track"), "{}", blocker.message);
             assert!(blocker.message.ends_with('.'));
-            assert!(blocker.track_code.is_none());
+            assert!(
+                blocker.track_code.is_some(),
+                "the album marks the track it waits on: {blocker:?}"
+            );
         }
         drop(db);
         fs::remove_dir_all(directory).unwrap();
@@ -853,7 +857,11 @@ mod tests {
         for blocker in &blockers {
             assert!(blocker.message.contains("'s track"), "{}", blocker.message);
             assert!(blocker.message.ends_with("still needs a turn."));
-            assert!(blocker.track_code.is_none());
+            assert!(
+                blocker.track_code.is_some(),
+                "a stopped queue names its track: {blocker:?}"
+            );
+            assert!(blocker.round_no.is_some(), "and its turn: {blocker:?}");
         }
 
         // No open turn is left, so the stopped queue is done and the reveal

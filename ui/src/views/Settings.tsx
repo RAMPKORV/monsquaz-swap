@@ -37,6 +37,7 @@ export function SettingsView({
   onDiscard,
   onTestNotification,
   onRestored,
+  onNotice,
   onReconnected,
   onBotStopped,
   onBotLock,
@@ -58,6 +59,8 @@ export function SettingsView({
   onDiscard: () => void;
   onTestNotification: () => void;
   onRestored: () => void;
+  /** A one-line shell notice that survives the reload after an action. */
+  onNotice?: (text: string) => void;
   /** The saved connection started the gateway again. */
   onReconnected?: (next: HostSettings) => void;
   onBotStopped: () => void;
@@ -124,6 +127,10 @@ export function SettingsView({
       });
       setDeleteOpen(false);
       setDeleteWarning(result.warning);
+      // The reload unmounts this view, so the shell carries the warning.
+      if (result.warning) {
+        onNotice?.(result.warning);
+      }
       onRestored();
     } catch (error) {
       setDeleteProblem(describeHostError(error).message);
@@ -176,16 +183,7 @@ export function SettingsView({
           title="Settings"
           description="Bot, channels, defaults, and backups."
           actions={
-            dirty ? (
-              <div className="settings-header-actions">
-                <Button variant="secondary" onClick={onDiscard}>
-                  Discard changes
-                </Button>
-                <Button variant="primary" type="submit" icon="check">
-                  Save changes
-                </Button>
-              </div>
-            ) : (
+            dirty ? undefined : (
               <Button
                 variant={settings.botConfigured ? "secondary" : "primary"}
                 icon="bot"
@@ -218,6 +216,19 @@ export function SettingsView({
           }
         />
 
+        {dirty ? (
+          // The page is long: the one Save stays in view while the host
+          // scrolls to a toggle at the bottom.
+          <div className="settings-save-bar" role="group" aria-label="Unsaved changes">
+            <span>Changes are not saved</span>
+            <Button variant="secondary" onClick={onDiscard}>
+              Discard changes
+            </Button>
+            <Button variant="primary" type="submit" icon="check">
+              Save changes
+            </Button>
+          </div>
+        ) : null}
         <p className={`save-state ${dirty ? "save-state--warn" : ""}`} role="status">
           <Icon name={dirty ? "alert" : "check"} size={16} />
           {dirty

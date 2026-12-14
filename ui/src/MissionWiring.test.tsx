@@ -117,7 +117,9 @@ describe("starter pack review (MSW-124)", () => {
     })[0]!;
     expect(resend).toBeDisabled();
     // The schedule has started, so round one cannot reopen from this screen.
-    expect(card).toHaveTextContent("The schedule has started. Keep the seed or remove the person.");
+    expect(card).toHaveTextContent(
+      "The schedule has started. Keep the seed, or remove them from the swap.",
+    );
   });
 
   it("asks for a resend before Round 1 closes and states what the person gets", async () => {
@@ -148,7 +150,9 @@ describe("the What needs you index (MSW-162)", () => {
     expect(rows.length).toBeGreaterThan(0);
     // The deadline is more urgent than the extension, so it owns the card.
     expect(screen.getByRole("region", { name: /missed the deadline/ })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^Open: / }).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole("button", { name: /^(Open|Needs your decision): / }).length,
+    ).toBeGreaterThan(0);
   });
 
   it("says so in one line when nothing is open", async () => {

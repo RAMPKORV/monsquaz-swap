@@ -509,7 +509,7 @@ pub fn add_seeded_person_as(
     let can_change = crate::preferences::picks_tracks(&settings)
         && request.max_handoffs > crate::preferences::minimum_tracks(&settings);
     let cap = if crate::preferences::picks_tracks(&settings) {
-        crate::delivery::change_limit_line(request.max_handoffs, can_change)
+        crate::delivery::change_limit_line(request.max_handoffs, can_change, false)
     } else {
         "The host sets how many tracks you claim. A claim is one track you take when it is offered."
             .to_string()
@@ -961,7 +961,7 @@ pub fn join_with_seed_from(
         "The host sets how many tracks you claim. A claim is one track you take when it is offered."
             .to_string()
     } else {
-        crate::delivery::change_limit_line(request.max_handoffs, can_change)
+        crate::delivery::change_limit_line(request.max_handoffs, can_change, false)
     };
     // D-126: a receipt sent during a pause names the deadline as the person
     // will see it after the resume, not the raw stored time.
@@ -973,7 +973,7 @@ pub fn join_with_seed_from(
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
         content: format!(
-            "{} If your name is in the file, send a fixed file{replace_due}. A new file replaces the old one.\n{}\n{cap}\n{}",
+            "{} If your name is in the file, remove it and send the file again{replace_due}. A new file replaces the old one.\n{}\n{cap}\n{}",
             crate::copy::seed_in(request.filename),
             crate::copy::what_happens_next(settings.mode == crate::settings::Mode::Queue),
             crate::copy::join_rules(open_schedule)
@@ -1233,7 +1233,7 @@ pub fn accept_late_seed_as(
         "The host sets how many tracks you claim. A claim is one track you take when it is offered."
             .to_string()
     } else {
-        crate::delivery::change_limit_line(max, can_change)
+        crate::delivery::change_limit_line(max, can_change, false)
     };
     let rules = crate::copy::join_rules(settings.schedule_visibility.as_deref() == Some("Open"));
     enqueue_effect(

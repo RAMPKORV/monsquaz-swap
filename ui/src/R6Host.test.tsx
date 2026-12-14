@@ -159,7 +159,9 @@ describe("names and copy on person rows", () => {
     if (packRows.length > 0) {
       expect(packRows[0]!.textContent ?? "").toContain("2 people");
       expect(packRows[0]!.textContent ?? "").not.toMatch(/A person, A person/);
-      fireEvent.click(within(packRows[0]!).getByRole("button", { name: /Open:/ }));
+      fireEvent.click(
+        within(packRows[0]!).getByRole("button", { name: /^(Open|Needs your decision):/ }),
+      );
     } else {
       // The pack review owns the next-call card, so its per-person rows show
       // without opening a row.

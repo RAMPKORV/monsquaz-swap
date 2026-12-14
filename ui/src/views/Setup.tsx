@@ -668,6 +668,7 @@ export function SetupView({
             people={data.event?.participants ?? null}
             tracks={data.event?.tracks ?? null}
             maxMib={data.maxFileMib}
+            formats={data.formats}
             lock={lock}
             advancedOpen={advancedOpen}
             onAdvancedToggle={setAdvancedOpen}
@@ -1579,6 +1580,7 @@ function CreateStartStep({
   people,
   tracks,
   maxMib,
+  formats,
   lock,
   advancedOpen,
   onAdvancedToggle,
@@ -1594,6 +1596,7 @@ function CreateStartStep({
   people: number | null;
   tracks: number | null;
   maxMib: number;
+  formats: string[];
   lock?: SetupLock;
   advancedOpen: boolean;
   onAdvancedToggle: (open: boolean) => void;
@@ -1652,8 +1655,7 @@ function CreateStartStep({
             lock={lock}
             onReminderChange={onReminderChange}
           />
-          <h3>Starter pack and files</h3>
-          <FilesStep maxMib={maxMib} mode={draft.mode} />
+          <FilesStep maxMib={maxMib} mode={draft.mode} formats={formats} />
           <h3>Groups</h3>
           {draft.mode === "Queue" ? (
             <p className="field-help">
@@ -1671,19 +1673,30 @@ function CreateStartStep({
   );
 }
 
-function FilesStep({ maxMib, mode }: { maxMib: number; mode: EventDraft["mode"] }) {
+function FilesStep({
+  maxMib,
+  mode,
+  formats,
+}: {
+  maxMib: number;
+  mode: EventDraft["mode"];
+  formats: string[];
+}) {
+  const fromPack =
+    formats.length !== DEFAULT_FORMATS.length ||
+    formats.some((item) => !DEFAULT_FORMATS.includes(item));
   return (
     <div className="wizard-grid">
-      {/* D-117: pack or no pack. An upload on mission control means a pack;
-          no upload means none, and Round 1 never waits for one. */}
+      {/* D-117: pack or no pack. The upload is on Mission control. */}
       <p className="field-help" id="pack-help">
         {mode === "Queue"
-          ? "A starter pack is optional. Upload one on mission control before you open joining, or skip it and people start from nothing."
-          : "A starter pack is optional. Upload one on mission control before Round 1 opens, or skip it and people start from nothing."}{" "}
+          ? "A starter pack is optional. Upload one on Mission control before you open joining, or skip it and people start from nothing."
+          : "A starter pack is optional. Upload one on Mission control before Round 1 opens, or skip it and people start from nothing."}{" "}
         The bot posts it in the announcement channel so anyone can download it.
       </p>
       <p className="field-help">
-        The app takes the default formats: {DEFAULT_FORMATS.map((item) => `.${item}`).join(", ")}.
+        {fromPack ? "The starter pack sets the formats" : "The app takes the default formats"}:{" "}
+        {formats.map((item) => `.${item}`).join(", ")}.
       </p>
 
       <div className="fact-row">
@@ -2048,8 +2061,14 @@ function ReadinessCheck({
           <ReadinessItem
             state="note"
             label="Joining"
-            value={earlySignupLine({ ...event, mode: draft.mode })}
-            action="Post the join message"
+            value={
+              botReady && channelsReady
+                ? earlySignupLine({ ...event, mode: draft.mode })
+                : `${earlySignupLine({ ...event, mode: draft.mode })} Post the join message after the bot and channels are ready.`
+            }
+            // The Draft card on mission control owns the post action. It is
+            // there only when the bot can post, so the link is too.
+            action={botReady && channelsReady ? "Post the join message" : undefined}
             onAction={onAction}
           />
         ) : null}

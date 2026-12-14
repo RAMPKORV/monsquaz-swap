@@ -99,7 +99,8 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({ page
   await expect(page.getByRole("heading", { name: "Assignment matrix" })).toBeVisible();
   await page.getByRole("button", { name: "Lock schedule", exact: true }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Lock schedule" }).click();
-  await page.getByRole("button", { name: /^Mission control/ }).click();
+  // The lock toast carries the next step, so the host does not hunt for it.
+  await page.locator(".toast").getByRole("button", { name: "Go to Mission control" }).click();
   await expect(page.getByRole("button", { name: "Open Round 2" })).toBeVisible();
 
   // Round 2: five people work, one skips, and one fill-in rescues the track.

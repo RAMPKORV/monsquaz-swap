@@ -176,6 +176,71 @@ describe("buildQueue", () => {
     expect(onLateSeed).toHaveBeenCalledWith(refused[0], false);
   });
 
+  it("numbers masked late-seed and hole rows so each is distinct", () => {
+    const base = mission([]);
+    const late = (id: string, code: string, at: number) => ({
+      id,
+      displayName: `Person ${id}`,
+      trackCode: code,
+      createdAt: at,
+      feasibility: {
+        allowed: true,
+        reasonCode: null,
+        reason: null,
+        claimCap: null,
+        lateJoinerQuota: null,
+        trackMinEditors: null,
+      },
+    });
+    const queueMission: MissionControl = {
+      ...base,
+      event: { ...base.event!, mode: "Queue" },
+      lateSeeds: [late("1", "SA", 1), late("2", "SB", 2)],
+      holes: [
+        {
+          roundNo: 3,
+          trackCode: "T1",
+          participantId: "p1",
+          displayName: "Ana",
+          reason: "left",
+        },
+        {
+          roundNo: 3,
+          trackCode: "T2",
+          participantId: "p2",
+          displayName: "Bo",
+          reason: "left",
+        },
+      ],
+      rounds: [
+        {
+          round: 3,
+          kind: "exchange",
+          state: "current",
+          deadlineAt: 0,
+          cells: ["gap", "gap"],
+          trackCodes: ["T1", "T2"],
+        },
+      ],
+    } as MissionControl;
+    const items = buildQueue(queueMission, botOk, {
+      names: {
+        owners: {},
+        people: ["Person 1", "Person 2", "Ana", "Bo"],
+        hidden: true,
+      },
+    });
+    const seeds = items.filter((item) => item.kind === "Late seed");
+    expect(seeds.map((item) => item.title)).toEqual([
+      "A person sent a late seed (1 of 2)",
+      "A person sent a late seed (2 of 2)",
+    ]);
+    const holes = items.filter((item) => item.kind === "Fill-in");
+    expect(holes).toHaveLength(2);
+    expect(holes[0]!.summary).toContain("(1 of 2)");
+    expect(holes[1]!.summary).toContain("(2 of 2)");
+  });
+
   // R5 S3: rounds mode has no queue. A late seed joins the event.
   // scenario: A rounds late seed joins the event
   it("sends a rounds late seed to the event, not to the queue", () => {
@@ -411,7 +476,11 @@ describe("buildQueue", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve 6 hours" }));
     expect(onDecision).toHaveBeenCalledWith(items[0], "approve");
     // The answered card closes. A second action is a deliberate new open.
-    fireEvent.click(screen.getByRole("button", { name: /Open: Tove asks for 6 more hours/ }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^(Open|Needs your decision): Tove asks for 6 more hours/,
+      }),
+    );
     const refuse = screen.getByRole("button", { name: "Refuse" });
     // Refuse keeps the deadline, so it is not a destructive action.
     expect(refuse).toHaveClass("button--secondary");
@@ -596,7 +665,9 @@ describe("restore decisions", () => {
       expect.objectContaining({ id: "restore:u1" }),
       "restore",
     );
-    fireEvent.click(screen.getByRole("button", { name: /Open: Mira asked to come back/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^(Open|Needs your decision): Mira asked to come back/ }),
+    );
     fireEvent.click(
       within(screen.getByRole("region", { name: "Mira asked to come back" })).getByRole("button", {
         name: "Decline",

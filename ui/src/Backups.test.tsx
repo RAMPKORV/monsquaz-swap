@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import packageInfo from "../package.json";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -111,7 +112,7 @@ const preview: RestorePreview = {
   id: "backup-daily",
   kind: "daily",
   createdAt: T0,
-  appVersion: "0.1.1",
+  appVersion: packageInfo.version,
   files: 31,
   events: [{ name: "Night Shift Vol. 2", state: "active" }],
   staleness: "older",
@@ -1012,7 +1013,7 @@ describe("BackupCard", () => {
   it("blocks a backup made by a newer app version and offers no restore", async () => {
     vi.mocked(previewRestore).mockResolvedValue({
       ...preview,
-      appVersion: "0.2.0",
+      appVersion: "99.0.0",
     });
     renderCard();
     const dialog = await openRestoreList();
@@ -1024,6 +1025,23 @@ describe("BackupCard", () => {
     // A blocked restore offers no action that cannot work.
     expect(within(dialog).queryByRole("button", { name: "Restore" })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Back" })).toBeInTheDocument();
+  });
+
+  it("restores a backup made by this app version", async () => {
+    vi.mocked(previewRestore).mockResolvedValue({
+      ...preview,
+      appVersion: packageInfo.version,
+    });
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    await waitFor(() =>
+      expect(document.getElementById("restore-preview-summary")).toHaveTextContent(
+        /^The check passed\./i,
+      ),
+    );
+    expect(within(dialog).queryByText(/cannot restore this backup/i)).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Restore" })).toBeInTheDocument();
   });
 
   it("says when a new machine adds data without replacing it", async () => {

@@ -116,9 +116,7 @@ describe("the queue publish gate (D-124)", () => {
     expect(dialog).toHaveTextContent("Publish stays off until the queue is done.");
     expect(within(dialog).getByText("Mira's track still needs a turn.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeDisabled();
-    expect(
-      within(dialog).getByRole("button", { name: "Open mission control" }),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Review the turns" })).toBeInTheDocument();
   });
 
   // scenario: Hide names masks the Publish dialog blockers

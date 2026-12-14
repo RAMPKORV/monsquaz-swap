@@ -3,8 +3,8 @@
 use std::io::Read;
 
 use swap_db::{
-    AssignmentRepo, Db, EventRepo, FileRepo, PackRecord, PackRepo, ParticipantRepo, RoundRepo,
-    TrackRepo,
+    AssignmentRepo, Db, EventRepo, FileRepo, HiddenCreditRepo, PackRecord, PackRepo,
+    ParticipantRepo, RoundRepo, TrackRepo,
 };
 use swap_engine::exports::{ExportError, keepsakes};
 use swap_engine::{
@@ -463,6 +463,48 @@ fn the_keepsake_credits_names_after_the_reveal() {
             entry.name().unwrap()
         );
     }
+}
+
+#[test]
+fn a_hidden_credit_is_untitled_in_the_keepsake() {
+    let fixture = Fixture::new(
+        5,
+        EventSettings {
+            rounds: Some(2),
+            ..EventSettings::default()
+        },
+    );
+    fixture.schedule_and_start();
+    fixture.play_rounds(2);
+    reveal(&fixture.db, EVENT, T3 + 200).unwrap();
+    let track = TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap();
+    let owner = ParticipantRepo::get(fixture.db.conn(), EVENT, &track.owner_id)
+        .unwrap()
+        .unwrap();
+    HiddenCreditRepo::hide(fixture.db.conn(), EVENT, &track.owner_id, T3 + 250).unwrap();
+
+    let batch = keepsakes(&fixture.db, &fixture.store, EVENT, T3 + 300).unwrap();
+    let folder = batch
+        .folders
+        .iter()
+        .find(|folder| folder.tracks.contains(&track.code))
+        .unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(batch.zip)).unwrap();
+    let mut readme = String::new();
+    archive
+        .by_name(&format!("{}/README.md", folder.folder))
+        .unwrap()
+        .read_to_string(&mut readme)
+        .unwrap();
+    assert!(readme.contains("Untitled track"), "{readme}");
+    assert!(
+        !readme.contains(&format!("{}'s track", owner.display_name)),
+        "the keepsake hides a hidden owner: {readme}"
+    );
 }
 
 #[test]

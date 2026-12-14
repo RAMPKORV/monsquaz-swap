@@ -449,8 +449,9 @@ describe("App", () => {
     await screen.findByText("One nudge sent. It says what is due, when, and the one file to send.");
     // The row settles after the send; under a loaded suite the re-render can
     // land a tick after the toast, so wait for the settled state.
-    await waitFor(() =>
-      expect(within(priya).getByRole("button", { name: "Nudge" })).toBeDisabled(),
+    await waitFor(
+      () => expect(within(priya).getByRole("button", { name: "Nudge" })).toBeDisabled(),
+      { timeout: 5_000 },
     );
     expect(
       within(priya).getByText("You nudged this turn recently. One nudge for each turn."),
@@ -847,7 +848,9 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(
-      screen.getByRole("button", { name: /Open: No one is editing Sofía's track in Round 3/ }),
+      screen.getByRole("button", {
+        name: /^(Open|Needs your decision): No one is editing Sofía's track in Round 3/,
+      }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Appoint a fill-in" }));
     const dialog = await screen.findByRole("dialog", {
@@ -1059,7 +1062,7 @@ describe("App", () => {
     render(<App />);
     fireEvent.click(
       await screen.findByRole("button", {
-        name: /Open: Priya asked for 6 more hours/,
+        name: /^(Open|Needs your decision): Priya asked for 6 more hours/,
       }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "Approve 6 hours" }));
@@ -1168,7 +1171,9 @@ describe("App", () => {
     // The durable result is the heading. The confirmation is a toast that
     // expires after 5 s, so asserting it here failed whenever CI was slow
     // enough for the save to outlive it.
-    expect(await screen.findByRole("heading", { level: 2, name: "New Name" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "New Name" }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
   });
 
   it("clears the saved-title toast when the host opens setup", async () => {
@@ -1450,7 +1455,7 @@ describe("App", () => {
       matrix.compareDocumentPosition(warnings) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     // The header carries the count next to Locked.
-    expect(screen.getByText("2 warnings")).toBeInTheDocument();
+    expect(screen.getByText("1 warning · 1 note")).toBeInTheDocument();
     expect(screen.queryByText(/seen ledger/)).toBeNull();
     expect(screen.queryByText(/global pool/)).toBeNull();
     expect(screen.getByText("Phases 2–4 used tracks from every group")).toBeInTheDocument();
@@ -3458,6 +3463,9 @@ describe("toast lifecycle", () => {
 
   it("reads the tone from the message", () => {
     expect(toastTone("Could not save the title.")).toBe("error");
+    expect(
+      toastTone("Warning: The event is deleted. The app could not clear one local copy."),
+    ).toBe("warning");
     expect(toastTone("Resolve the claim cap in mission control.")).toBe("warning");
     expect(toastTone("Preview: this changes nothing here.")).toBe("info");
     expect(toastTone("Schedule saved as a new version.")).toBe("success");

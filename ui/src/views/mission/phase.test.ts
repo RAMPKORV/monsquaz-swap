@@ -114,6 +114,10 @@ describe("mission phase line", () => {
       "Joining deadline passed Fri 27 Nov · 09:00",
     );
     expect(joinCard(passed).meta).toBe("Joining deadline passed");
+    // A late seed is a decision, so the calm line never says nothing needs you.
+    expect(quietLine({ ...passed, lateSeedCount: 2 }, "Europe/Stockholm")).toBe(
+      "The joining deadline passed. 2 late seeds wait for you. Close joining when you are ready.",
+    );
     // After the start the old joining deadline is history: the header names the queue.
     const running = event({
       mode: "Queue",

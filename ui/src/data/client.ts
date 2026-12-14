@@ -1,3 +1,4 @@
+import packageInfo from "../../package.json";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { HOST_COMMENT_AUTHOR } from "../types";
 import { nowSecs, roundWords } from "../format";
@@ -2004,7 +2005,8 @@ export async function previewRestore(id: string): Promise<RestorePreview> {
       id,
       kind: backup?.kind ?? "daily",
       createdAt: backup?.createdAt ?? 0,
-      appVersion: new URLSearchParams(window.location.search).get("appVersion") ?? "0.1.1",
+      appVersion:
+        new URLSearchParams(window.location.search).get("appVersion") ?? packageInfo.version,
       files: 31,
       events: backup?.events ?? [],
       staleness:

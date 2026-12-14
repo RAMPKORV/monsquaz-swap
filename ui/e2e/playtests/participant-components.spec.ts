@@ -175,7 +175,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
     "Pause offers",
     "Skip",
     "Leave event",
-    "Title",
+    "Name the track",
     "Step in",
   ]);
   const before = (await dms(bridge, "jonas")).length;

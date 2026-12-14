@@ -82,7 +82,7 @@ test("the join, pack, and reminder copy a phone participant reads", async ({ pag
   expect(joinDm).not.toContain("How many tracks");
   expect(joinDm).not.toContain("lowest is");
   // The pack gives a phone the two facts it needs and keeps three steps.
-  expect(pack).toContain("Use a computer with a tracker (free: OpenMPT).");
+  expect(pack).toContain("Use a tracker such as OpenMPT (free, openmpt.org).");
   expect(pack).toContain("A tracker is a music app that edits these files.");
   expect(pack).toMatch(/\n1\. .+\n2\. .+\n3\. .+/);
   expect(pack).not.toContain("4.");

@@ -566,6 +566,9 @@ fn public_comment_author(
     }
 }
 
+/// The closing line of the reveal post and the reveal DM.
+pub const THANK_YOU: &str = "Thank you for making something none of us could have made alone.";
+
 fn reveal_messages(
     event_name: &str,
     tracks: &[TrackCredits],
@@ -668,6 +671,10 @@ fn reveal_messages(
         messages[last].push_str("\n\n");
         messages[last].push_str(note);
     }
+    if let Some(last) = messages.last_mut() {
+        last.push_str("\n\n");
+        last.push_str(THANK_YOU);
+    }
     let mut bounded = Vec::new();
     for message in messages {
         let chars: Vec<char> = message.chars().collect();
@@ -689,6 +696,18 @@ fn pass_label(mode: Mode, round: u32) -> Option<String> {
     match mode {
         Mode::Classic => Some(format!("R{}", round + 2)),
         Mode::Queue => None,
+    }
+}
+
+/// D-113/D-141: a track's title, or the owner's track. A hidden owner is no
+/// name, so the track reads "Untitled track".
+fn album_track_label(title: Option<&str>, seed_owner_name: &str) -> String {
+    match title {
+        Some(title) => title.to_string(),
+        None if seed_owner_name == crate::blocks::HIDDEN_CREDIT_NAME => {
+            "Untitled track".to_string()
+        }
+        None => crate::copy::possessive_track(seed_owner_name),
     }
 }
 
@@ -754,6 +773,10 @@ fn reveal_dm_content(
             let label = match &track.title {
                 Some(title) => safe_reveal_text(title).chars().take(80).collect::<String>(),
                 None if track.seed_owner == user_id => "Your track".to_string(),
+                // D-141: a hidden credit is not a person's name.
+                None if track.seed_owner_name == crate::blocks::HIDDEN_CREDIT_NAME => {
+                    "Untitled track".to_string()
+                }
                 None => crate::copy::possessive_track(
                     &safe_reveal_text(&track.seed_owner_name)
                         .chars()
@@ -787,6 +810,8 @@ fn reveal_dm_content(
         + "\n\nWhere your tracks went:\n".chars().count()
         + album_note.chars().count()
         + footer.chars().count()
+        + "\n\n".chars().count()
+        + THANK_YOU.chars().count()
         + more(total).chars().count()
         + 1;
     let mut keep = total;
@@ -807,6 +832,8 @@ fn reveal_dm_content(
     }
     content.push_str(&album_note);
     content.push_str(&footer);
+    content.push_str("\n\n");
+    content.push_str(THANK_YOU);
     content
 }
 
@@ -1027,10 +1054,7 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
         let bytes = store.read(&file.sha256)?;
         // D-113: the album is participant-facing, so it names a track by the
         // final editor's title or the owner's track, never by its code.
-        let label = track
-            .title
-            .clone()
-            .unwrap_or_else(|| crate::copy::possessive_track(&track.seed_owner_name));
+        let label = album_track_label(track.title.as_deref(), &track.seed_owner_name);
         let part = crate::copy::file_part(&label, "track");
         let name = format!("{:02}_{}.{}", track.position, part, version.extension);
         writer
@@ -1144,10 +1168,10 @@ fn reveal_cover(package: &RevealPackage) -> String {
     for track in &package.album {
         // D-113/D-125: the code stays internal, so an untitled track reads
         // as "<owner>'s track" on the cover, never as a code.
-        let title = match track.title.as_deref() {
-            Some(title) => escape_xml(title),
-            None => escape_xml(&crate::copy::possessive_track(&track.seed_owner_name)),
-        };
+        let title = escape_xml(&album_track_label(
+            track.title.as_deref(),
+            &track.seed_owner_name,
+        ));
         let editors = track
             .credits
             .iter()
@@ -1335,6 +1359,16 @@ mod reveal_tests {
     }
 
     #[test]
+    fn a_hidden_untitled_seed_is_not_named_in_the_reveal_dm() {
+        let mut track = skipped_track(0);
+        track.title = None;
+        track.seed_owner_name = crate::blocks::HIDDEN_CREDIT_NAME.to_string();
+        let content = reveal_dm_content("Reveal", "channel-1", &[track], "u2", None);
+        assert!(content.contains("• **Untitled track**"), "{content}");
+        assert!(!content.contains("**Removed participant"), "{content}");
+    }
+
+    #[test]
     fn a_reveal_dm_respects_the_discord_limit() {
         let tracks = (0..20)
             .map(|index| TrackCredits {
@@ -1467,10 +1501,15 @@ mod reveal_tests {
     fn the_default_reveal_post_counts_skips_without_names() {
         let post =
             |skips| reveal_messages("R", &[skipped_track(skips)], Mode::Classic, None).join("\n");
-        assert!(post(0).ends_with("Started by Seed · edited by R2 Editor"));
-        assert!(post(1).ends_with("Started by Seed · edited by R2 Editor · 1 skipped turn"));
+        let close = |text: &str| format!("{text}\n\n{THANK_YOU}");
+        assert!(post(0).ends_with(&close("Started by Seed · edited by R2 Editor")));
+        assert!(post(1).ends_with(&close(
+            "Started by Seed · edited by R2 Editor · 1 skipped turn"
+        )));
         let two = post(2);
-        assert!(two.ends_with("Started by Seed · edited by R2 Editor · 2 skipped turns"));
+        assert!(two.ends_with(&close(
+            "Started by Seed · edited by R2 Editor · 2 skipped turns"
+        )));
         assert!(!two.contains("Skipper"));
     }
 
@@ -1479,7 +1518,9 @@ mod reveal_tests {
     fn the_queue_reveal_post_lists_editors_in_order_without_a_batch() {
         let post = reveal_messages("R", &[skipped_track(0)], Mode::Queue, None).join("\n");
         assert!(
-            post.ends_with("Started by Seed · edited by Editor"),
+            post.ends_with(&format!(
+                "Started by Seed · edited by Editor\n\n{THANK_YOU}"
+            )),
             "{post}"
         );
         assert!(!post.contains("Batch"), "{post}");
@@ -1493,6 +1534,16 @@ mod reveal_tests {
         let post = reveal_messages("R", &[track], Mode::Classic, None).join("\n");
         assert!(post.contains("**Untitled · Seed's track**"), "{post}");
         assert!(!post.contains("'s seed"), "{post}");
+    }
+
+    #[test]
+    fn a_hidden_untitled_label_is_not_a_name() {
+        assert_eq!(
+            album_track_label(None, crate::blocks::HIDDEN_CREDIT_NAME),
+            "Untitled track"
+        );
+        assert_eq!(album_track_label(None, "Mira"), "Mira's track");
+        assert_eq!(album_track_label(Some("Low Tide"), "Mira"), "Low Tide");
     }
 
     #[test]

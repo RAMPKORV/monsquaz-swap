@@ -96,6 +96,9 @@ fn claim_for_participant(
             .unwrap_or(true);
         // D-113: no code in a participant message; the engine names the turn.
         let content = format!("{}: Due <t:{due}:f>", event.name);
+        let queue = serde_json::from_str::<swap_engine::EventSettings>(&event.settings_json)
+            .map(|settings| settings.mode == swap_engine::Mode::Queue)
+            .unwrap_or(false);
         let buttons = swap_engine::preferences::track_card_buttons(
             event_id,
             &assignment.id,
@@ -103,6 +106,7 @@ fn claim_for_participant(
             due,
             paused,
             can_extend,
+            queue,
         );
         swap_engine::delivery::proxy_track_card(
             db.conn(),

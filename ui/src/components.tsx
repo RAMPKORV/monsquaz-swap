@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from "r
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { reportProblem } from "./report";
-import { localZone, parseZonedField } from "./format";
+import { formatZonedField, localZone, parseZonedField } from "./format";
 import { assertAction } from "./contract/actions";
 
 type ButtonVariant = "primary" | "secondary" | "quiet" | "danger" | "warn";
@@ -655,6 +655,7 @@ export function ZonedDateTimeInput({
   describedBy,
   invalid = false,
   ariaLabel,
+  adjustHours,
 }: {
   id: string;
   /** The `data-field` id that names the provenance entry (MSW-141). */
@@ -665,6 +666,8 @@ export function ZonedDateTimeInput({
   describedBy?: string;
   invalid?: boolean;
   ariaLabel?: string;
+  /** Quick adjustments in hours, shown as chips under the field. */
+  adjustHours?: number[];
 }) {
   const [left, setLeft] = useState(false);
   const zoneName = zone || localZone();
@@ -673,6 +676,12 @@ export function ZonedDateTimeInput({
   const describe = [describedBy, `${id}-zone`, problem ? `${id}-format-error` : null]
     .filter(Boolean)
     .join(" ");
+  const adjust = (hours: number) => {
+    if (!result.ok) {
+      return;
+    }
+    onChange(formatZonedField(result.epoch + hours * 3_600, zoneName));
+  };
   return (
     <span className="zoned-input">
       <span className="zoned-input__row">
@@ -696,6 +705,15 @@ export function ZonedDateTimeInput({
           {zoneName}
         </span>
       </span>
+      {adjustHours && adjustHours.length > 0 && result.ok ? (
+        <span className="zoned-input__adjust">
+          {adjustHours.map((hours) => (
+            <button key={hours} type="button" className="chip" onClick={() => adjust(hours)}>
+              +{hours} h
+            </button>
+          ))}
+        </span>
+      ) : null}
       {problem ? (
         <span className="field-help field-help--danger" id={`${id}-format-error`} role="alert">
           {problem === "gap"

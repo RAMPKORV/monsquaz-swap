@@ -25,6 +25,10 @@
   white-space: nowrap;
 }
 
+.zoned-input__adjust {
+  @include mx.cluster(var(--space-1));
+}
+
 /* Narrow: the list header stacks, so the batch link and its consequence
    start at the left edge under the title. */
 @media (max-width: 900px) {

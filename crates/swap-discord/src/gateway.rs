@@ -12,7 +12,10 @@ use crate::InboundEvent;
 const HANDLER_TIMEOUT_SECS: u64 = 5;
 
 pub const SWAP_SUBCOMMANDS: &[(&str, &str)] = &[
-    ("join", "Join the event with one seed track."),
+    (
+        "join",
+        "Join the swap. Send your seed track when you are ready.",
+    ),
     ("status", "Show your tracks and deadlines."),
     ("claim", "Claim the track offered to you."),
     ("skip", "Skip the current offer without claiming it."),
@@ -21,7 +24,7 @@ pub const SWAP_SUBCOMMANDS: &[(&str, &str)] = &[
     ("extend", "Ask the host for more time."),
     ("leave", "Leave the event."),
     ("help", "Show the participant help."),
-    ("stepin", "How stepping in works."),
+    ("stepin", "Ask first for extra tracks, or stop asking."),
     ("title", "Name the track you finished."),
     ("needs", "Show the decisions that wait for a co-host."),
 ];
@@ -1149,7 +1152,10 @@ mod tests {
             description("status"),
             Some("Show your tracks and deadlines.")
         );
-        assert_eq!(description("stepin"), Some("How stepping in works."));
+        assert_eq!(
+            description("stepin"),
+            Some("Ask first for extra tracks, or stop asking.")
+        );
         assert_eq!(
             description("needs"),
             Some("Show the decisions that wait for a co-host.")

@@ -14,8 +14,8 @@ use async_trait::async_trait;
 use swap_core::RoundStatus;
 use swap_db::{
     AssignmentRepo, AuditRepo, Db, DeadlineRepo, DeliveryRepo, DmCursorRepo, EventRepo,
-    FallbackThreadRepo, HostDecisionRepo, MetaRepo, ProcessedAttachmentRepo, RoundRepo,
-    SeedRefusalRecord, SeedRefusalRepo, TrackRepo,
+    FallbackThreadRepo, HostDecisionRepo, MetaRepo, ParticipantRepo, ProcessedAttachmentRepo,
+    RoundRepo, SeedRefusalRecord, SeedRefusalRepo, TrackRepo,
 };
 use swap_discord::{
     Action, AttachmentError, AttachmentFetcher, Button, ButtonStyle, CustomId, DiscordChannelId,
@@ -2049,8 +2049,21 @@ impl InboundService {
                 self.notify(user_id, crate::leave::REMOVED_REPLY).await;
                 return Ok(());
             }
-            self.notify(user_id, crate::copy::join_refused_closed())
+            let revealed = {
+                let db = self.lock();
+                EventRepo::revealed_for_user(db.conn(), user_id)
+                    .map_err(|error| error.to_string())?
+            };
+            if revealed.is_empty() {
+                self.notify(user_id, crate::copy::join_refused_closed())
+                    .await;
+            } else {
+                self.notify(
+                    user_id,
+                    "This swap is over. Your reveal message has your credits.",
+                )
                 .await;
+            }
             return Ok(());
         };
         let active = {
@@ -2241,16 +2254,28 @@ impl InboundService {
         // One control, and no question (MSW-251). The person decides later,
         // from this DM or from /swap status. A strict event with a fixed cap
         // has nothing to change, so the control and the change sentence go.
+        // A repeat join names the cap the person saved, not the event
+        // maximum. A queue has no saved choice of its own: its cap follows
+        // the tracks.
+        let named_cap = if settings.mode == crate::settings::Mode::Queue {
+            maximum
+        } else {
+            Some(max_handoffs)
+        };
         let can_change = picks
-            && maximum
-                .is_some_and(|maximum| maximum > crate::preferences::minimum_tracks(&settings));
+            && named_cap.is_some_and(|cap| cap > crate::preferences::minimum_tracks(&settings));
         let buttons = if can_change {
             change_limit_button(&event.id, user_id)
         } else {
             Vec::new()
         };
-        let cap = match maximum {
-            Some(maximum) => crate::delivery::change_limit_line(maximum, can_change),
+        let queue_derived = settings.mode == crate::settings::Mode::Queue
+            && settings.queue_claims_per_participant.is_none();
+        let cap = match named_cap {
+            Some(cap) if queue_derived => format!(
+                "You can claim up to {cap} tracks now. That follows the number of tracks in the event."
+            ),
+            Some(cap) => crate::delivery::change_limit_line(cap, can_change, can_change),
             None => "The host can set a cap on the tracks you claim. Until then, it follows the tracks in the event.".to_string(),
         };
         let open_schedule = settings.schedule_visibility.as_deref() == Some("Open");
@@ -2386,13 +2411,8 @@ impl InboundService {
         .map_err(|error| error.to_string())?;
         match outcome {
             Ok(_) => {
-                self.answer(
-                    interaction,
-                    "Skipped. The next offer arrives here if there is one.",
-                    Vec::new(),
-                    Vec::new(),
-                )
-                .await;
+                self.answer(interaction, "Done.", Vec::new(), Vec::new())
+                    .await;
                 self.refresh_track_card(event_id, user_id).await;
                 Ok(())
             }
@@ -2400,7 +2420,7 @@ impl InboundService {
                 eprintln!("skip refused: {error}");
                 self.answer(
                     interaction,
-                    "There is no open offer to skip. It may have expired or been claimed.",
+                    "There is no open turn to skip. It may have ended already.",
                     Vec::new(),
                     Vec::new(),
                 )
@@ -2597,6 +2617,14 @@ impl InboundService {
         // The picker offers only caps that can fill the schedule. A cap above
         // the number of rounds edits nothing more.
         let maximum = maximum_tracks(&settings);
+        let current = {
+            let db = self.lock();
+            ParticipantRepo::get(db.conn(), event_id, user_id)
+                .map_err(|error| error.to_string())?
+                .map(|participant| participant.max_handoffs)
+                .unwrap_or(maximum)
+        };
+        let seed_in = self.seed_in(event_id, user_id);
         match value {
             "keep" => {
                 // The button belongs to the join message, which stays as the
@@ -2605,8 +2633,17 @@ impl InboundService {
                     .await
             }
             "open" => {
-                self.limit_picker_message(interaction, user_id, event_id, minimum, maximum, None)
-                    .await
+                self.limit_picker_message(
+                    interaction,
+                    user_id,
+                    event_id,
+                    minimum,
+                    maximum,
+                    current,
+                    seed_in,
+                    None,
+                )
+                .await
             }
             "other" => {
                 let Ok(custom_id) =
@@ -2639,6 +2676,8 @@ impl InboundService {
                             event_id,
                             minimum,
                             maximum,
+                            current,
+                            seed_in,
                             Some(&copy),
                         )
                         .await
@@ -2668,7 +2707,26 @@ impl InboundService {
         ))
     }
 
+    /// True when the person already sent a seed track.
+    fn seed_in(&self, event_id: &str, user_id: &str) -> bool {
+        let db = self.lock();
+        TrackRepo::list_for_event(db.conn(), event_id)
+            .map(|tracks| tracks.iter().any(|track| track.owner_id == user_id))
+            .unwrap_or(false)
+    }
+
+    /// The file line beside a limit control: a seeded person reads that the
+    /// next file replaces the seed, not a first ask.
+    fn seed_line(seed_in: bool) -> &'static str {
+        if seed_in {
+            "Your seed is in. Send a new file only to replace it."
+        } else {
+            "Send one track file in this chat when you are ready."
+        }
+    }
+
     /// Show the claim cap picker and keep the seed instruction visible.
+    #[allow(clippy::too_many_arguments)]
     async fn limit_picker_message(
         &self,
         interaction: &InteractionRef,
@@ -2676,13 +2734,16 @@ impl InboundService {
         event_id: &str,
         minimum: u32,
         maximum: u32,
+        current: u32,
+        seed_in: bool,
         error: Option<&str>,
     ) -> Result<(), String> {
         let maximum = maximum.clamp(minimum, MAX_TRACKS);
         let (buttons, selects) = limit_picker(event_id, user_id, minimum, maximum);
         let mut content = format!(
-            "{}Send one track file in this chat when you are ready. How many tracks will you edit? Pick a number from {minimum} to {maximum}.",
-            error.map(|copy| format!("{copy}\n\n")).unwrap_or_default()
+            "{}{} You now edit up to {current} tracks. How many tracks will you edit? Pick a number from {minimum} to {maximum}.",
+            error.map(|copy| format!("{copy}\n\n")).unwrap_or_default(),
+            Self::seed_line(seed_in)
         );
         if let Some(line) = self.thread_file_line_for(interaction).await {
             content.push('\n');
@@ -2711,8 +2772,9 @@ impl InboundService {
         match outcome {
             Ok(count) => {
                 let mut content = format!(
-                    "{} Send one track file in this chat when you are ready.",
-                    limit_confirmation(count)
+                    "{} {}",
+                    limit_confirmation(count),
+                    Self::seed_line(self.seed_in(event_id, user_id))
                 );
                 if let Some(line) = self.thread_file_line_for(interaction).await {
                     content.push('\n');
@@ -2751,7 +2813,7 @@ impl InboundService {
         else {
             self.reply(
                 interaction,
-                "No track waits for a title from you. Press Title after you send your file.",
+                "No track waits for a title from you. Press Name the track after you send your file.",
                 Vec::new(),
             )
             .await;
@@ -3281,7 +3343,7 @@ impl InboundService {
     ) -> Result<(), String> {
         let content = crate::copy::pause_confirm(&self.given_up_rounds(event_id, user_id));
         let buttons = [
-            (Action::PauseConfirm, "Pause", ButtonStyle::Danger),
+            (Action::PauseConfirm, "Pause offers", ButtonStyle::Danger),
             (
                 Action::SkipCancel,
                 "Keep offers coming",
@@ -3397,8 +3459,7 @@ impl InboundService {
                         )
                     } else if due > clock {
                         format!(
-                            "Your request for {hours} more {unit} went to the host. {} is due <t:{}:f> until they answer.",
-                            track.your_start(),
+                            "Your request for {hours} more {unit} went to the host. Your deadline stays <t:{}:f> until they answer.",
                             due + shift
                         )
                     } else {
@@ -3504,7 +3565,24 @@ impl InboundService {
                 self.notify_with(user_id, &content, title_buttons(event_id, &turns))
                     .await
             }
-            Ok(_) => self.notify(user_id, "No track is yours to name.").await,
+            Ok(_) => {
+                let queue_waiting = {
+                    let db = self.lock();
+                    EventRepo::get(db.conn(), event_id)
+                        .ok()
+                        .flatten()
+                        .and_then(|event| crate::engine::parse_settings(&event).ok())
+                        .is_some_and(|settings| settings.mode == crate::settings::Mode::Queue)
+                        && crate::engine::titles_waiting_in(db.conn(), event_id, user_id)
+                            .map(|(codes, _)| !codes.is_empty())
+                            .unwrap_or(false)
+                };
+                if queue_waiting {
+                    self.notify(user_id, crate::copy::QUEUE_TITLE_NOT_YET).await;
+                } else {
+                    self.notify(user_id, "No track is yours to name.").await;
+                }
+            }
             Err(error) => self.notify(user_id, &title_message(&error)).await,
         }
         Ok(())
@@ -3639,6 +3717,20 @@ impl InboundService {
         let Some(event_id) = event_id else {
             return Ok(STEP_IN_NO_EVENT.to_string());
         };
+        let queue = {
+            let db = self.lock();
+            EventRepo::get(db.conn(), &event_id)
+                .ok()
+                .flatten()
+                .and_then(|event| crate::engine::parse_settings(&event).ok())
+                .is_some_and(|settings| settings.mode == crate::settings::Mode::Queue)
+        };
+        if queue {
+            return Ok(
+                "Step in is for rounds mode. A queue offers each track to whoever can take it."
+                    .to_string(),
+            );
+        }
         let result = {
             let db = self.lock();
             crate::fill_in::toggle_step_in(&db, &event_id, user_id, self.now())
@@ -3683,8 +3775,26 @@ impl InboundService {
                 )
                 .await;
             } else {
-                self.notify(user_id, "There is no open swap event for you.")
+                let revealed = {
+                    let db = self.lock();
+                    EventRepo::revealed_for_user(db.conn(), user_id)
+                        .map_err(|error| error.to_string())?
+                };
+                if revealed.is_empty() {
+                    self.notify(
+                        user_id,
+                        "There is no open swap event for you. Run /swap join in the event server, or ask the host to add you.",
+                    )
                     .await;
+                } else {
+                    // The event ended: the join step cannot help, and the
+                    // reveal message already holds the credits.
+                    self.notify(
+                        user_id,
+                        "This swap is over. Your reveal message has your credits.",
+                    )
+                    .await;
+                }
             }
             return Ok(());
         };
@@ -3695,6 +3805,23 @@ impl InboundService {
         };
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).unwrap_or_default();
+        let limit = {
+            let db = self.lock();
+            let stored = ParticipantRepo::get(db.conn(), &event.id, user_id)
+                .map_err(|error| error.to_string())?
+                .map(|participant| participant.max_handoffs)
+                .unwrap_or_else(|| crate::preferences::maximum_tracks(&settings));
+            // The queue cap follows the tracks that arrived, so read the same
+            // number the queue gates on, not the join-time estimate.
+            if settings.mode == crate::settings::Mode::Queue {
+                let tracks = TrackRepo::list_for_event(db.conn(), &event.id)
+                    .map_err(|error| error.to_string())?
+                    .len();
+                crate::preferences::queue_claim_cap(&settings, tracks).unwrap_or(stored)
+            } else {
+                stored
+            }
+        };
         // The seed phase has no plan. The one screen a person can ask must
         // still say whether their seed is in and when it is due (MSW-299).
         // After the seed round closes, the seed line stays through schedule
@@ -3777,6 +3904,7 @@ impl InboundService {
                     None
                 },
                 shift,
+                limit,
             )
         );
         let buttons = status_buttons(
@@ -4693,7 +4821,20 @@ const ACK_TEXT: &str = "Got it. The bot answers in your direct messages, or in y
 /// The field of the note form (D-117).
 const NOTE_FIELD: &str = "note";
 
-const HELP_TEXT: &str = "Offers and files come here in this chat. When a track is offered, press Claim or Skip. Send the file here in this chat. A file too big to attach? Send a direct download link to it instead, alone in its message. If your DMs are closed, the bot uses a private thread: mention the bot in the same message as your file or link. The newest file counts while the track has not gone on to the next person, and a late file counts while the host decides. While you hold a track, its card stays in this chat. The card has Extend, Pause offers, Leave, Skip, Title, and Step in. Pause offers stops new offers and keeps your current track. Press Resume offers to start them again. Step in asks you first when a track needs an extra editor. A second account counts as you only after the host links it. /swap status shows your turns and starts your offers again after a pause.";
+const HELP_TEXT: &str = "Offers and files come here in this chat.
+When a track is offered, press Claim or Skip.
+Send the file here in this chat. A file too big to attach? Send a direct download link to it instead, alone in its message.
+If your DMs are closed, the bot uses a private thread: mention the bot in the same message as your file or link.
+The newest file counts while the track has not gone on to the next person, and a late file counts while the host decides.
+While you hold a track, its card stays in this chat.
+The card has Extend, Pause offers, Leave event, Skip, Name the track, and Step in.
+Pause offers stops new offers and keeps your current track. Press Resume offers to start them again.
+Step in asks you first when a track needs an extra editor. It is for rounds mode.
+A second account counts as you only after the host links it.
+
+/swap status shows your turns.
+/swap pause stops new offers; /swap resume starts them again.
+/swap leave leaves the event.";
 
 /// The one answer to a file from a person who left (D-051). The button lets
 /// them ask to come back (idea 6).
@@ -4708,14 +4849,13 @@ const STEP_IN_NO_EVENT: &str = "You are not in a running swap, so there is nothi
 
 const NO_OPEN_OFFER: &str = "You have no open offer.";
 
-const CHOICE_FAILED: &str =
-    "That choice did not work. Press a button on your track card to start again.";
+const CHOICE_FAILED: &str = "That did not work. Try again in a minute.";
 
 const NO_CLAIMED_TRACK: &str = "You have no claimed track to extend. Claim an offer first.";
 
 const NOT_YOURS: &str = "These buttons belong to another participant. Nothing changed.";
 
-const SIGNUPS_CLOSED: &str = "Signups are closed, so your claim cap stays as it is.";
+const SIGNUPS_CLOSED: &str = "Joining is closed, so your track limit stays as it is.";
 
 /// The answer when a button names an offer that is no longer open.
 const OLD_OFFER: &str = "That offer ended; nothing changed.";
@@ -6114,9 +6254,14 @@ fn status_text(
     queue: bool,
     queue_phase: Option<crate::engine::QueuePhase>,
     shift: i64,
+    limit: u32,
 ) -> String {
     let plural = if view.edited == 1 { "" } else { "s" };
-    let mut content = format!("You have edited {} track{plural}.", view.edited);
+    let limit_plural = if limit == 1 { "" } else { "s" };
+    let mut content = format!(
+        "You have edited {} track{plural}. Your track limit is {limit} track{limit_plural}.",
+        view.edited
+    );
     // D-126: a paused event says so before any deadline.
     if state == swap_core::EventState::Paused {
         content.push_str(" The swap is paused now. Deadlines wait.");
@@ -6124,7 +6269,8 @@ fn status_text(
     // MSW-299: the screen that answers "what now" says the readiness and the
     // wait, in the order that the person needs them.
     if view.readiness == swap_core::Readiness::Paused {
-        content.push_str(" Your offers are paused. Press Resume offers on your track card, or open /swap status and press Resume offers.");
+        content
+            .push_str(" Your offers are paused. Press Resume offers on your track card or below.");
     }
     let working = view.own.iter().any(|turn| {
         matches!(
@@ -6142,6 +6288,14 @@ fn status_text(
             });
         } else {
             match state {
+                // Nothing has opened yet: say so, like the join answer does.
+                swap_core::EventState::Draft => {
+                    content.push_str(if queue {
+                        " Joining has not opened yet. The bot tells you here when it opens."
+                    } else {
+                        " Round 1 has not started yet. The bot tells you here when it starts."
+                    });
+                }
                 swap_core::EventState::ScheduleReview if queue => {
                     content.push_str(" Joining is closed. The host starts the queue soon.");
                 }
@@ -6258,7 +6412,27 @@ fn status_text(
             content.push_str("Ask the host for the full list.\n");
         }
     }
-    content
+    cap_status(content)
+}
+
+/// Discord reads 2,000 characters. A status DM stays under this budget, so a
+/// large event still delivers, and the tail says where the rest is.
+const STATUS_LIMIT: usize = 1_800;
+
+fn cap_status(content: String) -> String {
+    if content.chars().count() <= STATUS_LIMIT {
+        return content;
+    }
+    let note = "Ask the host for the full list.";
+    let keep = STATUS_LIMIT.saturating_sub(note.chars().count() + 1);
+    let mut kept: String = content.chars().take(keep).collect();
+    // Cut between lines, never through a name or a turn.
+    if let Some(at) = kept.rfind('\n') {
+        kept.truncate(at);
+    }
+    kept.push('\n');
+    kept.push_str(note);
+    kept
 }
 
 fn claim_message(error: &EngineError) -> String {
@@ -6754,6 +6928,7 @@ mod tests {
             true,
             Some(crate::engine::QueuePhase::Stopped),
             0,
+            4,
         );
         assert!(stopped.contains("The host stopped the queue"), "{stopped}");
         assert!(!stopped.contains("next offer arrives"), "{stopped}");
@@ -6764,6 +6939,7 @@ mod tests {
             true,
             Some(crate::engine::QueuePhase::Done),
             0,
+            4,
         );
         assert!(done.contains("The queue is finished"), "{done}");
         let mut paused = view;
@@ -6775,6 +6951,7 @@ mod tests {
             true,
             Some(crate::engine::QueuePhase::Stopped),
             0,
+            4,
         );
         assert!(paused.contains("The host stopped the queue"), "{paused}");
     }
@@ -6794,9 +6971,17 @@ mod tests {
             current_offer: None,
             readiness: swap_core::Readiness::Paused,
         };
-        let text = status_text(&view, swap_core::EventState::Active, false, false, None, 0);
+        let text = status_text(
+            &view,
+            swap_core::EventState::Active,
+            false,
+            false,
+            None,
+            0,
+            4,
+        );
         assert!(text.contains("Your offers are paused."), "{text}");
-        assert!(text.contains("/swap status"), "{text}");
+        assert!(text.contains("Resume offers"), "{text}");
         assert!(!text.contains("strike"), "{text}");
     }
 
@@ -6828,18 +7013,64 @@ mod tests {
             current_offer: None,
             readiness: swap_core::Readiness::Ready,
         };
-        let text = status_text(&view, swap_core::EventState::Active, false, true, None, 0);
+        let text = status_text(
+            &view,
+            swap_core::EventState::Active,
+            false,
+            true,
+            None,
+            0,
+            4,
+        );
         assert!(text.contains("You passed on an offer.\n"), "{text}");
         assert!(text.contains("Your turn 1: done\n"), "{text}");
         assert!(text.contains("Your turn 2: working\n"), "{text}");
         assert_eq!(text.matches("Your turn 1").count(), 1, "{text}");
     }
 
+    #[test]
+    fn a_long_status_stays_under_the_discord_limit() {
+        let view = crate::ParticipantScheduleView {
+            open: true,
+            own: Vec::new(),
+            future: Vec::new(),
+            full: Some(
+                (0..30)
+                    .flat_map(|track| {
+                        (0..10).map(move |round| crate::engine::ParticipantCell {
+                            round_no: round + 2,
+                            track_code: format!("S{track:04}"),
+                            participant_name: "A participant with a long name".to_string(),
+                        })
+                    })
+                    .collect(),
+            ),
+            queue_history: None,
+            seen: 0,
+            edited: 0,
+            days_remaining: 3,
+            current_offer: None,
+            readiness: swap_core::Readiness::Ready,
+        };
+        let text = status_text(
+            &view,
+            swap_core::EventState::Active,
+            false,
+            false,
+            None,
+            0,
+            4,
+        );
+        assert!(text.chars().count() <= 1_800, "{}", text.chars().count());
+        assert!(text.ends_with("Ask the host for the full list."), "{text}");
+    }
+
     // scenario: The help names the status and the resume commands
     #[test]
     fn the_help_names_the_two_commands_that_answer_a_miss() {
         assert!(HELP_TEXT.contains("/swap status"), "{HELP_TEXT}");
-        assert!(HELP_TEXT.contains("/swap status"), "{HELP_TEXT}");
+        assert!(HELP_TEXT.contains("/swap resume"), "{HELP_TEXT}");
+        assert!(HELP_TEXT.contains("/swap leave"), "{HELP_TEXT}");
     }
 
     // scenario: The help explains pause offers, step in, and a second account

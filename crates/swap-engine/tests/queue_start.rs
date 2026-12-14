@@ -1630,7 +1630,9 @@ fn the_title_window_moves_with_the_pause() {
         .unwrap()
         .into_iter()
         .map(|record| String::from_utf8_lossy(&record.payload).into_owned())
-        .filter(|payload| payload.contains("Name the track"))
+        // The title ask, not the turn card: the card now has a "Name the
+        // track" button too, and a held turn keeps its due time.
+        .filter(|payload| payload.contains("the title window moves with the resume"))
         .collect();
     assert!(
         asks_before.iter().all(|payload| !payload.contains("<t:")),
@@ -1654,7 +1656,7 @@ fn the_title_window_moves_with_the_pause() {
         .unwrap()
         .into_iter()
         .map(|record| String::from_utf8_lossy(&record.payload).into_owned())
-        .filter(|payload| payload.contains("Name the track"))
+        .filter(|payload| payload.contains("the title window moves with the resume"))
         .count();
     assert_eq!(
         asks_after,

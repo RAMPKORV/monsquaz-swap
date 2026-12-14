@@ -374,8 +374,7 @@ pub const TIMEZONE_GONE: &str =
 
 /// The answer to Title before naming opens in a queue (D-125: the final
 /// editor names each track when the queue stops or finishes).
-pub const QUEUE_TITLE_NOT_YET: &str =
-    "The queue is still running. The last editor names each track when the queue stops.";
+pub const QUEUE_TITLE_NOT_YET: &str = "The queue is still running. The last editor names each track when the queue stops or finishes.";
 
 /// The answer to Title from a person who edited the track but is not its
 /// final editor (D-125: "not you", not "not yet").
@@ -432,11 +431,11 @@ pub fn queue_stopped_turn(
     let Some(deadline) = deadline else {
         return match status {
             swap_core::AssignmentStatus::Offered if passed => format!(
-                "The host stopped the queue. Your offer for {} stays open. The claim window has passed; press Claim or Skip when you can.",
+                "The host stopped the queue. Your offer for {} stays open. The claim window has passed; the offer ends soon.",
                 turn.your()
             ),
             swap_core::AssignmentStatus::Offered => format!(
-                "The host stopped the queue. Your offer for {} stays open. Press Claim or Skip when you can. The claim window moves with the resume.",
+                "The host stopped the queue. Your offer for {} stays open. Press Claim or Skip on the offer message. The claim window moves with the resume.",
                 turn.your()
             ),
             swap_core::AssignmentStatus::Overdue => format!(
@@ -451,11 +450,11 @@ pub fn queue_stopped_turn(
     };
     match status {
         swap_core::AssignmentStatus::Offered if passed => format!(
-            "The host stopped the queue. Your offer for {} stays open. The claim window has passed; press Claim or Skip when you can.",
+            "The host stopped the queue. Your offer for {} stays open. The claim window has passed; the offer ends soon.",
             turn.your()
         ),
         swap_core::AssignmentStatus::Offered => format!(
-            "The host stopped the queue. Your offer for {} stays open. Claim it before <t:{deadline}:f>, or press Skip.",
+            "The host stopped the queue. Your offer for {} stays open. Claim or Skip on the offer message before <t:{deadline}:f>.",
             turn.your()
         ),
         swap_core::AssignmentStatus::Overdue => format!(
@@ -578,7 +577,7 @@ pub fn about_line(open_schedule: bool) -> &'static str {
     if open_schedule {
         "A music swap: you send one short track, other people edit it, and you edit theirs."
     } else {
-        "An anonymous music swap: you send one short track, other people edit it, and you edit theirs. Nobody sees who made what until the reveal."
+        "An anonymous music swap: you send one short track, other people edit it, and you edit theirs. Other participants do not see who made what until the reveal."
     }
 }
 
@@ -735,7 +734,9 @@ pub fn joined_phase(phase: JoinPhase<'_>) -> String {
             _ => "You're in this event.".to_string(),
         },
     };
-    let paused_line = if paused {
+    // The phase already names a paused event, except when a seed round is
+    // open during the pause.
+    let paused_line = if paused && !phase.contains("paused") {
         " The swap is paused now."
     } else {
         ""
@@ -755,7 +756,7 @@ pub fn join_invite_for(
     seed_due_passed: bool,
     queue_mode: bool,
 ) -> String {
-    let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org.";
+    let tracker = "Use a tracker such as OpenMPT (free, openmpt.org).";
     // D-130: the pack is its own message with the file, so the DM says where
     // to find it instead of promising a later arrival.
     let pack_line =
@@ -787,8 +788,14 @@ pub fn join_invite_for(
     } else {
         format!(" {cap}")
     };
+    // The starter pack message carries the link tip when there is a pack.
+    let link_tip = if pack {
+        String::new()
+    } else {
+        format!(" {LINK_TIP}")
+    };
     format!(
-        "You're in. {}\n{action} {} {LINK_TIP}\n{}{cap}\n{}",
+        "You're in. {}\n{action} {}{link_tip}\n{}{cap}\n{}",
         about_line(open_schedule),
         drop_rule(queue_mode),
         what_happens_next(queue_mode),
@@ -917,7 +924,7 @@ pub fn join_rules(open_schedule: bool) -> &'static str {
     if open_schedule {
         "Three rules: this event uses the open schedule, so everyone can see who edits each track and can work out who made what. You never get the track you seeded. Your name appears in the credits at the end."
     } else {
-        "Three rules: your name stays secret until the reveal. You never get the track you seeded. Your name appears in the credits at the end."
+        "Three rules: your name stays secret from other participants until the reveal. You never get the track you seeded. Your name appears in the credits at the end."
     }
 }
 
@@ -1029,7 +1036,8 @@ pub fn thread_file_hint(bot_id: Option<&str>) -> String {
 }
 
 /// The one hint a day for a DM with text and no file (D-122).
-pub const DM_TEXT_HINT: &str = "I read files and buttons. Use /swap help.";
+pub const DM_TEXT_HINT: &str =
+    "I read files and buttons. Send your file, or press a button on your track card.";
 
 /// Each refused-seed sentence names the fact and the one change to make
 /// (MSW-200). The participant never reads a generic "not allowed". The bot
@@ -1250,7 +1258,7 @@ mod tests {
     fn the_join_rules_name_secrecy_no_own_track_and_the_credit() {
         let rules = join_rules(false);
         assert!(
-            rules.contains("your name stays secret until the reveal"),
+            rules.contains("your name stays secret from other participants until the reveal"),
             "{rules}"
         );
         assert!(
@@ -1263,6 +1271,18 @@ mod tests {
         );
         // D-104: the block says nothing about what the host can see.
         assert!(!rules.to_lowercase().contains("host"), "{rules}");
+        // The about line names the participants, never "nobody": the host
+        // sees the mapping.
+        assert!(
+            !about_line(false).contains("Nobody sees"),
+            "{}",
+            about_line(false)
+        );
+        assert!(
+            about_line(false).contains("Other participants do not see"),
+            "{}",
+            about_line(false)
+        );
         // The rule lives in help, not in the join DM.
         let dm = join_invite("one track you made (.it)", "", None, false, false, false);
         assert!(!dm.contains("A second account"), "{dm}");
@@ -1446,7 +1466,7 @@ mod tests {
             text.contains("Send one track file in this chat before <t:1764412800:f>."),
             "{text}"
         );
-        assert!(text.contains("Get OpenMPT at openmpt.org."), "{text}");
+        assert!(text.contains("OpenMPT (free, openmpt.org)."), "{text}");
         assert_eq!(text.matches("<t:").count(), 1, "{text}");
     }
 
@@ -1537,11 +1557,14 @@ mod tests {
     fn the_join_and_round_one_messages_name_the_link_once() {
         for text in [
             join_invite_for("x", "", Some(1), false, false, false, false),
-            join_invite_for("x", "", Some(1), true, false, false, true),
+            join_invite_for("x", "", Some(1), false, false, false, true),
             round_one_started(1, "", false),
         ] {
             assert_eq!(text.matches(LINK_TIP).count(), 1, "{text}");
         }
+        // With a pack, the pack message owns the tip.
+        let with_pack = join_invite_for("x", "", Some(1), true, false, false, false);
+        assert_eq!(with_pack.matches(LINK_TIP).count(), 0, "{with_pack}");
     }
 
     #[test]

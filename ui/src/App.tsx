@@ -193,6 +193,7 @@ export function toastTone(text: string): ToastTone {
     return "error";
   }
   if (
+    text.startsWith("Warning:") ||
     text.startsWith("Reveal blocked") ||
     text.startsWith("Resolve ") ||
     text.startsWith("The bot asks ")
@@ -529,7 +530,11 @@ export default function App() {
   });
   const [systemTheme, setSystemTheme] = useState<Theme>("dark");
   // The demo matrix captures the toast state; the app never reads this.
-  const [toast, setToastState] = useState<{ text: string; id: number } | null>(() => {
+  const [toast, setToastState] = useState<{
+    text: string;
+    id: number;
+    action?: { label: string; onClick: () => void };
+  } | null>(() => {
     const notice = isDemoMode() ? new URLSearchParams(window.location.search).get("notice") : null;
     return notice ? { text: notice, id: 0 } : null;
   });
@@ -559,11 +564,11 @@ export default function App() {
     () => isDemoMode() && new URLSearchParams(window.location.search).get("palette") === "1",
   );
 
-  function setToast(text: string | null) {
+  function setToast(text: string | null, action?: { label: string; onClick: () => void }) {
     toastTouched.current = true;
     setToastHovered(false);
     setToastFocused(false);
-    setToastState(text === null ? null : { text, id: ++toastId.current });
+    setToastState(text === null ? null : { text, id: ++toastId.current, action });
   }
 
   // An error is an alert that stays until dismissed; the words carry the tone.
@@ -1496,7 +1501,10 @@ export default function App() {
     }
     try {
       await startEvent(acceptEmptyCells);
-      setToast("Schedule locked. Open Round 2 from Mission control when you are ready.");
+      setToast("Schedule locked. Open Round 2 when you are ready.", {
+        label: "Go to Mission control",
+        onClick: () => setView("mission"),
+      });
       void refreshPlan();
       void refreshMission();
     } catch (error) {
@@ -2063,6 +2071,7 @@ export default function App() {
           void refreshMission({ quiet: true });
         }}
         onOpenSettings={() => setView("settings")}
+        onRefresh={reloadView}
         timezone={settings?.timezone}
         queueStopped={mission?.queueOverview?.stopped === true}
         queueDone={mission?.queueOverview?.done === true}
@@ -2209,6 +2218,9 @@ export default function App() {
             reloadView();
           }
         }}
+        // The reload unmounts Settings, so the warning must outlive it. A
+        // Warning prefix gives it the tone that does not time out.
+        onNotice={(text) => setToast(`Warning: ${text}`)}
         onReconnected={(next) => {
           setBotStopped(false);
           setSettings((current) => (current ? mergeBotSettings(current, next) : next));
@@ -2309,6 +2321,19 @@ export default function App() {
     >
       <Icon name={toastTone(toast.text) === "error" ? "alert" : "check"} size={18} />
       <span>{maskNames(trackNames, toast.text)}</span>
+      {toast.action ? (
+        <button
+          type="button"
+          className="toast__action"
+          onClick={() => {
+            const action = toast.action;
+            setToast(null);
+            action?.onClick();
+          }}
+        >
+          {toast.action.label}
+        </button>
+      ) : null}
       <button
         type="button"
         className="toast__close"

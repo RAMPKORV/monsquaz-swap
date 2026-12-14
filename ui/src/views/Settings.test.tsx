@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SettingsView } from "./Settings";
 import { botState, type BotState } from "../botState";
 import type { BackupStatus, HostSettings } from "../types";
@@ -84,21 +84,25 @@ beforeEach(async () => {
 function renderSettings({
   mode = "Classic" as const,
   onRestored = vi.fn(),
+  onNotice = vi.fn(),
   onReconnected = vi.fn(),
   eventName = "Night Shift Vol. 2",
   bot = botState({ configured: true, restored: false }),
+  dirty = false,
 }: {
   mode?: "Classic" | "Queue";
   onRestored?: () => void;
+  onNotice?: (text: string) => void;
   onReconnected?: (next: HostSettings) => void;
   eventName?: string;
   bot?: BotState;
+  dirty?: boolean;
 } = {}) {
   return render(
     <SettingsView
       settings={settings}
       bot={bot}
-      dirty={false}
+      dirty={dirty}
       onSettings={vi.fn()}
       onSave={vi.fn()}
       onTheme={vi.fn()}
@@ -106,6 +110,7 @@ function renderSettings({
       onDiscard={vi.fn()}
       onTestNotification={vi.fn()}
       onRestored={onRestored}
+      onNotice={onNotice}
       onReconnected={onReconnected}
       onBotStopped={vi.fn()}
       onBotLock={vi.fn()}
@@ -230,6 +235,24 @@ describe("delete event data", () => {
     });
   });
 
+  it("passes the delete warning to the shell before it reloads", async () => {
+    const warning = "The app could not clear one local copy. Restart the app.";
+    vi.mocked(invoke).mockResolvedValue({
+      eventName: "Night Shift Vol. 2",
+      filesRemoved: 3,
+      warning,
+    });
+    const onRestored = vi.fn();
+    const onNotice = vi.fn();
+    renderSettings({ onRestored, onNotice });
+    fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
+    confirmName();
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete event data" })[1]);
+
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith(warning));
+    expect(onRestored).toHaveBeenCalled();
+  });
+
   it("exports a backup before the delete on request", async () => {
     renderSettings();
     fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
@@ -285,5 +308,15 @@ describe("Settings reconnect starts the bot with the saved connection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Discord did not answer.");
     expect(screen.getByRole("button", { name: "Reconnect bot" })).toBeEnabled();
+  });
+});
+
+describe("the save bar", () => {
+  it("keeps the one Save in view on the long page", () => {
+    renderSettings({ dirty: true });
+    const bar = screen.getByRole("group", { name: "Unsaved changes" });
+    expect(within(bar).getByRole("button", { name: "Save changes" })).toBeEnabled();
+    expect(within(bar).getByRole("button", { name: "Discard changes" })).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: "Save changes" })).toHaveLength(1);
   });
 });

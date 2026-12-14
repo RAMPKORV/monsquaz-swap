@@ -27,8 +27,7 @@ Feature: Joining and seeding
     Given a strict classic event with 4 editing rounds that is open for signups
     When a guild member uses the join command
     Then the bot sends a DM that says the member edits 4 tracks
-    And the DM has a "Keep maximum" button and a "Set a lower limit" button
-    And the "Keep maximum" button is the primary button
+    And the DM has one "Change limit" button
     And the DM has no claim cap number button
 
   Scenario: The join DM states the three rules
@@ -63,7 +62,7 @@ Feature: Joining and seeding
   Scenario: The lower limit picker lists every cap up to the maximum
     Given a flexible classic event with 8 editing rounds
     And a member who sees the join DM
-    When the member presses "Set a lower limit"
+    When the member presses "Change limit"
     Then the bot lets the member pick each cap from 1 to 8
     And the picker names the smallest and the largest cap
     And the picker has an "Other number…" option
@@ -110,7 +109,8 @@ Feature: Joining and seeding
     Then the app records the member as signed up
     And the bot sends one DM that says Round 1 has not started
     And the DM says that the bot tells the member when Round 1 starts
-    And the DM states the three rules and the second-account rule
+    And the DM states the three rules
+    And the DM does not mention a second account
 
   Scenario: A seed before Round 1 opens waits for the round
     Given a member who signed up before Round 1 opens
@@ -467,7 +467,7 @@ Feature: Joining and seeding
     When a guild member uses the join command
     Then the bot says that the member edits up to 12 tracks
     And the bot says that the lowest claim cap is 1
-    When the member presses "Set a lower limit"
+    When the member presses "Change limit"
     Then the picker lists each cap from 1 to 12
 
   Scenario: A seed above the limit is refused

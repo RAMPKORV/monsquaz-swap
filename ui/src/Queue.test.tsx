@@ -80,23 +80,26 @@ describe("queue rows", () => {
     );
     expect(within(list).getAllByRole("button", { name: /Needs your decision:/ })).toHaveLength(1);
     fireEvent.click(
-      within(list).getByRole("button", { name: "Open: Noor did not claim track T2" }),
+      within(list).getByRole("button", {
+        name: "Needs your decision: Noor did not claim track T2",
+      }),
     );
     expect(screen.getByRole("region", { name: "Noor did not claim track T2" })).toBeInTheDocument();
   });
 
   // TODO(scenario): map "The Needs your decision badge opens its item" after approval.
-  it("opens the item from the Needs your decision badge", () => {
+  it("opens the item from the Needs your decision row", () => {
     const items = [expiry("1", "Kwame"), expiry("2", "Noor")];
     render(<Queue items={items} handlers={handlers()} empty={null} />);
     const list = screen.getByRole("region", { name: /Also waiting/ });
-    const badge = within(list).getByRole("button", {
+    // One control per row: the summary carries the state in its name, and the
+    // dot beside it is a mark, not a second button.
+    const row = within(list).getByRole("button", {
       name: "Needs your decision: Noor did not claim track T2",
     });
-    // One small dot, not a pill and not a button fill.
-    expect(badge).toHaveClass("queue-row__open");
-    expect(badge).not.toHaveClass("button", "status-chip");
-    fireEvent.click(badge);
+    expect(row).toHaveClass("queue-row__summary");
+    expect(within(list).queryByRole("button", { name: /^Needs your decision:/ })).toBe(row);
+    fireEvent.click(row);
     expect(screen.getByRole("region", { name: "Noor did not claim track T2" })).toBeInTheDocument();
   });
 
@@ -106,8 +109,16 @@ describe("queue rows", () => {
     render(<Queue items={items} handlers={handlers()} empty={null} />);
     // Open the second row, then move back to the first, so the second returns
     // to the list with its badge gone.
-    fireEvent.click(screen.getByRole("button", { name: "Open: Noor did not claim track T2" }));
-    fireEvent.click(screen.getByRole("button", { name: "Open: Kwame did not claim track T1" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Needs your decision: Noor did not claim track T2",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Needs your decision: Kwame did not claim track T1",
+      }),
+    );
     const list = screen.getByRole("region", { name: /Also waiting/ });
     expect(
       within(list).queryByRole("button", {
@@ -365,13 +376,39 @@ describe("a paused event holds manual fill-ins (D-125)", () => {
     } as unknown as Parameters<typeof buildQueue>[0];
   }
 
+  it("keeps a late seed in the index while the event is paused", () => {
+    const pausedMission = {
+      ...mission(),
+      lateSeeds: [
+        {
+          id: "late-1",
+          displayName: "Lou",
+          trackCode: "SLATE",
+          createdAt: 1,
+          feasibility: {
+            allowed: true,
+            reasonCode: null,
+            reason: null,
+            claimCap: null,
+            lateJoinerQuota: null,
+            trackMinEditors: null,
+          },
+        },
+      ],
+    } as unknown as Parameters<typeof buildQueue>[0];
+    const items = build(pausedMission);
+    expect(items.some((item) => item.kind === "Late seed")).toBe(true);
+  });
+
   it("shows no Appoint a fill-in while the event is paused", () => {
     const items = build(mission());
     const h = handlers();
     render(<Queue items={items} handlers={h} empty={null} paused />);
     expect(screen.queryByRole("button", { name: "Appoint a fill-in" })).toBeNull();
     expect(
-      screen.getByText(/A pause stops every offer\. Resume the event to choose someone/),
+      screen.getByText(
+        /A pause stops every offer\. Resume the event from the banner above to choose someone/,
+      ),
     ).toBeInTheDocument();
   });
 });
@@ -543,6 +580,18 @@ describe("pass-only fill-in card", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pass the track unchanged" }));
     expect(h.onPassFillIn).toHaveBeenCalledWith(items[0]);
     expect(h.onAppointFillIn).not.toHaveBeenCalled();
+  });
+
+  // TODO(scenario): map "Hidden names keep each fill-in card distinct" after approval.
+  it("numbers two masked fill-in cards so each one is distinct", () => {
+    const items = buildQueue(mission(), botOk, {
+      names: { owners: {}, hidden: true },
+    });
+    const fillIns = items.filter((item) => item.kind === "Fill-in");
+    expect(fillIns).toHaveLength(2);
+    expect(fillIns[0]!.title).toContain("(1 of 2)");
+    expect(fillIns[1]!.title).toContain("(2 of 2)");
+    expect(new Set(fillIns.map((item) => item.summary)).size).toBe(2);
   });
 
   // TODO(scenario): A passed turn leaves the queue (proposal pending approval)

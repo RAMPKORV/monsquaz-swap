@@ -240,8 +240,8 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
       ? null
       : started
         ? mission.event.mode === "Queue"
-          ? "The queue has started. Keep the seed or remove the person."
-          : "The schedule has started. Keep the seed or remove the person."
+          ? "The queue has started. Keep the seed, or remove them from the swap."
+          : "The schedule has started. Keep the seed, or remove them from the swap."
         : mission.event.mode === "Queue"
           ? "Joining is closed. Reopen joining before you ask for a new seed."
           : "Round 1 is closed. Reopen Round 1 before you ask for a new seed.";

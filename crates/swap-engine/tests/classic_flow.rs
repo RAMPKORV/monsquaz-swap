@@ -9445,12 +9445,15 @@ fn a_guild_member_joins_by_sending_a_seed() {
     // A person who joins by sending a file never read the join DM. The
     // receipt carries the rules, the name rule, the cap, and the deadline.
     assert!(
-        receipt.contains("Three rules: your name stays secret until the reveal."),
+        receipt.contains(
+            "Three rules: your name stays secret from other participants until the reveal."
+        ),
         "{receipt}"
     );
     // S6: the name rule after a stored seed is the fix with its time.
     assert!(
-        receipt.contains("If your name is in the file, send a fixed file before <t:"),
+        receipt
+            .contains("If your name is in the file, remove it and send the file again before <t:"),
         "{receipt}"
     );
     assert!(

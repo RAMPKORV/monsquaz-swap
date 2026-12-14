@@ -1319,9 +1319,9 @@ pub(super) fn seed_reviews(db: &Db, event_id: &str) -> Result<Vec<SeedReviewDto>
             .unwrap_or(Mode::Classic)
             == Mode::Queue;
         Some(if queue {
-            "The queue has started. Keep the seed or remove the person.".to_string()
+            "The queue has started. Keep the seed, or remove them from the swap.".to_string()
         } else {
-            "The schedule has started. Keep the seed or remove the person.".to_string()
+            "The schedule has started. Keep the seed, or remove them from the swap.".to_string()
         })
     } else {
         swap_engine::seed_review::resend_blocked_reason(db, event_id)

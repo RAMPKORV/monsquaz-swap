@@ -194,7 +194,7 @@ pub fn limit_picker(
 pub fn limit_modal(custom_id: &str, minimum: u32, maximum: u32) -> ModalRequest {
     ModalRequest {
         custom_id: custom_id.to_string(),
-        title: "Set your claim cap".to_string(),
+        title: "Set your track limit".to_string(),
         field_id: LIMIT_FIELD.to_string(),
         label: format!("Tracks to edit ({minimum} to {maximum})"),
         max_length: 2,
@@ -326,6 +326,7 @@ pub fn track_card_buttons(
     due_at: i64,
     paused: bool,
     can_extend: bool,
+    queue: bool,
 ) -> Vec<Button> {
     let pause_label = if paused {
         "Resume offers"
@@ -378,16 +379,21 @@ pub fn track_card_buttons(
             event_id,
             Action::Title,
             Some(assignment_id.to_string()),
-            "Title",
+            "Name the track",
             ButtonStyle::Secondary,
         ),
-        button(
-            event_id,
-            Action::StepIn,
-            None,
-            "Step in",
-            ButtonStyle::Secondary,
-        ),
+        // A queue never reads the step-in flag, so it shows no control.
+        (!queue)
+            .then(|| {
+                button(
+                    event_id,
+                    Action::StepIn,
+                    None,
+                    "Step in",
+                    ButtonStyle::Secondary,
+                )
+            })
+            .flatten(),
     ]
     .into_iter()
     .flatten()
@@ -415,7 +421,12 @@ pub fn mark_step_in(buttons: &mut [Button], stepped_in: bool) {
 /// The card after the file is in. It keeps the title, the pause control, and
 /// the explanation (R6 participant S8: a submitted person can still stop
 /// offers). The Title token is the turn, never the code (D-113).
-pub fn track_card_closed_buttons(event_id: &str, assignment_id: &str, paused: bool) -> Vec<Button> {
+pub fn track_card_closed_buttons(
+    event_id: &str,
+    assignment_id: &str,
+    paused: bool,
+    queue: bool,
+) -> Vec<Button> {
     let (pause_action, pause_label) = if paused {
         (Action::Resume, "Resume offers")
     } else {
@@ -433,16 +444,21 @@ pub fn track_card_closed_buttons(event_id: &str, assignment_id: &str, paused: bo
             event_id,
             Action::Title,
             Some(assignment_id.to_string()),
-            "Title",
+            "Name the track",
             ButtonStyle::Primary,
         ),
-        button(
-            event_id,
-            Action::StepIn,
-            None,
-            "Step in",
-            ButtonStyle::Secondary,
-        ),
+        // A queue never reads the step-in flag, so it shows no control.
+        (!queue)
+            .then(|| {
+                button(
+                    event_id,
+                    Action::StepIn,
+                    None,
+                    "Step in",
+                    ButtonStyle::Secondary,
+                )
+            })
+            .flatten(),
         button(
             event_id,
             Action::Leave,
@@ -596,14 +612,25 @@ mod tests {
     // scenario: The Step in label shows the opt-in state
     #[test]
     fn the_step_in_label_shows_the_state() {
-        let mut buttons = track_card_closed_buttons("evt", "a-1", false);
+        let mut buttons = track_card_closed_buttons("evt", "a-1", false, false);
         mark_step_in(&mut buttons, true);
         let labels: Vec<&str> = buttons.iter().map(|button| button.label.as_str()).collect();
         assert!(labels.contains(&"Stepped in"), "{labels:?}");
-        assert!(labels.contains(&"Title"), "{labels:?}");
+        assert!(labels.contains(&"Name the track"), "{labels:?}");
         assert!(labels.contains(&"Pause offers"), "{labels:?}");
         mark_step_in(&mut buttons, false);
         assert!(buttons.iter().any(|button| button.label == "Step in"));
+    }
+
+    #[test]
+    fn a_queue_card_has_no_step_in() {
+        for buttons in [
+            track_card_buttons("evt", "a-1", "T", 0, false, true, true),
+            track_card_closed_buttons("evt", "a-1", false, true),
+        ] {
+            let labels: Vec<&str> = buttons.iter().map(|button| button.label.as_str()).collect();
+            assert!(!labels.contains(&"Step in"), "{labels:?}");
+        }
     }
 
     #[test]

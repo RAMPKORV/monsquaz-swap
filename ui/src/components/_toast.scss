@@ -42,6 +42,23 @@
   display: contents;
 }
 
+.toast__action {
+  flex: none;
+  margin: 0 0 0 auto;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--action-text);
+  font-size: var(--text-md);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.toast__action:hover {
+  background: var(--surface-3);
+}
+
 .toast__close {
   display: grid;
   flex: none;

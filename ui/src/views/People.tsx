@@ -102,6 +102,7 @@ export function PeopleView({
   onAddPerson,
   onRosterChanged,
   onOpenSettings,
+  onRefresh,
   timezone,
   queueStopped = false,
   queueDone = false,
@@ -144,6 +145,8 @@ export function PeopleView({
   onRosterChanged?: (next: PeopleData) => void;
   /** D-125: the blocked row points to the block list in Settings. */
   onOpenSettings?: () => void;
+  /** Reload the roster after a bot-driven change. */
+  onRefresh?: () => void;
   timezone?: string;
   /** D-126: a stopped queue sends no more offers, so a lost track stays out. */
   queueStopped?: boolean;
@@ -849,7 +852,7 @@ export function PeopleView({
         title="Participants"
         description={
           hideNames
-            ? "Names are hidden for screen sharing. The app says “a track”."
+            ? "Seed owner names are hidden for screen sharing. The app says “a track”."
             : data.event.openSchedule
               ? data.event.mode === "Queue"
                 ? "Open schedule is on. Participants see who edited what so far."
@@ -887,6 +890,11 @@ export function PeopleView({
             >
               Export CSV
             </Button>
+            {onRefresh ? (
+              <Button variant="secondary" icon="refresh" onClick={onRefresh}>
+                Refresh
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -910,12 +918,6 @@ export function PeopleView({
         Holding shows whose seed it is, {data.event?.mode === "Queue" ? "the step" : "the round"},
         and the due time. The eye in the top bar hides names for screen sharing.
       </p>
-      {hideNames ? (
-        <p className="field-help" role="status">
-          Seed owner names are hidden for screen sharing. The app says “a track”.
-        </p>
-      ) : null}
-
       {data.event.openSchedule ? (
         <div className="banner banner--warn" role="status">
           <Icon name="eye-off" size={20} />
@@ -975,7 +977,7 @@ export function PeopleView({
         <p className="banner banner--warn" role="status">
           <Icon name="alert" size={16} />
           {risk} {risk === 1 ? "participant did not get" : "participants did not get"} the join DM.
-          Review the private thread setting.
+          Review “Private thread if a direct message fails” in Settings.
           <button
             type="button"
             data-read-only-allowed="true"
@@ -1099,7 +1101,11 @@ export function PeopleView({
               >
                 Clear filters
               </Button>
-            ) : undefined
+            ) : (
+              <Button variant="secondary" onClick={() => onAction("Open Mission control")}>
+                Open Mission control
+              </Button>
+            )
           }
         />
       ) : (

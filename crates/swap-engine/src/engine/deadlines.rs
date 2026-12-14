@@ -510,11 +510,11 @@ pub fn decide_extension_as(
 pub(crate) fn claim_reminder_text(step: u8, deadline: i64) -> String {
     if step == 0 {
         format!(
-            "Your offer is still unclaimed. Press Claim to take it, or Skip to pass it on. The claim window ends at <t:{deadline}:f>."
+            "Your offer is still unclaimed. Press Claim to take it, or Skip to let it go. The claim window ends at <t:{deadline}:f>."
         )
     } else {
         format!(
-            "Your offer is still unclaimed. Press Claim to get the file. It ends <t:{deadline}:R>."
+            "Your offer is still unclaimed. Press Claim to get the file. The offer ends <t:{deadline}:R>."
         )
     }
 }

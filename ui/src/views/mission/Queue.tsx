@@ -183,7 +183,12 @@ function ordinalPerson(index: number): string {
       : `person ${index + 1}`;
 }
 
-function lateSeedItem(seed: LateSeed, names: TrackNames, mode: "Classic" | "Queue"): QueueItem {
+function lateSeedItem(
+  seed: LateSeed,
+  names: TrackNames,
+  mode: "Classic" | "Queue",
+  distinct = "",
+): QueueItem {
   const track = trackName(names, seed.trackCode);
   const { allowed, reason, claimCap, lateJoinerQuota, trackMinEditors } = seed.feasibility;
   const decline = `Decline sends ${seed.displayName} a short note.`;
@@ -201,8 +206,8 @@ function lateSeedItem(seed: LateSeed, names: TrackNames, mode: "Classic" | "Queu
   return {
     id: `late-seed-${seed.id}`,
     kind: "Late seed",
-    title: `${seed.displayName} sent a late seed`,
-    summary: `${capital(track)} waits for your review`,
+    title: `${seed.displayName} sent a late seed${distinct}`,
+    summary: `${capital(track)} waits for your review${distinct}`,
     consequence: allowed
       ? `Accept adds ${track} and ${seed.displayName} to ${where}.${quotas} ${decline}`
       : `${reason ?? "This seed cannot join."} You cannot accept this seed. ${decline}`,
@@ -354,19 +359,24 @@ export function buildQueue(
   // A late seed waits for the host. Classic: before the seed round can
   // close. Queue: once intake has closed (MSW-091); while it is open the
   // seed card lists them.
-  for (const seed of mission.lateSeeds ?? []) {
+  const lateSeeds = (mission.lateSeeds ?? []).filter(
+    // A paused queue keeps its decision: the seed card is not on screen then.
+    () => event.mode !== "Queue" || !event.seedRoundOpen || event.stage === "Paused",
+  );
+  lateSeeds.forEach((seed, index) => {
+    // Masked rows read the same: number them so each decision is distinct.
+    const distinct =
+      names.hidden && lateSeeds.length > 1 ? ` (${index + 1} of ${lateSeeds.length})` : "";
+    const item = lateSeedItem(seed, names, event.mode, distinct);
     if (event.mode === "Queue") {
-      if (!event.seedRoundOpen) {
-        items.push(lateSeedItem(seed, names, event.mode));
-      }
-      continue;
+      items.push(item);
+    } else {
+      items.push({
+        ...item,
+        consequence: `${item.consequence} You can close Round 1 after you decide.`,
+      });
     }
-    const item = lateSeedItem(seed, names, event.mode);
-    items.push({
-      ...item,
-      consequence: `${item.consequence} You can close Round 1 after you decide.`,
-    });
-  }
+  });
   const current = mission.rounds.find((row) => row.state === "current");
   // A closing round has no rescue left: the next step names the empty tracks
   // and offers the pass inline (MSW-253). While the round is open, a gap can
@@ -381,7 +391,7 @@ export function buildQueue(
     const unresolved = new Map(
       (mission.unresolved ?? []).map((turn) => [`${turn.roundNo}|${turn.trackCode}`, turn]),
     );
-    current.cells.forEach((cell, index) => {
+    const gaps = current.cells.flatMap((cell, index) => {
       const code = current.trackCodes[index];
       if (
         cell !== "gap" ||
@@ -389,16 +399,22 @@ export function buildQueue(
         decided.has(`${code}|${current.round}`) ||
         passed.has(`${current.round}|${code}`)
       ) {
-        return;
+        return [];
       }
+      return [code];
+    });
+    gaps.forEach((code, gapIndex) => {
+      // Two masked tracks read the same: number them so each card is distinct.
+      const distinct =
+        names.hidden && gaps.length > 1 ? ` (${gapIndex + 1} of ${gaps.length})` : "";
       const turn = unresolved.get(`${current.round}|${code}`);
       items.push({
         id: `fill-in-${code}-${current.round}`,
         kind: "Fill-in",
-        title: `${capital(name(code))} needs someone`,
-        summary: `No one is editing ${name(code)} in Round ${current.round}`,
+        title: `${capital(name(code))} needs someone${distinct}`,
+        summary: `No one is editing ${name(code)} in Round ${current.round}${distinct}`,
         consequence: paused
-          ? "A pause stops every offer. Resume the event to choose someone for this track."
+          ? "A pause stops every offer. Resume the event from the banner above to choose someone for this track."
           : "Ask someone to edit the track in this round. Without one, the track passes on unchanged when the round closes.",
         at: current.deadlineAt,
         trackCode: code,
@@ -412,24 +428,24 @@ export function buildQueue(
   // A person who left leaves a hole with no assignment row (D-051), so no gap
   // cell names it (MSW-259). The card carries the round and the person, and
   // the fill-in flow never writes a seen row for the person who left.
-  for (const hole of mission.holes ?? []) {
-    if (hole.roundNo !== current?.round) {
-      continue;
-    }
+  const holes = (mission.holes ?? []).filter((hole) => hole.roundNo === current?.round);
+  holes.forEach((hole, index) => {
+    // Masked rows read the same: number them so each decision is distinct.
+    const distinct = names.hidden && holes.length > 1 ? ` (${index + 1} of ${holes.length})` : "";
     items.push({
       id: `hole-${hole.roundNo}-${hole.trackCode}`,
       kind: "Fill-in",
-      title: `${capital(name(hole.trackCode))} needs someone`,
-      summary: `${hole.displayName} left, so no one is editing ${name(hole.trackCode)} in Round ${hole.roundNo}`,
+      title: `${capital(name(hole.trackCode))} needs someone${distinct}`,
+      summary: `${hole.displayName} left, so no one is editing ${name(hole.trackCode)} in Round ${hole.roundNo}${distinct}`,
       consequence: paused
-        ? "A pause stops every offer. Resume the event to choose someone for this track."
+        ? "A pause stops every offer. Resume the event from the banner above to choose someone for this track."
         : `${hole.displayName} left. Round ${hole.roundNo} has no one for ${name(hole.trackCode)}. Choose another person, or the track goes on unchanged.`,
-      at: current.deadlineAt,
+      at: current?.deadlineAt ?? null,
       trackCode: hole.trackCode,
       roundNo: hole.roundNo,
       personName: hole.displayName,
     });
-  }
+  });
   // One card per turn. Keep the most urgent card, not the first one: an
   // extension request requested after the deadline must not disappear
   // behind the overdue card (MSW-213).
@@ -967,25 +983,23 @@ function Row({
         <Icon name={kindIcon[item.kind] ?? "alert"} size={14} />
         {item.kind}
       </span>
-      {/* The summary opens the item; the badge says its state, so "Open"
-          never reads like an open round. */}
+      {/* The summary opens the item and carries its state in the name, so
+          "Open" never reads like an open round and one decision has one
+          control. */}
       <button type="button" className="link-button queue-row__summary" onClick={onOpen}>
         {/* The name keeps the visible text (WCAG 2.5.3). */}
-        <span className="visually-hidden">Open:</span> {item.summary}
+        <span className="visually-hidden">{unseen ? "Needs your decision:" : "Open:"}</span>{" "}
+        {item.summary}
       </button>
       <span className="queue-row__time">{time ?? ""}</span>
       {/* A row the host has not opened yet says so with one small mark. The
           section heading carries the count, so five rows do not print five
-          identical pills (visual review, cycle 5). */}
+          identical pills (visual review, cycle 5). The mark is not a second
+          control: the summary already opens the row. */}
       {unseen ? (
-        <button
-          type="button"
-          className="queue-row__open"
-          aria-label={`Needs your decision: ${item.summary}`}
-          onClick={onOpen}
-        >
-          <span className="queue-row__unseen" aria-hidden="true" />
-        </button>
+        <span className="queue-row__open" aria-hidden="true">
+          <span className="queue-row__unseen" />
+        </span>
       ) : (
         <span aria-hidden="true" />
       )}

@@ -151,7 +151,7 @@ export async function lockRosterAndPlan(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Assignment matrix" })).toBeVisible();
   await page.getByRole("button", { name: "Lock schedule", exact: true }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Lock schedule" }).click();
-  await page.getByRole("button", { name: "Mission control" }).click();
+  await page.getByRole("button", { name: "Mission control", exact: true }).click();
   await expect(page.getByRole("button", { name: "Open Round 2" })).toBeVisible();
 }
 

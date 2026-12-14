@@ -142,6 +142,15 @@ describe("Setup Review readiness", () => {
     expect(item).toHaveTextContent(/People who join now hear from the bot when Round 1 opens\./);
     expect(within(item).getByRole("button", { name: "Post the join message" })).toBeEnabled();
   });
+  // TODO(scenario): map "The join post waits for the bot" after approval.
+  it("offers the join post only after the bot and channels are ready", async () => {
+    setUrl("?demo=1&view=setup&step=review&state=seed-setup&readiness=blocked");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const item = within(readinessList()).getByText("Joining").closest("li")!;
+    expect(within(item).queryByRole("button", { name: "Post the join message" })).toBeNull();
+    expect(item).toHaveTextContent(/Post the join message after the bot and channels are ready\./);
+  });
   // scenario: A new event adds the pack after it is created
 
   it("says joining for a queue event with no pack", async () => {

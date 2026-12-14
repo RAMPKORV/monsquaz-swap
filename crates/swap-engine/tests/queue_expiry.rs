@@ -320,7 +320,7 @@ async fn the_claim_reminder_fires_once_with_the_remaining_time() {
     assert!(
         prompts
             .iter()
-            .all(|content| content.contains("Press Claim to take it, or Skip to pass it on."))
+            .all(|content| content.contains("Press Claim to take it, or Skip to let it go."))
     );
     assert!(
         prompts
@@ -847,6 +847,14 @@ fn the_queue_stops_offers_at_the_claim_cap() {
         .filter(|row| String::from_utf8_lossy(&row.payload).contains("no claims left"))
         .count();
     assert_eq!(told, 1, "the bot tells the participant once");
+    let text = DeliveryRepo::pending(fixture.db.conn(), 1_000)
+        .unwrap()
+        .into_iter()
+        .map(|row| String::from_utf8_lossy(&row.payload).to_string())
+        .find(|row| row.contains("no claims left"))
+        .expect("the claim cap message");
+    assert!(text.contains("Finish any track you hold now."), "{text}");
+    assert!(!text.contains("Do not need to do anything"), "{text}");
 }
 
 // MSW-156: a pause that commits while a wave waits for the write lock

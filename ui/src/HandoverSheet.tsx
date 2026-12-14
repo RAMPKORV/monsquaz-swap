@@ -22,6 +22,8 @@ export function HandoverSheetDialog({
   const [sheet, setSheet] = useState<HandoverSheet | null>(null);
   const [problem, setProblem] = useState<HostProblem | null>(null);
   const [busy, setBusy] = useState(false);
+  // A failed read can try again without closing the dialog.
+  const [attempt, setAttempt] = useState(0);
   const loadRef = useRef(onLoad);
   loadRef.current = onLoad;
 
@@ -47,7 +49,7 @@ export function HandoverSheetDialog({
     return () => {
       live = false;
     };
-  }, [open]);
+  }, [open, attempt]);
 
   if (!open) {
     return null;
@@ -118,9 +120,18 @@ export function HandoverSheetDialog({
         hash, and what each edit changed. Save it any time. The page prints offline.
       </p>
       {problem ? (
-        <p className="banner banner--danger" role="alert">
-          {problem.message}
-        </p>
+        <>
+          <p className="banner banner--danger" role="alert">
+            {problem.message}
+          </p>
+          <Button
+            variant="secondary"
+            icon="refresh"
+            onClick={() => setAttempt((count) => count + 1)}
+          >
+            Try again
+          </Button>
+        </>
       ) : null}
       {sheet ? (
         <dl className="handover-summary" aria-label="Sheet contents">
@@ -157,7 +168,7 @@ export function HandoverSheetDialog({
             <dd>{sheet.lateCells?.length ?? 0}</dd>
           </div>
         </dl>
-      ) : (
+      ) : problem ? null : (
         <p className="card__meta" role="status">
           Reading the schedule…
         </p>

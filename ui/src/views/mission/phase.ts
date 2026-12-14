@@ -441,8 +441,15 @@ export function quietLine(
     if (event.phase === "setup") {
       return "Choose when joining closes, then open joining.";
     }
-    if (seedDeadlinePassed(event) && event.lateSeedCount === 0) {
-      return deadlinePassedLine(event);
+    if (seedDeadlinePassed(event)) {
+      if (event.lateSeedCount === 0) {
+        return deadlinePassedLine(event);
+      }
+      // A late seed is a decision: the quiet line must not say nothing needs
+      // the host while the seed card holds one.
+      return `The ${deadlineNoun(event)} passed. ${capital(
+        countOf(event.lateSeedCount, "late seed"),
+      )} ${event.lateSeedCount === 1 ? "waits" : "wait"} for you. ${closeLabel(event)} when you are ready.`;
     }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
       return `Nothing needs you. Joining closes ${instant(event.seedDeadlineAt)}.`;

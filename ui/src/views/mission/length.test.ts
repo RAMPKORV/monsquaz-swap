@@ -23,6 +23,15 @@ describe("lengthSummary", () => {
     });
   });
 
+  it("says up to when each person chooses their tracks", () => {
+    expect(lengthSummary(6, null, "Classic", undefined, true)?.detail).toBe(
+      "Each participant edits up to 5 of the 5 other tracks.",
+    );
+    expect(lengthSummary(6, 3, "Classic", undefined, true)?.detail).toBe(
+      "You capped editing rounds at 3, so each participant edits up to 3 of the 5 other tracks.",
+    );
+  });
+
   it("warns about a cap above seeds minus one", () => {
     const summary = lengthSummary(6, 8, "Classic");
     expect(summary?.exchangeRounds).toBe(5);

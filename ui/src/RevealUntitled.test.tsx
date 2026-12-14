@@ -148,7 +148,7 @@ describe("the publish dialog recomputes its untitled count", () => {
 });
 
 describe("the blocker count", () => {
-  it("counts turn blockers, not a round-level blocker, as turns", () => {
+  it("counts a round-level blocker in the total", () => {
     const data: RevealPackage = {
       ...packageWith([track("S4K2M", "Low Tide")]),
       publishBlockers: [
@@ -159,6 +159,6 @@ describe("the blocker count", () => {
     };
     renderReveal(data);
     const card = screen.getByRole("heading", { name: "Turns to resolve" }).closest("section")!;
-    expect(within(card).getByText("2 turns")).toBeInTheDocument();
+    expect(within(card).getByText("3 turns")).toBeInTheDocument();
   });
 });

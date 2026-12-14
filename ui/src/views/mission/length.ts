@@ -42,6 +42,7 @@ export function lengthSummary(
   cap: number | null,
   mode: "Classic" | "Queue",
   counts?: { exchangeRounds: number; totalRounds: number },
+  flexible = false,
 ): LengthSummary | null {
   if (mode === "Queue") {
     return null;
@@ -56,11 +57,16 @@ export function lengthSummary(
   if (seeds < 2) {
     detail = "Editing rounds start when two seeds are in.";
   } else if (cap !== null && cap < possible) {
-    detail = `You capped editing rounds at ${cap}, so each participant edits ${cap} of the ${others}.`;
+    detail = `You capped editing rounds at ${cap}, so each participant edits ${flexible ? "up to " : ""}${cap} of the ${others}.`;
   } else if (possible === 1) {
-    detail = "Each participant edits the other track once.";
+    detail = flexible
+      ? "Each participant can edit the other track once."
+      : "Each participant edits the other track once.";
   } else {
-    detail = `Each participant edits each of the ${others} once.`;
+    // Flexible hands the choice to each person, so the count is a maximum.
+    detail = flexible
+      ? `Each participant edits up to ${cap ?? possible} of the ${others}.`
+      : `Each participant edits each of the ${others} once.`;
   }
   const warning =
     cap !== null && cap > possible

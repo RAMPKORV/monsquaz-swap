@@ -662,7 +662,6 @@ export function MissionControlView({
               event={event}
               uploadRequest={uploadRequest}
               onUploadPack={onUploadPack}
-              locked={event.seedRoundOpen || event.stage === "Schedule review"}
             />
           ) : null}
           <SeedRoundCard
@@ -976,6 +975,7 @@ export function MissionControlView({
               invalid={!moveDeadlineValid}
               value={moveDeadline}
               onChange={setMoveDeadline}
+              adjustHours={[1, 6, 12]}
             />
           </Field>
           {!moveDeadlineValid ? (
@@ -1386,13 +1386,21 @@ function StarterPackCard({
   event,
   uploadRequest,
   onUploadPack,
-  locked = false,
 }: {
   event: MissionControl["event"] & EventSummary;
   uploadRequest: number;
   onUploadPack: (path: string) => Promise<PackInfo>;
-  locked?: boolean;
 }) {
+  const locked = event.seedRoundOpen || event.stage === "Schedule review";
+  // The reason the host sees must match where the host is: an open step, or
+  // the schedule review where the card below reopens it.
+  const step = event.mode === "Queue" ? "joining" : "Round 1";
+  const lockedNote =
+    event.stage === "Schedule review"
+      ? `The starter pack is locked in schedule review. Reopen ${step} to change it.`
+      : event.seedRoundOpen
+        ? `The starter pack is locked while ${step} is open.`
+        : null;
   const [pack, setPack] = useState<PackInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<HostProblem | null>(null);
@@ -1441,9 +1449,8 @@ function StarterPackCard({
         <div>
           <h2 id="starter-pack-title">Starter pack (optional)</h2>
           <p className="card__subtitle">
-            {locked
-              ? "The starter pack is locked while Round 1 is open."
-              : "Upload it before Round 1 opens. People start from it; without one they start from nothing. The bot posts it in the announcement channel."}
+            {lockedNote ??
+              `Upload it before ${step} opens. People start from it; without one they start from nothing. The bot posts it in the announcement channel.`}
           </p>
         </div>
       </div>
@@ -1479,7 +1486,11 @@ function StarterPackCard({
           </p>
         </div>
         {locked ? (
-          <p className="field-help">Locked while Round 1 is open.</p>
+          <p className="field-help">
+            {event.stage === "Schedule review"
+              ? `Locked in schedule review.`
+              : `Locked while ${step} is open.`}
+          </p>
         ) : (
           <Button
             id="upload-host-pack"
@@ -1689,10 +1700,16 @@ function SeedRoundCard({
       setBusy(false);
     }
   };
-  const length = lengthSummary(event.seeded, event.exchangeCap, event.mode, {
-    exchangeRounds: event.exchangeRounds,
-    totalRounds: event.totalRounds,
-  });
+  const length = lengthSummary(
+    event.seeded,
+    event.exchangeCap,
+    event.mode,
+    {
+      exchangeRounds: event.exchangeRounds,
+      totalRounds: event.totalRounds,
+    },
+    event.handoffPolicy === "Flexible",
+  );
 
   return (
     <section className="card seed-round-card" aria-labelledby="seed-round-title">
@@ -1769,6 +1786,7 @@ function SeedRoundCard({
                     }
                     invalid={Boolean(shownDeadlineError)}
                     value={effectiveDeadline}
+                    adjustHours={[1, 6, 12]}
                     onChange={(value) => {
                       setDeadlineTouched(true);
                       setDeadline(value);
@@ -1837,8 +1855,9 @@ function SeedRoundCard({
         <>
           {lateSeeds.length > 0 ? (
             <p className="field-help field-help--danger" id="late-seed-help">
-              Accept or decline the late {lateSeeds.length === 1 ? "seed" : "seeds"} from{" "}
-              {lateSeedNames} before you {closeVerb(event)}.
+              The late {lateSeeds.length === 1 ? "seed" : "seeds"} from {lateSeedNames}{" "}
+              {lateSeeds.length === 1 ? "is" : "are"} in the next call. Decide{" "}
+              {lateSeeds.length === 1 ? "it" : "them"} before you {closeVerb(event)}.
             </p>
           ) : null}
           {extending ? (
@@ -1856,6 +1875,7 @@ function SeedRoundCard({
                   describedBy="seed-deadline-move-help"
                   value={effectiveDeadline}
                   onChange={setDeadline}
+                  adjustHours={[1, 6, 12]}
                 />
               </Field>
               <div className="header-actions">

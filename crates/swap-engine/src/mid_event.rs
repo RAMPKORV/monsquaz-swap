@@ -818,7 +818,7 @@ mod tests {
         assert!(text.contains("You are a fill-in."), "{text}");
         assert!(text.contains("Do not send a seed"), "{text}");
         assert!(
-            text.contains("your name stays secret until the reveal"),
+            text.contains("your name stays secret from other participants until the reveal"),
             "{text}"
         );
         assert!(!text.contains("the host links it"), "{text}");
@@ -827,7 +827,7 @@ mod tests {
         assert_eq!(packs.len(), 1, "{packs:?}");
         let caption = &packs[0];
         for step in [
-            "Use a computer with a tracker",
+            "Use a tracker such as OpenMPT",
             "A tracker is a music app",
             "\n1. ",
             "\n2. ",

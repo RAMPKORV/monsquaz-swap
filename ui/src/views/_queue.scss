@@ -215,8 +215,8 @@
   white-space: nowrap;
 }
 
-/* The row's second way in: one small dot, at a 24px target. The section
-   heading carries the count, so unread rows do not print a pill each. */
+/* One small dot, at a 24px target. The summary is the row's way in; the
+   section heading carries the count, so unread rows do not print a pill. */
 .queue-row__open {
   display: inline-flex;
   align-items: center;
@@ -227,7 +227,6 @@
   border: 0;
   background: transparent;
   font-family: inherit;
-  cursor: pointer;
 }
 
 .queue .next-call {

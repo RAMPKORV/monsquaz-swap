@@ -438,7 +438,7 @@ pub fn pack_preview(filename: &str, extensions: &[String]) -> String {
 fn pack_steps(filename: &str, extensions: &[String], send: &str) -> String {
     // D-117: one pack message for every pack. The file says what it holds.
     let formats = format_list(extensions);
-    let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.";
+    let tracker = "Use a tracker such as OpenMPT (free, openmpt.org). A tracker is a music app that edits these files.";
     let length = "Make one or two minutes of music. An unfinished idea is fine.";
     let name_rule = crate::copy::NAME_RULE;
     let zip = pack_extension(filename) == "zip";
@@ -1223,10 +1223,10 @@ mod pack_caption_tests {
         );
         assert!(text.starts_with("Starter pack pack.zip."), "{text}");
         assert!(
-            text.contains("Use a computer with a tracker (free: OpenMPT)."),
+            text.contains("Use a tracker such as OpenMPT (free, openmpt.org)."),
             "{text}"
         );
-        assert!(text.contains("Get OpenMPT at openmpt.org."), "{text}");
+        assert!(text.contains("OpenMPT (free, openmpt.org)."), "{text}");
         assert!(
             text.contains("1. Unzip it, then open the module in OpenMPT."),
             "{text}"

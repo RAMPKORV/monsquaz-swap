@@ -295,12 +295,17 @@ pub fn track_card_state(
             let can_extend = swap_db::DeadlineRepo::get(conn, &assignment.id)?
                 .map(|deadline| deadline.extension_count < crate::engine::MAX_EXTENSIONS)
                 .unwrap_or(true);
+            let queue = is_queue(conn, event_id);
             (
-                format!(
-                    "{} {}",
-                    card_due_text(turn, due_at),
-                    crate::copy::STEP_IN_HINT
-                ),
+                if queue {
+                    card_due_text(turn, due_at)
+                } else {
+                    format!(
+                        "{} {}",
+                        card_due_text(turn, due_at),
+                        crate::copy::STEP_IN_HINT
+                    )
+                },
                 crate::preferences::track_card_buttons(
                     event_id,
                     &assignment.id,
@@ -308,6 +313,7 @@ pub fn track_card_state(
                     due_at,
                     paused,
                     can_extend,
+                    queue,
                 ),
             )
         }
@@ -317,18 +323,28 @@ pub fn track_card_state(
             let waiting = crate::engine::titles_waiting_in(conn, event_id, user_id)
                 .map(|(codes, _)| codes.contains(&assignment.track_code))
                 .unwrap_or(false);
+            let queue = is_queue(conn, event_id);
+            let hint = if queue { "" } else { crate::copy::STEP_IN_HINT };
             let content = if waiting {
                 format!(
-                    "{} is in. Press Title to name the track. {}",
-                    turn.your_start(),
-                    crate::copy::STEP_IN_HINT
+                    "{} is in. Press Name the track to name it. {hint}",
+                    turn.your_start()
                 )
+                .trim_end()
+                .to_string()
             } else {
-                format!("{} is in. {}", turn.your_start(), crate::copy::STEP_IN_HINT)
+                format!("{} is in. {hint}", turn.your_start())
+                    .trim_end()
+                    .to_string()
             };
             (
                 content,
-                crate::preferences::track_card_closed_buttons(event_id, &assignment.id, paused),
+                crate::preferences::track_card_closed_buttons(
+                    event_id,
+                    &assignment.id,
+                    paused,
+                    queue,
+                ),
             )
         }
         // A turn that ended after the claim retires its card. Without this
@@ -383,6 +399,15 @@ pub const RESTORE_TEXT: &str = "The host asks you to return to the event. Press 
 /// The restore DM of a queue event (R4 participant S7): a queue plans no
 /// turns, so Confirm brings offers back.
 pub const RESTORE_TEXT_QUEUE: &str = "The host asks you to return to the event. Press Confirm to get offers again. Press Decline to stay out. If you do nothing, you stay out of the event.";
+
+/// True for a queue event, whose cards show no step-in control.
+fn is_queue(conn: &Connection, event_id: &str) -> bool {
+    EventRepo::get(conn, event_id)
+        .ok()
+        .flatten()
+        .and_then(|event| crate::engine::parse_settings(&event).ok())
+        .is_some_and(|settings| settings.mode == crate::settings::Mode::Queue)
+}
 
 /// The restore DM text for the event's mode.
 fn restore_text(conn: &Connection, event_id: &str) -> &'static str {
@@ -1231,12 +1256,20 @@ pub(crate) fn offer_text(conn: &Connection, assignment_id: &str, due_at: i64) ->
 
 /// The derived maximum and the one place that changes it (D-077, MSW-251). The
 /// join DM and the welcome for a person a host adds read the same sentence.
-pub fn change_limit_line(maximum: u32, can_change: bool) -> String {
+pub fn change_limit_line(maximum: u32, can_change: bool, button: bool) -> String {
     if can_change {
         // D-122: only rounds mode lets people pick, and there Round 1 closes.
-        format!(
-            "You will edit up to {maximum} tracks. Open /swap status to change that until Round 1 closes."
-        )
+        // The join DM carries the button; a receipt and the status name the
+        // command, because they have no button.
+        if button {
+            format!(
+                "You will edit up to {maximum} tracks. Press Change limit to change that until Round 1 closes."
+            )
+        } else {
+            format!(
+                "You will edit up to {maximum} tracks. Open /swap status to change that until Round 1 closes."
+            )
+        }
     } else {
         format!("You will edit up to {maximum} tracks. The host sets this number.")
     }
@@ -1259,7 +1292,7 @@ pub fn fill_in_welcome(
         ""
     };
     let cap_line = match maximum {
-        Some(maximum) => crate::delivery::change_limit_line(maximum, false),
+        Some(maximum) => crate::delivery::change_limit_line(maximum, false, false),
         None => "The host can set a cap on the tracks you claim. Until then, it follows the tracks in the event.".to_string(),
     };
     crate::copy::name_event(
@@ -1274,7 +1307,7 @@ pub fn fill_in_welcome(
 }
 
 /// The private answer to the offer's "What happens?" button.
-pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends, the track goes to someone else, and you are asked later for extra editors.";
+pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Edit it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends and the track goes to someone else.";
 
 /// The caption of the track file after a claim (M1). It names the turn and
 /// the deadline, so the newest message in view always holds the time. The
@@ -3735,9 +3768,8 @@ mod tests {
     #[test]
     fn the_offer_explanation_says_what_doing_nothing_costs() {
         assert!(
-            OFFER_EXPLANATION.ends_with(
-                "If you do nothing, the offer ends, the track goes to someone else, and you are asked later for extra editors."
-            ),
+            OFFER_EXPLANATION
+                .ends_with("If you do nothing, the offer ends and the track goes to someone else."),
             "{OFFER_EXPLANATION}"
         );
         // A pre-claim skip writes no seen row, so the track can return.

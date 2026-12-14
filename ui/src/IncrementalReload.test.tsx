@@ -109,7 +109,7 @@ describe("incremental reload", () => {
     // The bot card is the first row here; open the waiting decision.
     fireEvent.click(
       await screen.findByRole("button", {
-        name: /Open: Priya asked for 6 more hours/,
+        name: /^(Open|Needs your decision): Priya asked for 6 more hours/,
       }),
     );
     const card = await screen.findByRole("heading", {

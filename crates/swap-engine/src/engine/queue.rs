@@ -752,17 +752,39 @@ pub(crate) fn queue_done_in(
     Ok(queue_wave_offers_in(conn, event_id, now)? == 0)
 }
 
+/// One track that a queue reveal still waits on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueueTrackOut {
+    pub code: String,
+    pub label: String,
+    /// The zero-based exchange round of the open turn, when someone holds it.
+    pub round: Option<u32>,
+}
+
 /// The host labels of the tracks that the queue still waits on (D-124).
 /// Empty when the queue is done. After a stop, only the tracks with an open
 /// turn remain, because the stop ends every other wait (R7 host M1).
 pub fn queue_tracks_out(db: &Db, event_id: &str, now: i64) -> Result<Vec<String>, EngineError> {
+    Ok(queue_tracks_out_detail(db, event_id, now)?
+        .into_iter()
+        .map(|track| track.label)
+        .collect())
+}
+
+/// [`queue_tracks_out`] with the code and open turn of each track, so the host
+/// page links a blocker to the turn that resolves it (MSW-213).
+pub fn queue_tracks_out_detail(
+    db: &Db,
+    event_id: &str,
+    now: i64,
+) -> Result<Vec<QueueTrackOut>, EngineError> {
     if queue_stopped(db.conn(), event_id)? {
-        return queue_open_turn_labels_in(db.conn(), event_id);
+        return queue_open_turns_in(db.conn(), event_id);
     }
     if queue_done(db, event_id, now)? {
         return Ok(Vec::new());
     }
-    queue_tracks_out_in(db.conn(), event_id)
+    queue_tracks_out_detail_in(db.conn(), event_id)
 }
 
 /// [`queue_tracks_out`] on a connection.
@@ -770,27 +792,49 @@ pub(crate) fn queue_tracks_out_in(
     conn: &Connection,
     event_id: &str,
 ) -> Result<Vec<String>, EngineError> {
+    Ok(queue_tracks_out_detail_in(conn, event_id)?
+        .into_iter()
+        .map(|track| track.label)
+        .collect())
+}
+
+fn queue_tracks_out_detail_in(
+    conn: &Connection,
+    event_id: &str,
+) -> Result<Vec<QueueTrackOut>, EngineError> {
+    let active = AssignmentRepo::list_active(conn, event_id)?;
     let tracks = TrackRepo::list_for_event(conn, event_id)?;
     Ok(tracks
         .iter()
         .filter(|track| !matches!(track.state, TrackState::Final | TrackState::Retired))
-        .map(|track| crate::copy::track_label(conn, event_id, &track.code))
+        .map(|track| QueueTrackOut {
+            code: track.code.clone(),
+            label: crate::copy::track_label(conn, event_id, &track.code),
+            round: active
+                .iter()
+                .find(|assignment| assignment.track_code == track.code)
+                .map(|assignment| assignment.round),
+        })
         .collect())
 }
 
-/// The labels of the tracks whose turn is open now, without duplicates.
-fn queue_open_turn_labels_in(
+/// The tracks whose turn is open now, without duplicates.
+fn queue_open_turns_in(
     conn: &Connection,
     event_id: &str,
-) -> Result<Vec<String>, EngineError> {
-    let mut labels = Vec::new();
+) -> Result<Vec<QueueTrackOut>, EngineError> {
+    let mut turns: Vec<QueueTrackOut> = Vec::new();
     for assignment in AssignmentRepo::list_active(conn, event_id)? {
-        let label = crate::copy::track_label(conn, event_id, &assignment.track_code);
-        if !labels.contains(&label) {
-            labels.push(label);
+        if turns.iter().any(|turn| turn.code == assignment.track_code) {
+            continue;
         }
+        turns.push(QueueTrackOut {
+            code: assignment.track_code.clone(),
+            label: crate::copy::track_label(conn, event_id, &assignment.track_code),
+            round: Some(assignment.round),
+        });
     }
-    Ok(labels)
+    Ok(turns)
 }
 
 /// The readiness pass of a queue wave: who can receive an offer now, and
@@ -849,7 +893,7 @@ impl<'a> ReadinessPass<'a> {
                         &Effect::Dm {
                             user_id: participant.user_id.clone(),
                             content: format!(
-                                "You have no claims left in this event: you took all {cap} tracks you can get. No more tracks come to you. You do not need to do anything until the reveal."
+                                "You have no claims left in this event: you took all {cap} tracks you can get. No more tracks come to you. Finish any track you hold now."
                             ),
                             file_ask: false,
                         },

@@ -305,10 +305,19 @@ export function RevealView({
   const blockedTurns = publishBlocked.filter((blocked) => blocked.trackCode !== null).length;
   // D-124: a queue blocker names one track still out, so the count is the
   // blocker count, not only the turn-linked ones.
-  const blockedCount = event?.mode === "Queue" ? publishBlocked.length : blockedTurns;
+  // Every blocker is something to resolve, linked to a turn or not.
+  const blockedCount = publishBlocked.length;
   // The album row carries its own state, so the gate above needs one line.
   const blockedCodes = new Set(
     publishBlocked.flatMap((blocked) => (blocked.trackCode ? [blocked.trackCode] : [])),
+  );
+  // The blockers follow the album, so the host matches a line to a row without
+  // hunting. An unlinked blocker stays last.
+  const albumOrder = new Map(data.album.map((track, index) => [track.trackCode, index]));
+  const orderedBlockers = [...publishBlocked].sort(
+    (left, right) =>
+      (albumOrder.get(left.trackCode ?? "") ?? Number.MAX_SAFE_INTEGER) -
+      (albumOrder.get(right.trackCode ?? "") ?? Number.MAX_SAFE_INTEGER),
   );
   const decisionFor = (blocked: PublishBlocker) =>
     decisions.find(
@@ -464,9 +473,13 @@ export function RevealView({
   }
 
   function reviewBlockers() {
+    // The dialog covers the blocker list: close it, then move the focus.
+    setConfirmPublish(false);
     const heading = document.getElementById("publish-blockers-title");
-    heading?.scrollIntoView?.({ block: "start" });
-    heading?.focus();
+    window.requestAnimationFrame(() => {
+      heading?.scrollIntoView?.({ block: "start" });
+      heading?.focus();
+    });
   }
 
   async function confirmRedact() {
@@ -829,7 +842,9 @@ export function RevealView({
             <section className="card" aria-labelledby="reveal-audio-title">
               <div className="card__header">
                 <h2 id="reveal-audio-title">Listen</h2>
-                <span className="card__meta">Seed and {lastWord.toLowerCase()} version</span>
+                {previewAvailable ? (
+                  <span className="card__meta">Seed and {lastWord.toLowerCase()} version</span>
+                ) : null}
               </div>
               {/* One note for the section, never one per box: a box with
                   nothing in it reads as a broken player. */}
@@ -1136,13 +1151,13 @@ export function RevealView({
             </span>
           </div>
           <ul className="publish-blockers" role="list">
-            {publishBlocked
+            {orderedBlockers
               .filter((blocked) => blocked.trackCode)
               .map((blocked) => {
                 const decision = decisionFor(blocked);
                 const extensionLimit = (decision?.extensionsUsed ?? 0) >= 2;
                 return (
-                  <li key={blocked.message} className="publish-blocker">
+                  <li key={blocked.trackCode} className="publish-blocker">
                     <span className="publish-blocker__text">
                       {maskBlocker(shortBlocker(blocked.message))}
                     </span>
@@ -1185,7 +1200,7 @@ export function RevealView({
                 );
               })}
           </ul>
-          {publishBlocked
+          {orderedBlockers
             .filter((blocked) => !blocked.trackCode)
             .map((blocked) => (
               <p key={blocked.message} className="reveal-blockers__round">

@@ -35,6 +35,7 @@ import {
   takeOverWriter,
 } from "../data/client";
 import { formatInstant, formatStamp, nowSecs } from "../format";
+import packageInfo from "../../package.json";
 
 const kindLabel: Record<string, string> = {
   transition: "Before a stage change",
@@ -65,7 +66,8 @@ const stateLabel: Record<string, string> = {
 const lastFailureFix =
   "Check that the drive is connected and has free space, and that the folder is writable. Then choose Back up now.";
 const fullDriveFix = "The backup drive is full. Free disk space, then choose Back up now.";
-const APP_VERSION = "0.1.1";
+// One source: scripts/version.mjs bumps package.json.
+const APP_VERSION = packageInfo.version;
 
 function versionParts(value: string): number[] {
   return value.split(".").map((part) => Number(part) || 0);

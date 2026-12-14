@@ -112,7 +112,6 @@ export function PublishDialog({
     return maskNames(names, out);
   };
   const queueBlocked = blockers.length;
-  const blockedTurns = blockers.filter((blocker) => blocker.trackCode).length;
   const albumTooLarge = albumBytes !== null && uploadLimit !== null && albumBytes > uploadLimit;
   const noTracks = album.length === 0;
   const albumLink = albumLinkDraft.trim();
@@ -220,8 +219,8 @@ export function PublishDialog({
                 ? `${countOf(queueBlocked, "track")} ${
                     queueBlocked === 1 ? "is" : "are"
                   } still out.`
-                : `${countOf(blockedTurns, "turn")} ${
-                    blockedTurns === 1 ? "still needs" : "still need"
+                : `${countOf(blockers.length, "turn")} ${
+                    blockers.length === 1 ? "still needs" : "still need"
                   } a decision.`}
             </strong>{" "}
             {queue
@@ -236,7 +235,7 @@ export function PublishDialog({
             </ul>
           ) : null}
           <Button variant="secondary" onClick={onReviewTurns}>
-            {queue ? "Open mission control" : "Review the turns"}
+            Review the turns
           </Button>
         </div>
       ) : null}

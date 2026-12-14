@@ -1670,6 +1670,25 @@ button.status-chip:hover {
   gap: 8px;
 }
 
+/* The one Save on a long page: it stays at the top edge while the host
+   scrolls to the last toggle. */
+.settings-save-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: var(--border-hairline) solid var(--line);
+  background: var(--background);
+}
+.settings-save-bar > span:first-child {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 /* Cards in one row share its height, so a short card never leaves a tall
    hole beside a tall one. Dense flow fills an earlier gap when a card is
    absent, and the export card spans both columns instead of sitting alone in
@@ -4304,6 +4323,23 @@ select.input {
   display: contents;
 }
 
+.toast__action {
+  flex: none;
+  margin: 0 0 0 auto;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--action-text);
+  font-size: var(--text-md);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.toast__action:hover {
+  background: var(--surface-3);
+}
+
 .toast__close {
   display: grid;
   flex: none;
@@ -5610,8 +5646,8 @@ select.input {
   white-space: nowrap;
 }
 
-/* The row's second way in: one small dot, at a 24px target. The section
-   heading carries the count, so unread rows do not print a pill each. */
+/* One small dot, at a 24px target. The summary is the row's way in; the
+   section heading carries the count, so unread rows do not print a pill. */
 .queue-row__open {
   display: inline-flex;
   align-items: center;
@@ -5622,7 +5658,6 @@ select.input {
   border: 0;
   background: transparent;
   font-family: inherit;
-  cursor: pointer;
 }
 
 .queue .next-call {
@@ -6907,6 +6942,12 @@ select.input {
   color: var(--muted);
   font-size: var(--text-sm);
   white-space: nowrap;
+}
+
+.zoned-input__adjust {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 /* Narrow: the list header stacks, so the batch link and its consequence

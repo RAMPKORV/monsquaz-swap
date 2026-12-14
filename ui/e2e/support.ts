@@ -289,7 +289,7 @@ export async function runNextStep(page: Page, action: string): Promise<void> {
   const row = page
     .getByRole("listitem")
     .filter({ hasText: "Next step" })
-    .getByRole("button", { name: /^Open: / });
+    .getByRole("button", { name: /^(Open|Needs your decision): / });
   await expect(button.or(row).first()).toBeVisible();
   if (!(await button.isVisible())) {
     await row.click();

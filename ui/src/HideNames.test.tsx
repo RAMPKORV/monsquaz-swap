@@ -105,7 +105,7 @@ describe("Hide names masks bare names on mission control (R5 M2, D-124)", () => 
     expect(checkNoNames()).toContain("A person never gets this track again.");
     // Open the pack review row, so its per-person rows render.
     const packRow = screen.getByText("Pack review").closest("li") as HTMLElement;
-    fireEvent.click(within(packRow).getByRole("button", { name: /Open:/ }));
+    fireEvent.click(within(packRow).getByRole("button", { name: /^(Open|Needs your decision):/ }));
     expect(
       await screen.findByText(/differs from the starter pack|differ from the starter pack/),
     ).toBeInTheDocument();

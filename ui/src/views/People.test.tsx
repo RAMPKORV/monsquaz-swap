@@ -834,3 +834,22 @@ describe("the actions menu keeps focus across a refresh", () => {
     expect(document.activeElement).toBe(focused);
   });
 });
+
+describe("the empty roster", () => {
+  it("offers the place where joining is managed", () => {
+    const onAction = vi.fn();
+    renderPeople({ event: event({ stage: "Join phase" }), rows: [] }, vi.fn(), { onAction });
+    expect(screen.getByText("Nobody has seeded a track yet")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open Mission control" }));
+    expect(onAction).toHaveBeenCalledWith("Open Mission control");
+  });
+});
+
+describe("the roster refresh", () => {
+  it("reloads the page on request", () => {
+    const onRefresh = vi.fn();
+    renderPeople(people(), vi.fn(), { onRefresh });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+});

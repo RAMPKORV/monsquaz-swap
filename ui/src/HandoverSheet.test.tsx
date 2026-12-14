@@ -52,6 +52,19 @@ describe("the handover sheet dialog", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("stops the reading line and offers a retry after a failed load", async () => {
+    const onLoad = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The file could not be read"))
+      .mockResolvedValueOnce(sheet);
+    render(<HandoverSheetDialog open onClose={vi.fn()} onLoad={onLoad} onExport={vi.fn()} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The file could not be read");
+    expect(screen.queryByText("Reading the schedule…")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Winter Swap")).toBeInTheDocument();
+    expect(onLoad).toHaveBeenCalledTimes(2);
+  });
+
   // D-123: a late file counts; the sheet counts the late cells.
   it("counts the late files", async () => {
     const late = { ...sheet, lateCells: [{ round: 3, trackCode: "SAAAA" }] };

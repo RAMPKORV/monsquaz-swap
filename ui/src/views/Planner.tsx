@@ -466,6 +466,15 @@ export function PlannerView({
 
   const visibleWarnings = infeasible ? [] : data.warnings;
   const warningNeedsAction = visibleWarnings.some((warning) => warning.severity !== "info");
+  // A note is not a warning: the header says how many of each.
+  const actionWarnings = visibleWarnings.filter((warning) => warning.severity !== "info").length;
+  const noteCount = visibleWarnings.length - actionWarnings;
+  const warningCount = [
+    actionWarnings > 0 ? `${actionWarnings} ${plural(actionWarnings, "warning", "warnings")}` : "",
+    noteCount > 0 ? `${noteCount} ${plural(noteCount, "note", "notes")}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   // MSW-217: the server names every empty cell. The Lock schedule button stays
   // disabled until the host fills or confirms them.
   const holes = data.lockCheck?.holes ?? [];
@@ -509,9 +518,7 @@ export function PlannerView({
           <div className="header-actions">
             {!viewAsParticipant && visibleWarnings.length > 0 ? (
               <>
-                <StatusChip tone={warningNeedsAction ? "warn" : "info"}>
-                  {visibleWarnings.length} {plural(visibleWarnings.length, "warning", "warnings")}
-                </StatusChip>
+                <StatusChip tone={warningNeedsAction ? "warn" : "info"}>{warningCount}</StatusChip>
                 <a
                   className="warning-jump"
                   href="#warnings-title"
@@ -593,20 +600,6 @@ export function PlannerView({
             <div className="plan-actionbar__heading">
               <strong>Draft schedule</strong>
               <span className="card__meta">Plan v{data.version}</span>
-              {visibleWarnings.length > 0 ? (
-                <a
-                  className="warning-jump"
-                  href="#warnings-title"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    const target = document.getElementById("warnings-title");
-                    target?.focus({ preventScroll: true });
-                    target?.scrollIntoView?.({ block: "start" });
-                  }}
-                >
-                  Show warnings
-                </a>
-              ) : null}
             </div>
             <span>
               {lockBlocked ? (

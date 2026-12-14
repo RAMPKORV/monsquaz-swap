@@ -193,7 +193,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await page.getByRole("button", { name: "Participants", exact: true }).click();
   await page.waitForTimeout(400);
   await note("participants-view");
-  await page.getByRole("button", { name: "Mission control" }).click();
+  await page.getByRole("button", { name: "Mission control", exact: true }).click();
   await page.waitForTimeout(400);
   await note("back-on-mission-control");
 
@@ -218,7 +218,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await note("lock-schedule-dialog");
   await dumpExtra("lock schedule dialog");
   await page.getByRole("dialog").getByRole("button", { name: "Lock schedule" }).click();
-  await page.getByRole("button", { name: "Mission control" }).click();
+  await page.getByRole("button", { name: "Mission control", exact: true }).click();
   await note("schedule-locked-mission-control");
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 1e6));
   await note("mission-control-bottom");

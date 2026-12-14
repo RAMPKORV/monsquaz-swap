@@ -36,6 +36,26 @@
   @include mx.row(8px);
 }
 
+/* The one Save on a long page: it stays at the top edge while the host
+   scrolls to the last toggle. */
+.settings-save-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: var(--border-hairline) solid var(--line);
+  background: var(--background);
+
+  > span:first-child {
+    margin-right: auto;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+}
+
 /* Cards in one row share its height, so a short card never leaves a tall
    hole beside a tall one. Dense flow fills an earlier gap when a card is
    absent, and the export card spans both columns instead of sitting alone in

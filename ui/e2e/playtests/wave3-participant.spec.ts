@@ -227,7 +227,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({ page, bri
   await note("plan-generated");
   await page.getByRole("button", { name: "Lock schedule", exact: true }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Lock schedule" }).click();
-  await page.getByRole("button", { name: "Mission control" }).click();
+  await page.getByRole("button", { name: "Mission control", exact: true }).click();
   await note("schedule-locked");
 
   await openFirstExchange(page);

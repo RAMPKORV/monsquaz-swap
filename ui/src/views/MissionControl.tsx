@@ -658,7 +658,10 @@ export function MissionControlView({
           onPost={
             (event.stage === "Join phase" || event.stage === "Setup") &&
             bot.kind === "online" &&
-            joinPrimary?.label !== "Post the join message" &&
+            // A Seeds card already owns the post. With no seeds decision,
+            // the join card keeps it even when it is the next step.
+            (joinPrimary?.label !== "Post the join message" ||
+              !data.decisions.some((decision) => decision.kind === "Seeds")) &&
             joinPrimary?.label !== "Join message posted"
               ? onPostJoinMessage
               : undefined

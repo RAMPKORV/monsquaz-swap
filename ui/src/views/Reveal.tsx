@@ -126,6 +126,7 @@ export function RevealView({
   streamSafe,
   channelWarning,
   revealChannelName,
+  channelMissing = false,
   audio,
   pendingLateSeeds = 0,
   onStreamSafeChange,
@@ -149,6 +150,8 @@ export function RevealView({
   channelWarning?: string | null;
   /** The channel that the published album is in. */
   revealChannelName?: string;
+  /** True when the app knows that no reveal channel is mapped. */
+  channelMissing?: boolean;
   audio?: AudioStatus;
   pendingLateSeeds?: number;
   onStreamSafeChange: (value: boolean) => void;
@@ -302,6 +305,8 @@ export function RevealView({
     commentAuthor === HOST_COMMENT_AUTHOR ||
     commentChoices.some((person) => person.id === commentAuthor);
   const previewOnly = !data.published;
+  // A publish with no channel would be refused after the dialog.
+  const noRevealChannel = channelMissing;
   const blockedTurns = publishBlocked.filter((blocked) => blocked.trackCode !== null).length;
   // D-124: a queue blocker names one track still out, so the count is the
   // blocker count, not only the turn-linked ones.
@@ -592,15 +597,19 @@ export function RevealView({
               actionId="publish-reveal"
               icon="play"
               onClick={() => setConfirmPublish(true)}
-              disabled={publishBlocked.length > 0 || queueNotStarted || !canPublishState}
+              disabled={
+                publishBlocked.length > 0 || queueNotStarted || !canPublishState || noRevealChannel
+              }
               describedBy={
                 publishBlocked.length > 0
                   ? "publish-blockers"
-                  : queueNotStarted
-                    ? "reveal-queue-gate"
-                    : !canPublishState
-                      ? "reveal-round-gate"
-                      : undefined
+                  : noRevealChannel
+                    ? "reveal-channel-gate"
+                    : queueNotStarted
+                      ? "reveal-queue-gate"
+                      : !canPublishState
+                        ? "reveal-round-gate"
+                        : undefined
               }
             >
               Publish reveal
@@ -675,6 +684,13 @@ export function RevealView({
             : mode === "Queue"
               ? "You can publish when the queue is done."
               : "You can publish when every round is done."}
+        </p>
+      ) : null}
+
+      {!data.published && noRevealChannel ? (
+        <p className="reveal-gate" role="status" id="reveal-channel-gate">
+          <Icon name="alert" size={16} />
+          Map the reveal channel in Settings before you publish.
         </p>
       ) : null}
 

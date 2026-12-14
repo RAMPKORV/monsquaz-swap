@@ -313,7 +313,7 @@ fn phase_text(
     queue: bool,
     queue_phase: Option<crate::engine::QueuePhase>,
 ) -> String {
-    match (open, state) {
+    let text = match (open, state) {
         (Some(round), _) if round.kind == swap_core::RoundKind::Exchange => {
             format!(
                 "The swap has already started: Round {} is open.",
@@ -348,6 +348,12 @@ fn phase_text(
             "The swap has already started. It is paused between rounds now.".to_string()
         }
         (None, _) => "The swap has already started. No round is open now.".to_string(),
+    };
+    // An open round would otherwise hide the pause from a new fill-in.
+    if state == EventState::Paused && open.is_some() {
+        format!("{text} The swap is paused now.")
+    } else {
+        text
     }
 }
 
@@ -448,11 +454,16 @@ pub fn welcome_signed_up(
     let clock = crate::engine::deadline_clock(conn, event_id, now)?;
     let shift = (now - clock).max(0);
     let drop = crate::copy::drop_rule(settings.mode == crate::settings::Mode::Queue);
+    let deadline_at = round.as_ref().and_then(|row| row.deadline_at);
     let ask = if open {
-        let deadline = round
-            .as_ref()
-            .and_then(|row| row.deadline_at)
-            .map(|at| format!(" before <t:{}:f>", at + shift))
+        let deadline = deadline_at
+            .map(|at| {
+                if at <= clock {
+                    " The seed deadline passed; a seed you send now waits for the host.".to_string()
+                } else {
+                    format!(" before <t:{}:f>", at + shift)
+                }
+            })
             .unwrap_or_default();
         format!(
             "The host added you to {}. Send one seed file here{deadline}; your seed is {seed}. {} {drop}\n{}",
@@ -486,11 +497,8 @@ pub fn welcome_signed_up(
                 sha256: pack.sha256.clone(),
                 caption: crate::engine::pack_caption(
                     &filename,
-                    round
-                        .as_ref()
-                        .and_then(|row| row.deadline_at)
-                        .unwrap_or(now),
-                    now,
+                    deadline_at.map(|at| at + shift).unwrap_or(now),
+                    clock,
                     &extensions,
                 ),
                 filename,

@@ -38,10 +38,10 @@ use crate::leave::{
     leave_confirm_token, leave_event,
 };
 use crate::preferences::{
-    LIMIT_FIELD, MAX_TRACKS, TITLE_FIELD, change_limit_button, extend_buttons, limit_confirmation,
-    limit_modal, limit_picker, maximum_tracks, minimum_tracks, owned, parse_extend_ask_token,
-    parse_extend_token, parse_limit, picks_tracks, set_participant_tracks, split_owner,
-    status_buttons, title_buttons, title_modal,
+    LIMIT_FIELD, MAX_TRACKS, TITLE_FIELD, change_limit_button, extend_ask_buttons,
+    limit_confirmation, limit_modal, limit_picker, maximum_tracks, minimum_tracks, owned,
+    parse_extend_ask_token, parse_extend_token, parse_limit, picks_tracks, set_participant_tracks,
+    split_owner, status_buttons, title_buttons, title_modal,
 };
 use crate::prepare::DeliveryPreparer;
 use crate::queues::QueueRegistry;
@@ -3139,6 +3139,9 @@ impl InboundService {
         };
         let Some(turn) = self.extendable_turn(event_id, user_id, assignment_id, due_at)? else {
             let text = if self.extend_token_is_stale(event_id, user_id, assignment_id, due_at)? {
+                // The card carries the same old token, so replace it before
+                // the person presses it again.
+                self.refresh_track_card(event_id, user_id).await;
                 STALE_EXTEND
             } else {
                 OLD_OFFER
@@ -3222,6 +3225,9 @@ impl InboundService {
         };
         let Some(turn) = self.extendable_turn(event_id, user_id, assignment_id, due_at)? else {
             let text = if self.extend_token_is_stale(event_id, user_id, assignment_id, due_at)? {
+                // The card carries the same old token, so replace it before
+                // the person presses it again.
+                self.refresh_track_card(event_id, user_id).await;
                 STALE_EXTEND
             } else {
                 OLD_OFFER
@@ -3409,11 +3415,11 @@ impl InboundService {
                 ),
                 Some((turn, due)) => (
                     format!(
-                        "Pick how much more time you need for {}. {}",
+                        "Ask for more time on {}. {}",
                         self.turn_of(&turn).your(),
                         crate::copy::extension_budget(self.extensions_left(&turn.id)?)
                     ),
-                    extend_buttons(event_id, &turn.id, due),
+                    extend_ask_buttons(event_id, &turn.id, due),
                 ),
                 None => (NO_CLAIMED_TRACK.to_string(), Vec::new()),
             };
@@ -3553,11 +3559,11 @@ impl InboundService {
                 self.notify_with(
                     user_id,
                     &format!(
-                        "Pick how much more time you need for {}. {}",
+                        "Ask for more time on {}. {}",
                         self.turn_of(&turn).your(),
                         crate::copy::extension_budget(self.extensions_left(&turn.id)?)
                     ),
-                    extend_buttons(event_id, &turn.id, due),
+                    extend_ask_buttons(event_id, &turn.id, due),
                 )
                 .await
             }
@@ -6233,7 +6239,9 @@ fn extension_message(error: &EngineError) -> String {
         EngineError::NoActiveAssignment => {
             "You have no claimed track to extend. Claim an offer first.".to_string()
         }
-        EngineError::InvalidExtensionHours => "Ask for 1, 6, or 12 hours.".to_string(),
+        EngineError::InvalidExtensionHours => {
+            "The extension request was not valid. Press Extend on your card.".to_string()
+        }
         _ => "The extension request failed. Try again or ask the host.".to_string(),
     }
 }

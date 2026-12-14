@@ -774,6 +774,30 @@ export default function App() {
     return () => document.body.classList.remove("no-scroll");
   }, [botDialogOpen, paletteOpen]);
 
+  // A stage change moves what other views can do, so reload their DTOs. The
+  // stage label is the shell's one source; no view keeps its own copy.
+  const stage = mission?.event?.stage ?? null;
+  const lastStage = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastStage.current === stage) {
+      return;
+    }
+    if (lastStage.current === null) {
+      lastStage.current = stage;
+      return;
+    }
+    lastStage.current = stage;
+    if (!stage) {
+      return;
+    }
+    void refreshPeople();
+    loadSetup(scenario)
+      .then(setSetup)
+      .catch(() => undefined);
+    // The stage is the trigger; the loaders read the current scenario.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, scenario]);
+
   // The 30 s poll refreshes the mission snapshot on every view, because the
   // top bar reads the bot health from it. A full reload blanked the screen
   // and refetched every command (MSW-261).
@@ -2149,6 +2173,7 @@ export default function App() {
         streamSafe={hideNames}
         channelWarning={revealChannelWarningText}
         revealChannelName={settings?.revealChannelName}
+        channelMissing={settings !== null && !settings.revealChannelName}
         audio={mission?.audio}
         onStreamSafeChange={(hidden) => {
           revealHideChosen.current = true;

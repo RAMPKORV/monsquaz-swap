@@ -2674,8 +2674,6 @@ fn due_of(db: &Arc<Mutex<Db>>, assignment_id: &str) -> i64 {
         .unwrap()
 }
 
-const HOURS: [&str; 3] = ["1 more hour", "6 more hours", "12 more hours"];
-
 // A single allowed format is named; a list is not.
 #[tokio::test]
 async fn a_single_seed_format_is_named_in_the_join() {
@@ -2797,15 +2795,19 @@ async fn a_stale_extension_press_is_refused_with_the_same_sentence() {
 
 // scenario: A double press of an extension button is one request
 #[tokio::test]
-async fn extend_offers_hour_buttons_and_a_double_press_is_one_request() {
+async fn extend_asks_first_and_a_double_press_is_one_request() {
     let (service, discord, db, _directory, user_id, assignment_id) = held_track().await;
     command(&service, &user_id, SlashCommand::Extend).await;
     let answer = last_dm_message(&discord, &user_id);
-    assert_eq!(labels(&answer.buttons), HOURS);
-    let six = button(&answer.buttons, "6 more hours").custom_id.clone();
+    // One Extend opens the ask; the hours are no longer a menu.
+    assert_eq!(labels(&answer.buttons), ["Extend"]);
+    let extend = button(&answer.buttons, "Extend").custom_id.clone();
+    press(&service, &user_id, &extend).await;
+    let ask = last_answer(&discord);
+    let confirm = button(&ask.buttons, "Confirm").custom_id.clone();
     let due_before = due_of(&db, &assignment_id);
-    press(&service, &user_id, &six).await;
-    press(&service, &user_id, &six).await;
+    press(&service, &user_id, &confirm).await;
+    press(&service, &user_id, &confirm).await;
     assert_eq!(due_of(&db, &assignment_id), due_before + 6 * 3_600);
     let db = db.lock().unwrap();
     let deadline = swap_db::DeadlineRepo::get(db.conn(), &assignment_id)
@@ -2819,14 +2821,18 @@ async fn extend_offers_hour_buttons_and_a_double_press_is_one_request() {
 async fn another_member_cannot_use_a_participants_buttons() {
     let (svc, discord, db, _directory, user_id, assignment_id) = held_track().await;
     command(&svc, &user_id, SlashCommand::Extend).await;
-    let six = button(&last_dm_message(&discord, &user_id).buttons, "6 more hours")
+    let extend = button(&last_dm_message(&discord, &user_id).buttons, "Extend")
         .custom_id
         .clone();
     let stranger = if user_id == user(1) { user(2) } else { user(1) };
     let due_before = due_of(&db, &assignment_id);
     // In a private-thread fallback any member can press; the press names them.
-    press(&svc, &stranger, &six).await;
+    press(&svc, &stranger, &extend).await;
     assert_eq!(due_of(&db, &assignment_id), due_before);
+    assert_eq!(
+        last_reply(&discord).content,
+        "That offer ended; nothing changed."
+    );
 
     // The claim cap buttons are bound to the participant too.
     let (service, discord, db, _directory) = service(signup_open_with(EventSettings {
@@ -2857,14 +2863,14 @@ async fn another_member_cannot_use_a_participants_buttons() {
 
 // scenario: An old extension button without hours shows the hour buttons
 #[tokio::test]
-async fn an_old_extension_button_without_hours_shows_the_hour_buttons() {
+async fn an_old_extension_button_without_hours_changes_nothing() {
     let (service, discord, db, _directory, user_id, assignment_id) = held_track().await;
     let due_before = due_of(&db, &assignment_id);
     let old = swap_discord::CustomId::new(EVENT, swap_discord::Action::Extend, None).unwrap();
     press(&service, &user_id, &old.to_string()).await;
     assert_eq!(due_of(&db, &assignment_id), due_before);
-    let answer = last_answer(&discord);
-    assert_eq!(labels(&answer.buttons), HOURS);
+    // An old button gets the current ask, never a spent hour choice.
+    assert_eq!(labels(&last_answer(&discord).buttons), ["Extend"]);
 }
 
 // scenario: The deadline reminder carries one Extend button

@@ -277,27 +277,6 @@ pub fn status_buttons(
     resume.into_iter().chain(tracks).collect()
 }
 
-/// The extension buttons for one turn. The token binds the press to the
-/// turn and its current deadline, so a second press does nothing.
-pub fn extend_buttons(event_id: &str, assignment_id: &str, due_at: i64) -> Vec<Button> {
-    [
-        (1, "1 more hour"),
-        (6, "6 more hours"),
-        (12, "12 more hours"),
-    ]
-    .into_iter()
-    .filter_map(|(hours, label)| {
-        button(
-            event_id,
-            Action::Extend,
-            Some(format!("{hours}-{assignment_id}-{due_at}")),
-            label,
-            ButtonStyle::Secondary,
-        )
-    })
-    .collect()
-}
-
 /// The parts of an extension token: hours, turn, and the deadline it was for.
 pub fn parse_extend_token(token: &str) -> Option<(i64, &str, i64)> {
     let mut parts = token.splitn(3, '-');
@@ -654,9 +633,14 @@ mod tests {
 
     #[test]
     fn an_extend_token_round_trips_and_fits_a_custom_id() {
-        let buttons = extend_buttons("evt-1", "a0123456789abcdef", 1_764_412_800);
-        assert_eq!(buttons.len(), 3);
-        let custom_id = CustomId::parse(&buttons[2].custom_id).unwrap();
+        // An old message can still carry the legacy token.
+        let custom_id = CustomId::new(
+            "evt-1",
+            Action::Extend,
+            Some("12-a0123456789abcdef-1764412800".to_string()),
+        )
+        .unwrap();
+        assert!(custom_id.to_string().len() <= 100);
         assert_eq!(
             parse_extend_token(custom_id.token().unwrap()),
             Some((12, "a0123456789abcdef", 1_764_412_800))

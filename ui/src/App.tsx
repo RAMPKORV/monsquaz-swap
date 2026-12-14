@@ -2099,6 +2099,7 @@ export default function App() {
         data={setup}
         timezone={settings?.timezone}
         readiness={setupReadiness}
+        bot={bot}
         onAction={notify}
         problem={setupProblem}
         onCreate={handleCreateEvent}

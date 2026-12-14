@@ -449,12 +449,16 @@ describe("App", () => {
     await screen.findByText("One nudge sent. It says what is due, when, and the one file to send.");
     // The row settles after the send; under a loaded suite the re-render can
     // land a tick after the toast, so wait for the settled state.
+    // The row can be replaced by the answer, so query it again each time.
     await waitFor(
-      () => expect(within(priya).getByRole("button", { name: "Nudge" })).toBeDisabled(),
+      () =>
+        expect(within(personRow("Priya")).getByRole("button", { name: "Nudge" })).toBeDisabled(),
       { timeout: 5_000 },
     );
     expect(
-      within(priya).getByText("You nudged this turn recently. One nudge for each turn."),
+      within(personRow("Priya")).getByText(
+        "You nudged this turn recently. One nudge for each turn.",
+      ),
     ).toBeInTheDocument();
     // A second press is refused: the button is off, and the count drops.
     expect(screen.getByRole("button", { name: "Nudge 1 person" })).toBeInTheDocument();
@@ -1316,7 +1320,7 @@ describe("App", () => {
     const alert = screen
       .getAllByRole("alert")
       .find((node) => node.textContent?.includes("tracks to edit"));
-    expect(alert).toHaveTextContent(/Participation to "Gaps allowed"/);
+    expect(alert).toHaveTextContent(/Raise the tracks to edit/);
     expect(document.body.textContent).not.toMatch(/host_generate_plan|handoffs|engine refused/i);
     expect(screen.queryByRole("table", { name: /assignment matrix/i })).not.toBeInTheDocument();
     expect(screen.getByText("No assignments yet")).toBeInTheDocument();

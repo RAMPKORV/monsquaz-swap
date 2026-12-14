@@ -1913,11 +1913,25 @@ function SeedRoundCard({
                   id="seed-deadline-move"
                   fieldId="seed-deadline-move"
                   zone={zone}
-                  describedBy="seed-deadline-move-help"
+                  invalid={!seedDeadlineValid}
+                  describedBy={
+                    seedDeadlineValid
+                      ? "seed-deadline-move-help"
+                      : "seed-deadline-move-help seed-deadline-move-error"
+                  }
                   value={effectiveDeadline}
                   onChange={setDeadline}
                   adjustHours={[1, 6, 12]}
                 />
+                {!seedDeadlineValid ? (
+                  <p
+                    className="field-help field-help--danger"
+                    id="seed-deadline-move-error"
+                    role="alert"
+                  >
+                    Choose a {deadlineName} from now up to 1 year ahead.
+                  </p>
+                ) : null}
               </Field>
               <div className="header-actions">
                 <Button variant="quiet" onClick={() => setExtending(false)}>

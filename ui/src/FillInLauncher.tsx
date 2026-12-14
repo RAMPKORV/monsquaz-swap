@@ -42,6 +42,7 @@ const tierLabel = (tier: FillInCandidate["tier"]) =>
 /** Read-only subject. Round, track, holder or state, and the round deadline. */
 export function TargetSummary({ target, timezone }: { target: FillInTarget; timezone?: string }) {
   const track = useTrackName();
+  const queue = track.names.mode === "Queue";
   const holder = track.mask(
     target.holderName
       ? target.holderState
@@ -52,8 +53,8 @@ export function TargetSummary({ target, timezone }: { target: FillInTarget; time
   return (
     <dl className="target-summary" aria-label="Fill-in target" data-flow-step="review-target">
       <div>
-        <dt>Round</dt>
-        <dd>{target.roundNo}</dd>
+        <dt>{queue ? "Step" : "Round"}</dt>
+        <dd>{queue ? Math.max(1, target.roundNo - 1) : target.roundNo}</dd>
       </div>
       <div>
         <dt>Track</dt>
@@ -64,7 +65,7 @@ export function TargetSummary({ target, timezone }: { target: FillInTarget; time
         <dd>{holder}</dd>
       </div>
       <div>
-        <dt>Round deadline</dt>
+        <dt>{queue ? "Turn deadline" : "Round deadline"}</dt>
         <dd>{target.deadlineAt ? formatInstant(target.deadlineAt, timezone) : "Not scheduled"}</dd>
       </div>
     </dl>
@@ -488,6 +489,7 @@ export function FillInLauncher({
 }: FillInLauncherProps) {
   const [review, setReview] = useState<FillInReview | null>(null);
   const track = useTrackName();
+  const queue = track.names.mode === "Queue";
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -639,7 +641,9 @@ export function FillInLauncher({
           <>
             <p className="dialog__footer-note">
               {canPass
-                ? "Passing ends this round for the track. It goes on unchanged when the next round opens. You cannot undo it."
+                ? queue
+                  ? "Passing ends this turn for the track. It goes on unchanged. You cannot undo it."
+                  : "Passing ends this round for the track. It goes on unchanged when the next round opens. You cannot undo it."
                 : "No action is available from this dialog. Close it and resolve the turn from the mission card."}
             </p>
             <Button id="fill-in-cancel" variant="secondary" onClick={onClose} disabled={busy}>
@@ -710,7 +714,8 @@ export function FillInLauncher({
             <div className="fill-in-confirm" role="alert">
               <p>
                 <strong>Pass {track.name(target.trackCode)} unchanged?</strong> It goes on unchanged
-                when the next round opens. This cannot be undone.
+                {queue ? "when the next offer goes out" : "when the next round opens"}. This cannot
+                be undone.
               </p>
               <div className="header-actions">
                 <Button

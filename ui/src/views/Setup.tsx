@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { EventDraft, EventSummary, SetupData, SetupReadiness } from "../types";
+import type { BotState } from "../botState";
 import { Button, Field, PageHeader, Skeleton, Toggle } from "../components";
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
@@ -350,6 +351,7 @@ export function SetupView({
   data,
   timezone,
   readiness,
+  bot,
   onAction,
   problem,
   onCreate,
@@ -358,6 +360,8 @@ export function SetupView({
   data: SetupData;
   timezone?: string;
   readiness: SetupReadiness | null;
+  /** The shell's one bot state, so readiness does not say Connected when offline. */
+  bot?: BotState;
   onAction: (label: string) => void;
   /** A refusal or a failure from the last save (MSW-202). */
   problem?: string | null;
@@ -678,6 +682,7 @@ export function SetupView({
             data={data}
             draft={draft}
             readiness={readiness}
+            bot={bot}
             queueStarted={queueStarted}
             onEdit={setStep}
             onAction={onAction}
@@ -1985,6 +1990,7 @@ function ReadinessCheck({
   draft,
   eventExists,
   event = null,
+  bot,
   onAction,
 }: {
   readiness: SetupReadiness | null;
@@ -1992,9 +1998,11 @@ function ReadinessCheck({
   eventExists: boolean;
   /** The saved event, so a Draft can say that people can already join. */
   event?: EventSummary | null;
+  bot?: BotState;
   onAction: (label: string) => void;
 }) {
-  const botReady = readiness?.botConfigured === true;
+  // A test can render the step alone; the app always passes the live state.
+  const botReady = bot ? bot.kind === "online" : readiness?.botConfigured === true;
   const channelsReady =
     readiness !== null &&
     Boolean(readiness.server && readiness.announcementChannel && readiness.revealChannel);
@@ -2009,7 +2017,7 @@ function ReadinessCheck({
         <ReadinessItem
           state={botReady ? "ready" : "blocked"}
           label="Bot"
-          value={botReady ? "Connected" : "No bot key"}
+          value={readiness?.botConfigured ? (bot?.chip ?? "Connected") : "No bot key"}
           action={botReady ? undefined : "Connect the bot"}
           onAction={onAction}
         />
@@ -2072,6 +2080,7 @@ function CreateReviewStep({
   data,
   draft,
   readiness,
+  bot,
   queueStarted,
   onEdit,
   onAction,
@@ -2080,6 +2089,7 @@ function CreateReviewStep({
   data: SetupData;
   draft: EventDraft;
   readiness: SetupReadiness | null;
+  bot?: BotState;
   queueStarted: boolean;
   onEdit: (step: number) => void;
   onAction: (label: string) => void;
@@ -2164,6 +2174,7 @@ function CreateReviewStep({
         draft={draft}
         eventExists={data.event !== null}
         event={data.event}
+        bot={bot}
         onAction={onAction}
       />
       <ReviewExtras data={data} draft={draft} />

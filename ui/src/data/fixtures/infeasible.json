@@ -1237,7 +1237,7 @@
       "version": 0,
       "warnings": [
         {
-          "detail": "Kwame edits up to 3 tracks, but full coverage needs 11 turns from everyone. Raise Kwame's tracks to edit in Participants, or set Participation to \"Gaps allowed\" in Event setup.",
+          "detail": "Kwame edits up to 3 tracks, but full coverage needs 11 turns from everyone. Raise Kwame's tracks to edit in Participants.",
           "id": "infeasible-strict",
           "severity": "danger",
           "title": "The plan cannot give everyone every round"

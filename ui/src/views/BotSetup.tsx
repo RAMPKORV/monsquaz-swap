@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { BotPreview, ChannelOption, GuildOption, HostSettings, MemberOption } from "../types";
 import {
@@ -533,6 +533,18 @@ export function BotSetupDialog({
       setBusy(null);
     }
   }
+
+  // The Map channels button opens the editor itself, not the summary.
+  const mappedOnOpen = useRef(false);
+  useEffect(() => {
+    if (!mapChannelsOnOpen || !saved || mappedOnOpen.current) {
+      return;
+    }
+    mappedOnOpen.current = true;
+    void handleChangeMap();
+    // The intent is fixed when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function handleRefresh() {
     keepFocusInDialog();

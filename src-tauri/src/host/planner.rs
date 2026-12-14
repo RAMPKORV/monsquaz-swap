@@ -586,7 +586,7 @@ fn plan_error_copy(error: &EngineError) -> String {
             allowed,
             required,
         } => format!(
-            "{participant} edits up to {allowed} tracks, but full coverage needs {required} turns from everyone. Raise {participant}'s tracks to edit in Participants, or set Participation to \"Gaps allowed\" in Event setup."
+            "{participant} edits up to {allowed} tracks, but full coverage needs {required} turns from everyone. Raise {participant}'s tracks to edit in Participants."
         ),
         other => other.to_string(),
     }
@@ -703,7 +703,7 @@ mod tests {
         });
         assert_eq!(
             copy,
-            "Kwame edits up to 3 tracks, but full coverage needs 11 turns from everyone. Raise Kwame's tracks to edit in Participants, or set Participation to \"Gaps allowed\" in Event setup."
+            "Kwame edits up to 3 tracks, but full coverage needs 11 turns from everyone. Raise Kwame's tracks to edit in Participants."
         );
         assert!(!copy.contains("handoff"));
     }

@@ -10,6 +10,7 @@ import {
 } from "../data/client";
 import { Button } from "../components";
 import { Icon } from "../icons";
+import { useTrackName } from "../trackNames";
 
 /**
  * MSW-125/126: the album exports in one place.
@@ -20,6 +21,7 @@ import { Icon } from "../icons";
  * sits beside the handover sheet on Mission control.
  */
 export function ExportsCard() {
+  const track = useTrackName();
   const [readiness, setReadiness] = useState<ExportReadiness | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"zip" | "keepsakes" | null>(null);
@@ -161,8 +163,8 @@ export function ExportsCard() {
           <ul className="dialog-list">
             {folders.map((folder) => (
               <li key={folder.folder}>
-                <code>{folder.folder}</code> — {folder.displayName}
-                {folder.tracks.length > 0 ? ` (${folder.tracks.join(", ")})` : ""}
+                <code>{folder.folder}</code> —{" "}
+                {track.names.hidden ? "a person" : folder.displayName}
               </li>
             ))}
           </ul>

@@ -305,6 +305,7 @@ export function BackupCard({
   tokenConfigured,
   bot,
   onEnterToken,
+  onReconnectBot,
   onRestored,
   onBotStopped,
   onBotLock,
@@ -319,6 +320,8 @@ export function BackupCard({
   bot: BotState;
   /** `replace` opens the bot dialog on its token field (MSW-233). */
   onEnterToken: (intent?: "replace") => void;
+  /** A saved key starts the bot here; the dialog cannot. */
+  onReconnectBot?: () => void;
   onRestored: () => void;
   onBotStopped: () => void;
   onBotLock: (writer: WriterStatus | "unknown") => void;
@@ -678,7 +681,11 @@ export function BackupCard({
       setReload((value) => value + 1);
       onRestored();
     }
-    onEnterToken();
+    if (changed && tokenConfigured && onReconnectBot) {
+      onReconnectBot();
+    } else {
+      onEnterToken();
+    }
   }
 
   return (
@@ -738,7 +745,7 @@ export function BackupCard({
           timezone={timezone}
           bot={bot}
           busy={busy}
-          onReconnect={onEnterToken}
+          onReconnect={tokenConfigured && onReconnectBot ? onReconnectBot : onEnterToken}
           onReplaceToken={() => onEnterToken("replace")}
           onCheckAgain={handleCheckAgain}
           onSendToOthers={() => setDialog("send-to-others")}

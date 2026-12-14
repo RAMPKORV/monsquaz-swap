@@ -55,7 +55,7 @@ export function SettingsView({
   onSettings: (next: HostSettings) => void;
   onSave: () => void;
   onTheme: (theme: HostSettings["theme"]) => void;
-  onConfigureBot: (intent?: "replace") => void;
+  onConfigureBot: (intent?: "replace" | "map") => void;
   onDiscard: () => void;
   onTestNotification: () => void;
   onRestored: () => void;
@@ -329,7 +329,7 @@ export function SettingsView({
                 )}
               </div>
               {settings.botConfigured ? (
-                <Button variant="secondary" onClick={() => onConfigureBot()}>
+                <Button variant="secondary" onClick={() => onConfigureBot("map")}>
                   Map channels
                 </Button>
               ) : null}
@@ -562,6 +562,7 @@ export function SettingsView({
             tokenConfigured={settings.botConfigured}
             bot={bot}
             onEnterToken={onConfigureBot}
+            onReconnectBot={() => void reconnectBot()}
             onRestored={onRestored}
             onBotStopped={onBotStopped}
             onBotLock={onBotLock}

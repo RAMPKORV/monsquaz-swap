@@ -46,6 +46,7 @@ export function BotSetupDialog({
   onClose,
   onSaved,
   replaceTokenOnOpen = false,
+  mapChannelsOnOpen = false,
 }: {
   settings: HostSettings;
   lockReason: "foreign" | "lost" | "free" | "unknown" | null;
@@ -53,6 +54,8 @@ export function BotSetupDialog({
   onSaved: (settings: HostSettings) => void;
   /** The restore check sends the host here to enter another bot's token. */
   replaceTokenOnOpen?: boolean;
+  /** The channel map button opens the mapping, not the saved summary. */
+  mapChannelsOnOpen?: boolean;
 }) {
   const startBlocked =
     lockReason === "foreign" || lockReason === "lost" || lockReason === "unknown";
@@ -199,9 +202,10 @@ export function BotSetupDialog({
   // screenshot shows the state the host reaches after a real save.
   const [mappingOpen, setMappingOpen] = useState(
     () =>
-      demo &&
-      settings.botConfigured &&
-      new URLSearchParams(window.location.search).get("botMap") === "1",
+      mapChannelsOnOpen ||
+      (demo &&
+        settings.botConfigured &&
+        new URLSearchParams(window.location.search).get("botMap") === "1"),
   );
   const [replaceToken, setReplaceToken] = useState(replaceTokenOnOpen);
 

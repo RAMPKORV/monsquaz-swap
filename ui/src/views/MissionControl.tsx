@@ -721,7 +721,8 @@ export function MissionControlView({
                 <div>
                   <h2 id="rounds-title">Rounds</h2>
                   <p className="card__subtitle">
-                    In {roundName(1)}, each person makes a seed. Each cell is one track.
+                    {event.round <= 1 ? `In ${roundName(1)}, each person makes a seed. ` : ""}
+                    Each cell is one track.
                   </p>
                 </div>
                 {/* The round control stays available while a turn card is
@@ -1681,6 +1682,10 @@ function SeedRoundCard({
       setDeadlineError(`Choose a date and a time for the ${deadlineName}.`);
       return;
     }
+    if (!seedDeadlineValid) {
+      setDeadlineError(`Choose a ${deadlineName} from now up to 1 year ahead.`);
+      return;
+    }
     setDeadlineError(null);
     setBusy(true);
     try {
@@ -1922,7 +1927,7 @@ function SeedRoundCard({
                   variant="primary"
                   actionId="extend-seed-deadline"
                   onClick={extend}
-                  disabled={busy}
+                  disabled={busy || !seedDeadlineValid}
                 >
                   Save deadline
                 </Button>

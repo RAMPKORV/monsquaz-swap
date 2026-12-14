@@ -2025,8 +2025,8 @@ export function PeopleView({
           }
         >
           <p>
-            {addPersonLead(data.event)} The app checks the plan and the block list before it adds
-            anyone.
+            {addPersonLead(data.event, seedPath !== null)} The app checks the plan and the block
+            list before it adds anyone.
           </p>
           <PersonPicker
             id="add-person"

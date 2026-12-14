@@ -579,7 +579,7 @@ fn reveal_messages(
     let event_name = safe_reveal_text(event_name);
     let mut messages = Vec::new();
     let mut current = format!("{event_name} — reveal");
-    for track in tracks {
+    for (index, track) in tracks.iter().enumerate() {
         // MSW-282: one pass per turn, in round order, with its round label.
         // A rewind pass is marked as a B-side.
         let editors = {
@@ -619,7 +619,8 @@ fn reveal_messages(
             .map(safe_reveal_text)
             .unwrap_or_else(|| {
                 if track.seed_owner_name == crate::blocks::HIDDEN_CREDIT_NAME {
-                    "Untitled track".to_string()
+                    // D-141: the position keeps two untitled tracks apart.
+                    format!("Untitled track {}", index + 1)
                 } else {
                     format!(
                         "Untitled · {}",
@@ -763,19 +764,20 @@ fn reveal_dm_content(
     };
     let mut lines = tracks
         .iter()
-        .filter(|track| {
+        .enumerate()
+        .filter(|(_, track)| {
             track.seed_owner == user_id
                 || track.entries.iter().any(|entry| {
                     entry.participant_id == user_id && entry.status == AssignmentStatus::Submitted
                 })
         })
-        .map(|track| {
+        .map(|(index, track)| {
             let label = match &track.title {
                 Some(title) => safe_reveal_text(title).chars().take(80).collect::<String>(),
                 None if track.seed_owner == user_id => "Your track".to_string(),
                 // D-141: a hidden credit is not a person's name.
                 None if track.seed_owner_name == crate::blocks::HIDDEN_CREDIT_NAME => {
-                    "Untitled track".to_string()
+                    format!("Untitled track {}", index + 1)
                 }
                 None => crate::copy::possessive_track(
                     &safe_reveal_text(&track.seed_owner_name)
@@ -1364,7 +1366,7 @@ mod reveal_tests {
         track.title = None;
         track.seed_owner_name = crate::blocks::HIDDEN_CREDIT_NAME.to_string();
         let content = reveal_dm_content("Reveal", "channel-1", &[track], "u2", None);
-        assert!(content.contains("• **Untitled track**"), "{content}");
+        assert!(content.contains("• **Untitled track 1**"), "{content}");
         assert!(!content.contains("**Removed participant"), "{content}");
     }
 
@@ -1552,7 +1554,7 @@ mod reveal_tests {
         track.title = None;
         track.seed_owner_name = crate::blocks::HIDDEN_CREDIT_NAME.to_string();
         let post = reveal_messages("R", &[track], Mode::Classic, None).join("\n");
-        assert!(post.contains("**Untitled track**"), "{post}");
+        assert!(post.contains("**Untitled track 1**"), "{post}");
         assert!(!post.contains("Removed participant’s track"), "{post}");
     }
 

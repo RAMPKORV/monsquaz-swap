@@ -548,13 +548,13 @@ export default function App() {
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
-  const [botDialogIntent, setBotDialogIntent] = useState<"replace" | null>(() =>
+  const [botDialogIntent, setBotDialogIntent] = useState<"replace" | "map" | null>(() =>
     isDemoMode() && new URLSearchParams(window.location.search).get("botReplace") === "1"
       ? "replace"
       : null,
   );
 
-  function openBotDialog(intent?: "replace") {
+  function openBotDialog(intent?: "replace" | "map") {
     setBotDialogIntent(intent ?? null);
     setBotDialogOpen(true);
   }
@@ -980,6 +980,11 @@ export default function App() {
     }
     if (label === "Open participation settings" || label === "Open claim cap settings") {
       const target = label === "Open participation settings" ? "handoff-policy" : "queue-claims";
+      if (label === "Open participation settings") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("advanced", "1");
+        window.history.replaceState({}, "", url);
+      }
       setView("setup");
       setToast(
         label === "Open participation settings"
@@ -2183,7 +2188,7 @@ export default function App() {
         onAction={(message) => {
           if (message === "Open event setup") {
             void notify(message);
-          } else if (message === "Back to mission control") {
+          } else if (message === "Open Mission control" || message === "Back to mission control") {
             setView("mission");
           } else {
             setToast(message);
@@ -2686,6 +2691,7 @@ export default function App() {
           settings={settings}
           lockReason={botOffReason}
           replaceTokenOnOpen={botDialogIntent === "replace"}
+          mapChannelsOnOpen={botDialogIntent === "map"}
           onSaved={(next) => {
             setBotStopped(false);
             setSettings((current) => (current ? mergeBotSettings(current, next) : next));

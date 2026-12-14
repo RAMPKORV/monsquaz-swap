@@ -691,7 +691,7 @@ export function PeopleView({
     setLeaveError(null);
     try {
       await onLeaveChange?.(target.row.id, target.leave);
-      const holding = target.row.holding;
+      const holding = target.row.holding ?? target.row.offer;
       const carry = target.leave && holding ? holding : null;
       setLeaveFor(null);
       if (carry) {
@@ -848,6 +848,9 @@ export function PeopleView({
     );
   }
 
+  // An offer is a held turn for leave and remove: the engine skips it too.
+  const leaveTurn = leaveFor ? (leaveFor.row.holding ?? leaveFor.row.offer) : null;
+  const removeTurn = personDialog ? (personDialog.row.holding ?? personDialog.row.offer) : null;
   return (
     <div className="view">
       <PageHeader
@@ -1439,7 +1442,7 @@ export function PeopleView({
                   {leaveBusy
                     ? "Saving…"
                     : leaveFor.leave
-                      ? leaveFor.row.holding
+                      ? leaveTurn
                         ? "Mark as left and choose a fill-in"
                         : "Mark as left now"
                       : "Send the restore DM"}
@@ -1453,18 +1456,18 @@ export function PeopleView({
               <ul className="dialog-list">
                 {/* The exact state before and after. The track and the round
                     matter, so the host sees which empty spot the leave opens. */}
-                {leaveFor.row.holding ? (
+                {leaveTurn ? (
                   <>
                     <li>
                       Before: {leaveFor.row.displayName} is editing{" "}
-                      {track.name(leaveFor.row.holding.trackCode, leaveFor.row.holding.roundNo)}.
+                      {track.name(leaveTurn.trackCode, leaveTurn.roundNo)}.
                     </li>
                     <li>
                       {data.event?.mode === "Queue"
                         ? queueStopped
-                          ? `After: ${track.name(leaveFor.row.holding.trackCode)} stays out. The queue is stopped.`
-                          : `After: ${track.name(leaveFor.row.holding.trackCode)} goes back to the queue unchanged.`
-                        : `After: ${track.name(leaveFor.row.holding.trackCode)} has no one editing it in Round ${leaveFor.row.holding.roundNo}. You choose who takes the track.`}
+                          ? `After: ${track.name(leaveTurn.trackCode)} stays out. The queue is stopped.`
+                          : `After: ${track.name(leaveTurn.trackCode)} goes back to the queue unchanged.`
+                        : `After: ${track.name(leaveTurn.trackCode)} has no one editing it in Round ${leaveTurn.roundNo}. You choose who takes the track.`}
                     </li>
                   </>
                 ) : (
@@ -1496,8 +1499,8 @@ export function PeopleView({
           ) : (
             <p>
               {leaveFor.leave
-                ? leaveFor.row.holding
-                  ? `Mark ${leaveFor.row.displayName} as left now? ${track.Name(leaveFor.row.holding.trackCode)} then has no one editing it in Round ${leaveFor.row.holding.roundNo}. The chooser opens for that track.`
+                ? leaveTurn
+                  ? `Mark ${leaveFor.row.displayName} as left now? ${track.Name(leaveTurn.trackCode)} then has no one editing it in Round ${leaveTurn.roundNo}. The chooser opens for that track.`
                   : `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
                 : `Send the restore DM to ${leaveFor.row.displayName} now? The audit log records this.`}
             </p>
@@ -1797,8 +1800,8 @@ export function PeopleView({
             <>
               <ul className="dialog-list">
                 <li>
-                  {personDialog.row.holding
-                    ? `Their turn on ${track.name(personDialog.row.holding.trackCode, personDialog.row.holding.roundNo)} is revoked. ${
+                  {removeTurn
+                    ? `Their turn on ${track.name(removeTurn.trackCode, removeTurn.roundNo)} is revoked. ${
                         data.event?.mode === "Queue"
                           ? queueStopped
                             ? "The queue is stopped, so the track stays out."

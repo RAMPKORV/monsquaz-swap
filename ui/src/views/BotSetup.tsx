@@ -1342,13 +1342,21 @@ export function BotSetupDialog({
             ) : null}
           </div>
         ) : null}
-      </Dialog>
-      {repairOpen ? (
-        <Dialog
-          title="Repair bot access?"
-          onClose={() => (repairBusy ? undefined : setRepairOpen(false))}
-          footer={
-            <>
+        {/* The confirmation is a section of this dialog, never a second
+            modal: Escape and Tab must have one owner. */}
+        {repairOpen ? (
+          <section className="bot-repair" aria-labelledby="bot-repair-title">
+            <h3 id="bot-repair-title">Repair bot access?</h3>
+            <p>
+              The bot leaves the server. Then add it again with the invite link. The bot key and the
+              channel choices stay.
+            </p>
+            {repairProblem ? (
+              <p className="field-error" role="alert">
+                {repairProblem}
+              </p>
+            ) : null}
+            <div className="header-actions">
               <Button
                 variant="secondary"
                 onClick={() => setRepairOpen(false)}
@@ -1359,20 +1367,10 @@ export function BotSetupDialog({
               <Button variant="danger" onClick={() => void confirmRepair()} disabled={repairBusy}>
                 {repairBusy ? "Repairing…" : "Make the bot leave"}
               </Button>
-            </>
-          }
-        >
-          <p>
-            The bot leaves the server. Then add it again with the invite link. The bot key and the
-            channel choices stay.
-          </p>
-          {repairProblem ? (
-            <p className="field-error" role="alert">
-              {repairProblem}
-            </p>
-          ) : null}
-        </Dialog>
-      ) : null}
+            </div>
+          </section>
+        ) : null}
+      </Dialog>
     </>
   );
 }

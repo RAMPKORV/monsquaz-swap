@@ -47,6 +47,7 @@ export function SettingsView({
   backupRefresh,
   mode,
   eventName,
+  deleteRefusal = null,
 }: {
   settings: HostSettings;
   bot: BotState;
@@ -73,6 +74,8 @@ export function SettingsView({
   mode?: EventSummary["mode"];
   /** D-126: the delete dialog asks the host to type this event name. */
   eventName?: string;
+  /** Why deleting the event data must wait, when it must. */
+  deleteRefusal?: string | null;
 }) {
   const [backupDialogOpen, setBackupDialogOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -593,6 +596,8 @@ export function SettingsView({
                 <Button
                   variant="danger"
                   icon="trash"
+                  disabled={deleteRefusal !== null}
+                  describedBy={deleteRefusal ? "delete-event-refusal" : undefined}
                   onClick={() => {
                     setDeleteProblem(null);
                     setDeleteNotice(null);
@@ -603,6 +608,11 @@ export function SettingsView({
                   Delete event data
                 </Button>
               </div>
+              {deleteRefusal ? (
+                <p className="field-help" id="delete-event-refusal">
+                  {deleteRefusal}
+                </p>
+              ) : null}
               {deleteWarning ? (
                 <p className="save-state save-state--warn" role="status">
                   <Icon name="alert" size={16} />

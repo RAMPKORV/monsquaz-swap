@@ -2012,6 +2012,25 @@ select.input {
   margin-top: var(--space-2);
 }
 
+/* The repair confirmation is a section of the bot dialog, not a second
+   modal. Escape that cancels it is the dialog's own close. */
+.bot-repair {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-hairline) solid var(--warn);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+}
+
+.bot-repair h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.bot-repair .header-actions {
+  margin-top: var(--space-2);
+}
+
 .bot-mapping {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

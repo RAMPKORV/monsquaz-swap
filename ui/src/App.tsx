@@ -2309,6 +2309,11 @@ export default function App() {
           void refreshMission({ quiet: true });
         }}
         backupRefresh={backupRefresh}
+        deleteRefusal={
+          mission?.event?.phase === "exchange-round" || (mission?.queueOverview?.openTurns ?? 0) > 0
+            ? "Finish the open round or turn before you delete the event."
+            : null
+        }
         mode={mission?.event?.mode}
         eventName={mission?.event?.name}
       />

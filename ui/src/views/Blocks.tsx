@@ -174,8 +174,9 @@ export function BanDialog({
   const [problem, setProblem] = useState<string | null>(null);
   const track = useTrackName();
   const name = row.displayName;
-  const turn = row.holding
-    ? `Their turn on ${track.name(row.holding.trackCode, row.holding.roundNo)} is revoked. ${
+  const held = row.holding ?? row.offer;
+  const turn = held
+    ? `Their turn on ${track.name(held.trackCode, held.roundNo)} is revoked. ${
         mode === "Queue"
           ? queueStopped
             ? "The queue is stopped, so the track stays out."

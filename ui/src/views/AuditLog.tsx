@@ -121,7 +121,9 @@ export function AuditLogView({
     });
   }, [action, ordered, query]);
 
-  const exportDisabled = entries.length === 0;
+  // A search with no match is not an empty log: keep the bar and the export.
+  const hasQuery = query.trim().length > 0;
+  const exportDisabled = entries.length === 0 && !hasQuery;
   const exportReason = hasEvent
     ? "No entries are recorded yet."
     : "There is no event yet. Nothing is recorded.";
@@ -157,7 +159,7 @@ export function AuditLogView({
         </span>
       ) : null}
 
-      {entries.length === 0 ? (
+      {entries.length === 0 && !hasQuery ? (
         hasEvent ? (
           <EmptyState
             icon="audit"

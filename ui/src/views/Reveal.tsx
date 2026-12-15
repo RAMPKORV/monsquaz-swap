@@ -307,6 +307,8 @@ export function RevealView({
     commentAuthor === HOST_COMMENT_AUTHOR ||
     commentChoices.some((person) => person.id === commentAuthor);
   const previewOnly = !data.published;
+  // Titles and comments are refused before the event starts.
+  const toolsOpen = data.eventState === "Active" || data.eventState === "Paused";
   // A publish with no channel would be refused after the dialog.
   const noRevealChannel = channelMissing;
   const blockedTurns = publishBlocked.filter((blocked) => blocked.trackCode !== null).length;
@@ -1054,7 +1056,7 @@ export function RevealView({
               )}
             </section>
 
-            {previewOnly ? (
+            {previewOnly && toolsOpen ? (
               <section className="card" aria-labelledby="reveal-tools-title">
                 <div className="card__header">
                   <h2 id="reveal-tools-title">Host tools</h2>

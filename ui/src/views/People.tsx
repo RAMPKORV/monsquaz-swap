@@ -896,7 +896,7 @@ export function PeopleView({
               Export CSV
             </Button>
             {onRefresh ? (
-              <Button variant="secondary" icon="refresh" onClick={onRefresh}>
+              <Button variant="secondary" icon="refresh" readOnlyAllowed onClick={onRefresh}>
                 Refresh
               </Button>
             ) : null}

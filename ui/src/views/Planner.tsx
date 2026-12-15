@@ -464,7 +464,7 @@ export function PlannerView({
     };
   };
 
-  const visibleWarnings = infeasible ? [] : data.warnings;
+  const visibleWarnings = viewAsParticipant || infeasible ? [] : data.warnings;
   const warningNeedsAction = visibleWarnings.some((warning) => warning.severity !== "info");
   // A note is not a warning: the header says how many of each.
   const actionWarnings = visibleWarnings.filter((warning) => warning.severity !== "info").length;
@@ -732,7 +732,7 @@ export function PlannerView({
                     <p className="card__subtitle">
                       {viewAsParticipant
                         ? "Only the sample participant's assignments are visible."
-                        : "Every track gets one turn in each round."}
+                        : "Each cell is one turn, or an empty spot."}
                     </p>
                     {!viewAsParticipant ? (
                       // The matrix is the first object on the page, so the

@@ -1238,7 +1238,7 @@ export default function App() {
     }
   }
 
-  // MSW-246: one action for the people who actually need a nudge.
+  // MSW-246: one action for participants who actually need a nudge.
   async function handleNudgeNeeding(): Promise<number> {
     try {
       const sent = await nudgeNeeding();
@@ -1302,7 +1302,7 @@ export default function App() {
       // R3 #11: rounds mode says "tracks to edit", not the queue's cap.
       setToast(
         mission?.event?.mode === "Queue"
-          ? `Claim cap set to ${claimCap}. Generate the schedule again.`
+          ? `Claim cap set to ${claimCap}. The next batch uses it.`
           : `Tracks to edit set to ${claimCap}. Generate the schedule again.`,
       );
     } catch (error) {
@@ -2553,7 +2553,7 @@ export default function App() {
                       : "This copy is older than the other computer's."}
                   </strong>{" "}
                   You can read everything here, but this computer cannot change the settings, the
-                  rounds, the schedule, the people, or restore a backup.
+                  rounds, the schedule, participants, or restore a backup.
                   {foreignLock ? (
                     <>
                       {" "}

@@ -1094,6 +1094,7 @@
         "title": "Send the next batch now",
         "tone": "info"
       },
+      "openRound": false,
       "passedTurns": [],
       "people": [
         "Noor",

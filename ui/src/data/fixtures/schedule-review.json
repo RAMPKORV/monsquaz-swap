@@ -334,6 +334,7 @@
         "title": "Lock the schedule",
         "tone": "attention"
       },
+      "openRound": false,
       "passedTurns": [],
       "people": [
         "Noor",

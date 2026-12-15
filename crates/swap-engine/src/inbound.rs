@@ -3877,6 +3877,13 @@ impl InboundService {
                 .is_some_and(|round| round.status == RoundStatus::Open)
         };
         let has_seed = owned.is_some();
+        let fill_in = {
+            let db = self.lock();
+            ParticipantRepo::get(db.conn(), &event.id, user_id)
+                .ok()
+                .flatten()
+                .is_some_and(|person| person.role == swap_core::Role::FillIn)
+        };
         // D-126: the status judges and shows every deadline on the paused
         // clock, so a paused event never reads as past due.
         let clock = {
@@ -3891,6 +3898,10 @@ impl InboundService {
         {
             Some(match owned {
                 Some(_) => "Your seed is in. ".to_string(),
+                // A fill-in has no seed to send: the host brings the work.
+                None if fill_in => {
+                    "The host sends you a track when one needs an editor. ".to_string()
+                }
                 None => {
                     let deadline = {
                         let db = self.lock();
@@ -6332,6 +6343,9 @@ fn status_text(
     let limit_line = if queue && !cap_is_set {
         // The queue adds a claim for a late joiner, so one number would lie.
         "Your track limit follows the tracks in the queue.".to_string()
+    } else if queue {
+        // A late joiner or fill-in can claim one more than the host cap.
+        format!("Your track limit is at least {limit} track{limit_plural}.")
     } else {
         format!("Your track limit is {limit} track{limit_plural}.")
     };

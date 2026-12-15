@@ -52,6 +52,8 @@ export type MissionControl = {
   lateSeeds: LateSeed[];
   queueOverview: QueueOverview | null;
   rounds: RoundRow[];
+  /** A round is open now, paused or not. */
+  openRound?: boolean;
   /** Slots the host passed unchanged; their gap cards stay hidden (MSW-243). */
   passedTurns?: { round: number; trackCode: string }[];
   /**

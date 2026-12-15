@@ -490,6 +490,7 @@
         "title": "Open round 3",
         "tone": "attention"
       },
+      "openRound": true,
       "passedTurns": [],
       "people": [
         "Noor",

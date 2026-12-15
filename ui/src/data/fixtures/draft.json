@@ -215,6 +215,7 @@
         "title": "Open Round 1",
         "tone": "attention"
       },
+      "openRound": false,
       "passedTurns": [],
       "people": [],
       "queueOverview": null,

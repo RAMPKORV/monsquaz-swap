@@ -24,6 +24,8 @@ pub struct MissionControlDto {
     pub(super) join: JoinInfoDto,
     pub(super) late_seeds: Vec<LateSeedDto>,
     pub(super) queue_overview: Option<QueueOverviewDto>,
+    /// A round is open now, paused or not. Deleting the event waits on it.
+    pub(super) open_round: bool,
     pub(super) rounds: Vec<RoundRowDto>,
     pub(super) audio: crate::audio::AudioStatusDto,
     /// Slots the host passed unchanged. The queue hides their gap cards, so a

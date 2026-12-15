@@ -419,6 +419,7 @@ pub(super) fn mission_control_with_health(
             },
             late_seeds: Vec::new(),
             queue_overview: None,
+            open_round: false,
             rounds: Vec::new(),
             passed_turns: Vec::new(),
             unresolved: Vec::new(),
@@ -1270,6 +1271,9 @@ pub(super) fn mission_control_with_health(
     } else {
         Vec::new()
     };
+    let open_round = RoundRepo::open_for_event(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .is_some();
     Ok(MissionControlDto {
         first_run: false,
         event: Some(event_summary),
@@ -1286,6 +1290,7 @@ pub(super) fn mission_control_with_health(
         },
         late_seeds,
         queue_overview,
+        open_round,
         rounds,
         audio,
         passed_turns,

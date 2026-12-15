@@ -327,6 +327,7 @@
         "title": "Close Round 1",
         "tone": "attention"
       },
+      "openRound": true,
       "passedTurns": [],
       "people": [
         "Noor",

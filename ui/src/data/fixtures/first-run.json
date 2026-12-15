@@ -45,6 +45,7 @@
       },
       "lateSeeds": [],
       "nextAction": null,
+      "openRound": false,
       "passedTurns": [],
       "people": [],
       "queueOverview": null,

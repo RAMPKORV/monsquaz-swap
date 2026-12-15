@@ -1123,6 +1123,7 @@
       },
       "lateSeeds": [],
       "nextAction": null,
+      "openRound": false,
       "passedTurns": [],
       "people": [
         "Noor",

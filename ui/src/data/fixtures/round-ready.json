@@ -452,6 +452,7 @@
         "title": "Open round 4",
         "tone": "attention"
       },
+      "openRound": true,
       "passedTurns": [],
       "people": [
         "Noor",

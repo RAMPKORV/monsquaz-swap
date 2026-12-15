@@ -2315,7 +2315,7 @@ export default function App() {
         }}
         backupRefresh={backupRefresh}
         deleteRefusal={
-          mission?.event?.phase === "exchange-round" || (mission?.queueOverview?.openTurns ?? 0) > 0
+          mission?.openRound || (mission?.queueOverview?.openTurns ?? 0) > 0
             ? "Finish the open round or turn before you delete the event."
             : null
         }

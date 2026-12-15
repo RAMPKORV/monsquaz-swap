@@ -673,9 +673,11 @@ export function RevealView({
             id={canPublishState ? undefined : "reveal-round-gate"}
           >
             <Icon name="clock" size={16} />
-            {event?.phase === "exchange-round"
-              ? `Preview. Round ${Math.max(1, event?.round ?? 1)} of ${event?.totalRounds ?? "?"} is still running. You can check titles and credits now.`
-              : "Preview. No round is running. Finish the schedule and open the next round. You can check titles and credits now."}
+            {event?.phase === "paused"
+              ? "Preview. The event is paused, so every deadline waits. Resume it in Mission control."
+              : event?.phase === "exchange-round"
+                ? `Preview. Round ${Math.max(1, event?.round ?? 1)} of ${event?.totalRounds ?? "?"} is still running. You can check titles and credits now.`
+                : "Preview. No round is running. Finish the schedule and open the next round. You can check titles and credits now."}
           </p>
         )
       ) : !data.published && publishBlocked.length > 0 ? (

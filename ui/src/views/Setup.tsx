@@ -676,6 +676,7 @@ export function SetupView({
             tracks={data.event?.tracks ?? null}
             maxMib={data.maxFileMib}
             formats={data.formats}
+            eventTracks={data.event?.tracks ?? 0}
             lock={lock}
             advancedOpen={advancedOpen}
             onAdvancedToggle={setAdvancedOpen}
@@ -1594,6 +1595,7 @@ function CreateStartStep({
   lock,
   advancedOpen,
   onAdvancedToggle,
+  eventTracks,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
@@ -1607,6 +1609,8 @@ function CreateStartStep({
   tracks: number | null;
   maxMib: number;
   formats: string[];
+  /** Seeds already in the event. The mode is fixed after one. */
+  eventTracks?: number;
   lock?: SetupLock;
   advancedOpen: boolean;
   onAdvancedToggle: (open: boolean) => void;
@@ -1626,7 +1630,17 @@ function CreateStartStep({
     <div className="wizard-grid">
       <NameField draft={draft} update={update} disabled={locked} />
 
-      <ModeField draft={draft} update={update} onModeChange={onModeChange} disabled={locked} />
+      <ModeField
+        draft={draft}
+        update={update}
+        onModeChange={onModeChange}
+        disabled={locked || (eventTracks ?? 0) > 0}
+      />
+      {(eventTracks ?? 0) > 0 ? (
+        <p className="field-help">
+          The mode cannot change after a seed is in. The choice stays as it is.
+        </p>
+      ) : null}
 
       <p className="field-help" aria-live="polite" id="event-shape">
         {shapeFailure ? "Fix the field marked in Advanced." : shapeSummary(draft)}

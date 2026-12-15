@@ -2324,7 +2324,6 @@
         "statusPost": true
       },
       "editable": [
-        "final_round_length",
         "extension_policy",
         "auto_skip"
       ],

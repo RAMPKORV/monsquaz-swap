@@ -210,6 +210,20 @@ pub(super) fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, S
         round_length_locked_reason =
             Some("The queue has started, so the claim and edit windows stay.".to_string());
     }
+    // The final round length locks when the final round opens, not only at
+    // the reveal.
+    let last_round = RoundRepo::list_for_event(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .max_by_key(|round| round.round_no);
+    if editable.iter().any(|key| key == "final_round_length")
+        && last_round.is_some_and(|round| round.status != RoundStatus::Planned)
+    {
+        editable.retain(|key| key != "final_round_length");
+        round_length_locked_reason.get_or_insert(
+            "The final round has opened, so the final round length stays.".to_string(),
+        );
+    }
     if editable.iter().any(|key| key == "round_length") && bound.from_round.is_none() {
         editable.retain(|key| key != "round_length");
         round_length_locked_reason = Some(if lock == SettingsLock::Revealed {

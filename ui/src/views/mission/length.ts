@@ -66,7 +66,7 @@ export function lengthSummary(
   } else {
     // Flexible hands the choice to each person, so the count is a maximum.
     detail = flexible
-      ? `Each participant edits up to ${cap ?? possible} of the ${others}.`
+      ? `Each participant edits up to ${Math.min(cap ?? possible, possible)} of the ${others}.`
       : `Each participant edits each of the ${others} once.`;
   }
   const warning =

@@ -94,13 +94,15 @@ export function QueueView({
                 ? "The queue has not started. Start it when participants and seeds are ready."
                 : revealed
                   ? "The reveal is published. This queue is complete."
-                  : stopped || done
-                    ? done
-                      ? "The queue is done. The final editors can name their tracks, then the reveal can publish."
-                      : "The bot sends no more offers. Open turns finish, then the reveal can publish."
-                    : paused
-                      ? "The queue is paused. No batch goes out until you resume."
-                      : "A batch is one group of offers the bot sends. The queue sends each batch by itself at the release time."}
+                  : paused && event.seedRoundOpen
+                    ? "Joining is paused. Seeds still arrive. The deadline waits."
+                    : stopped || done
+                      ? done
+                        ? "The queue is done. The final editors can name their tracks, then the reveal can publish."
+                        : "The bot sends no more offers. Open turns finish, then the reveal can publish."
+                      : paused
+                        ? "The queue is paused. No batch goes out until you resume."
+                        : "A batch is one group of offers the bot sends. The queue sends each batch by itself at the release time."}
             </p>
           </div>
           {stopped ? (
@@ -125,15 +127,17 @@ export function QueueView({
             <dd>
               {notStarted
                 ? "No batch yet"
-                : stopped || done
-                  ? "No batch"
-                  : paused
-                    ? "On hold until you resume"
-                    : `Batch ${overview.nextWave}${
-                        overview.nextReleaseAt
-                          ? ` · ${formatInstant(overview.nextReleaseAt, timezone)}`
-                          : ""
-                      }`}
+                : paused && event.seedRoundOpen
+                  ? "No batch yet"
+                  : stopped || done
+                    ? "No batch"
+                    : paused
+                      ? "On hold until you resume"
+                      : `Batch ${overview.nextWave}${
+                          overview.nextReleaseAt
+                            ? ` · ${formatInstant(overview.nextReleaseAt, timezone)}`
+                            : ""
+                        }`}
             </dd>
           </div>
           <div>

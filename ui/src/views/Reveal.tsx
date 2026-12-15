@@ -250,7 +250,9 @@ export function RevealView({
   // publish. The gate says so instead of naming a Stop that is not there.
   // The engine publishes only from active or paused. A signup event has no
   // album yet, even when it has no blocking turn.
-  const canPublishState = data.eventState === "Active" || data.eventState === "Paused";
+  // A paused signup is still collecting seeds: the reveal would end it.
+  const canPublishState =
+    data.eventState === "Active" || (data.eventState === "Paused" && event?.seedRoundOpen !== true);
   const queueNotStarted =
     !data.published &&
     event?.mode === "Queue" &&
@@ -642,7 +644,9 @@ export function RevealView({
                         }. Publish opens when the last open turn ends.`
                       : "Preview. The queue is stopped. You can publish when you are ready."
                     : queuePaused
-                      ? `Preview. The event is paused, so every deadline waits. Publish opens when the queue is done, or when you stop it.`
+                      ? `Preview. The event is paused${
+                          queueStopped ? " and the queue is stopped" : ""
+                        }, so every deadline waits. Resume to continue.`
                       : `Preview. The queue is still running. ${countOf(
                           blockedCount,
                           "track",

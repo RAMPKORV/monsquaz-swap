@@ -1501,7 +1501,7 @@ export function PeopleView({
               {leaveFor.leave
                 ? leaveTurn
                   ? data.event?.mode === "Queue"
-                    ? `Mark ${leaveFor.row.displayName} as left now? ${track.Name(leaveTurn.trackCode)} then has no one editing it in ${cycleOf(data.event?.mode, leaveTurn.roundNo)}. The queue offers it again.`
+                    ? `Mark ${leaveFor.row.displayName} as left now? ${track.Name(leaveTurn.trackCode)} then has no one editing it in ${cycleOf(data.event?.mode, leaveTurn.roundNo)}. ${queueStopped ? "The queue is stopped, so it stays out." : "The queue offers it again."}`
                     : `Mark ${leaveFor.row.displayName} as left now? ${track.Name(leaveTurn.trackCode)} then has no one editing it in ${cycleOf(data.event?.mode, leaveTurn.roundNo)}. The chooser opens for that track.`
                   : `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
                 : `Send the restore DM to ${leaveFor.row.displayName} now? The audit log records this.`}

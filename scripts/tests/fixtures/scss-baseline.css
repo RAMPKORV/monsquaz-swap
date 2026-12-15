@@ -4337,6 +4337,14 @@ select.input {
   color: var(--danger);
 }
 
+.toast--warning {
+  border-color: var(--warn);
+}
+
+.toast--warning > svg {
+  color: var(--warn);
+}
+
 /* The live regions hold the toast but take no box of their own. */
 .toast-region {
   display: contents;

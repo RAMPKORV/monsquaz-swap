@@ -2315,7 +2315,8 @@ export default function App() {
         }}
         backupRefresh={backupRefresh}
         deleteRefusal={
-          mission?.openRound || (mission?.queueOverview?.openTurns ?? 0) > 0
+          (mission?.openRound && mission?.event?.seedRoundOpen !== true) ||
+          (mission?.queueOverview?.openTurns ?? 0) > 0
             ? "Finish the open round or turn before you delete the event."
             : null
         }
@@ -2399,7 +2400,14 @@ export default function App() {
         }
       }}
     >
-      <Icon name={toastTone(toast.text) === "error" ? "alert" : "check"} size={18} />
+      <Icon
+        name={
+          toastTone(toast.text) === "error" || toastTone(toast.text) === "warning"
+            ? "alert"
+            : "check"
+        }
+        size={18}
+      />
       <span>{maskNames(trackNames, toast.text)}</span>
       {toast.action ? (
         <button

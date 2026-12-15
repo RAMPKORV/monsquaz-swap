@@ -555,7 +555,10 @@ export function SetupView({
       : null;
   // D-033: the queue claim window stays editable in the schedule review, so
   // its range is refused at the field and at the save button.
-  const claimFailure = locked && editable.has("claim_window") ? claimWindowFailure(draft) : null;
+  const claimFailure =
+    locked && editable.has("claim_window")
+      ? (claimWindowFailure(draft) ?? claimReminderFailure(draft))
+      : null;
   const lock: SetupLock | undefined = locked ? { data, editable, lengthFailure } : undefined;
   const readinessBlock = readinessFailure(readiness);
   // A disabled Review or Create says why, next to the button. Each failure

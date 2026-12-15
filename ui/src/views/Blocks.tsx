@@ -517,9 +517,7 @@ export function BlockedPeopleCard({
                   <span className="field-label">
                     {entry.displayName === entry.userId ? "A Discord account" : entry.displayName}
                   </span>
-                  {entry.displayName === entry.userId ? (
-                    <span className="field-help">User ID {entry.userId}</span>
-                  ) : null}
+
                   <span className="field-help">
                     {scope} · blocked {formatDate(entry.createdAt, timezone)}
                   </span>

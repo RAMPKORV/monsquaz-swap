@@ -2478,8 +2478,8 @@ function RowActions({
               hint: restoreRefusal
                 ? "The event is revealed. The ask cannot complete."
                 : row.restoreExpiresAt
-                  ? `The person asked to come back. The ask expires ${formatInstant(row.restoreExpiresAt, timezone)}.`
-                  : "The person asked to come back.",
+                  ? `You asked the person to come back. The ask expires ${formatInstant(row.restoreExpiresAt, timezone)}.`
+                  : "You asked the person to come back.",
             },
             ...(restoreRefusal
               ? []

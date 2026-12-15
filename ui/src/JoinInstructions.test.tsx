@@ -3,14 +3,24 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { JoinInstructions } from "./views/JoinInstructions";
 
 describe("join card post failure", () => {
-  it("does not call a failed post a copy failure", async () => {
+  it("calls an already posted message posted, not a copy failure", async () => {
     const onPost = vi.fn().mockResolvedValue(false);
+    render(<JoinInstructions formats={["it"]} maxMib={20} onPost={onPost} />);
+    fireEvent.click(screen.getByRole("button", { name: "Post the join message" }));
+    expect(
+      await screen.findByText("The message was already in the announcement channel."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Could not copy/)).toBeNull();
+    expect(screen.queryByText(/not posted/)).toBeNull();
+  });
+
+  it("names a real post failure", async () => {
+    const onPost = vi.fn().mockRejectedValue(new Error("Discord did not answer"));
     render(<JoinInstructions formats={["it"]} maxMib={20} onPost={onPost} />);
     fireEvent.click(screen.getByRole("button", { name: "Post the join message" }));
     expect(
       await screen.findByText("The message was not posted. Copy the text and post it yourself."),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Could not copy/)).toBeNull();
   });
 });
 

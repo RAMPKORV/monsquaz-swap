@@ -1234,9 +1234,9 @@ export function PlannerView({
                     onChange={(event) => setEditCandidate(event.target.value)}
                   >
                     <option value="">Choose a person</option>
-                    {editCandidates.map((candidate) => (
+                    {editCandidates.map((candidate, index) => (
                       <option key={candidate.participantId} value={candidate.participantId}>
-                        {candidate.participantName}
+                        {track.names.hidden ? `Person ${index + 1}` : candidate.participantName}
                       </option>
                     ))}
                   </select>

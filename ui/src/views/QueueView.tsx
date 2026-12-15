@@ -94,12 +94,12 @@ export function QueueView({
                 ? "The queue has not started. Start it when participants and seeds are ready."
                 : revealed
                   ? "The reveal is published. This queue is complete."
-                  : paused
-                    ? "The queue is paused. No batch goes out until you resume."
-                    : stopped || done
-                      ? done
-                        ? "The queue is done. The final editors can name their tracks, then the reveal can publish."
-                        : "The bot sends no more offers. Open turns finish, then the reveal can publish."
+                  : stopped || done
+                    ? done
+                      ? "The queue is done. The final editors can name their tracks, then the reveal can publish."
+                      : "The bot sends no more offers. Open turns finish, then the reveal can publish."
+                    : paused
+                      ? "The queue is paused. No batch goes out until you resume."
                       : "A batch is one group of offers the bot sends. The queue sends each batch by itself at the release time."}
             </p>
           </div>
@@ -125,10 +125,10 @@ export function QueueView({
             <dd>
               {notStarted
                 ? "No batch yet"
-                : paused
-                  ? "On hold until you resume"
-                  : stopped || done
-                    ? "No batch"
+                : stopped || done
+                  ? "No batch"
+                  : paused
+                    ? "On hold until you resume"
                     : `Batch ${overview.nextWave}${
                         overview.nextReleaseAt
                           ? ` · ${formatInstant(overview.nextReleaseAt, timezone)}`
@@ -148,7 +148,9 @@ export function QueueView({
         ) : null}
         {notStarted && !canStart ? (
           <p className="field-help" id="queue-start-help">
-            Close joining first. The queue starts from Mission control after that.
+            {event.seedRoundOpen
+              ? "Close joining first. The queue starts from Mission control after that."
+              : "Open joining on Mission control, then close it. The queue starts after that."}
           </p>
         ) : null}
         <div className="header-actions">

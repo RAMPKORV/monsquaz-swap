@@ -719,7 +719,7 @@ function Actions({
               icon="check"
               onClick={() => handlers.onDecision(item, "approve")}
             >
-              Approve {item.decision?.requestedHours ?? 6} hours
+              Approve {countOf(item.decision?.requestedHours ?? 6, "hour")}
             </Button>
             <span className="field-help">
               The deadline moves

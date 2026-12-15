@@ -1308,10 +1308,9 @@ pub fn fill_in_welcome(
         ""
     };
     let cap_line = match maximum {
-        Some(maximum) if queue_follows => format!(
-            "You can claim up to {maximum} track{} now. That follows the number of tracks in the queue.",
-            if maximum == 1 { "" } else { "s" }
-        ),
+        Some(_) if queue_follows => {
+            "How many tracks you claim follows the tracks in the queue.".to_string()
+        }
         Some(maximum) => crate::delivery::change_limit_line(maximum, false, false),
         None if queue_follows => {
             "How many tracks you claim follows the tracks in the queue.".to_string()

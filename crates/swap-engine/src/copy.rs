@@ -885,7 +885,7 @@ pub fn round_one_started(due_at: i64, format_line: &str, queue: bool) -> String 
         format!(" {format_line}")
     };
     format!(
-        "{} Make one track and send it here before <t:{due_at}:F>.{format_line} {} {LINK_TIP}\n{NAME_RULE}",
+        "{} Make one track and send it here before <t:{due_at}:F>.{format_line} {} {LINK_TIP}\n{NAME_RULE} Use a tracker such as OpenMPT (free, openmpt.org).",
         first_step_open(queue),
         drop_rule(queue)
     )

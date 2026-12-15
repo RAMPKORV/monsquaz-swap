@@ -158,10 +158,7 @@ pub fn open_seed_round(
             }
             (Membership::SignedUp, None) => PendingDelivery::Dm {
                 user_id: participant.user_id.clone(),
-                content: format!(
-                    "{} Use a tracker such as OpenMPT (free, openmpt.org).",
-                    crate::copy::round_one_started(deadline_at, &format_line, queue)
-                ),
+                content: crate::copy::round_one_started(deadline_at, &format_line, queue),
                 file_ask: true,
             },
             _ => continue,

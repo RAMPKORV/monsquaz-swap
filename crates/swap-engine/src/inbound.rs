@@ -2137,7 +2137,10 @@ impl InboundService {
                     let clock = self.judgement_clock(db.conn(), &event.id)?;
                     (clock, self.now() - clock)
                 };
-                let content = crate::copy::joined_phase(crate::copy::JoinPhase {
+                let fill_in = participant
+                    .as_ref()
+                    .is_some_and(|person| person.role == swap_core::Role::FillIn);
+                let mut content = crate::copy::joined_phase(crate::copy::JoinPhase {
                     state: event.state,
                     open_round: open_round.as_ref(),
                     queue: settings.mode == crate::settings::Mode::Queue,
@@ -2150,10 +2153,14 @@ impl InboundService {
                     },
                     has_seed: owned,
                     replaceable: membership == swap_core::Membership::Seeded,
-                    may_seed: true,
+                    may_seed: !fill_in,
                     now: clock,
                     shift,
                 });
+                if fill_in && !owned {
+                    content.push(' ');
+                    content.push_str(crate::copy::fill_in_notice());
+                }
                 self.notify_ask(user_id, &crate::copy::name_event(&event.name, &content))
                     .await;
                 return Ok(());
@@ -2292,10 +2299,9 @@ impl InboundService {
         let queue_derived = settings.mode == crate::settings::Mode::Queue
             && settings.queue_claims_per_participant.is_none();
         let cap = match named_cap {
-            Some(cap) if queue_derived => format!(
-                "You can claim up to {cap} track{} now. That follows the number of tracks in the event.",
-                if cap == 1 { "" } else { "s" }
-            ),
+            Some(_) if queue_derived => {
+                "How many tracks you claim follows the tracks in the queue.".to_string()
+            }
             Some(cap) => crate::delivery::change_limit_line(cap, can_change, can_change),
             None => "The host can set a cap on the tracks you claim. Until then, it follows the tracks in the event.".to_string(),
         };
@@ -3936,6 +3942,7 @@ impl InboundService {
                 },
                 shift,
                 limit,
+                settings.queue_claims_per_participant.is_some(),
             )
         );
         let buttons = status_buttons(
@@ -6301,6 +6308,7 @@ fn submit_message(error: &EngineError, settings: &EventSettings) -> String {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn status_text(
     view: &crate::ParticipantScheduleView,
     state: swap_core::EventState,
@@ -6309,6 +6317,7 @@ fn status_text(
     queue_phase: Option<crate::engine::QueuePhase>,
     shift: i64,
     limit: u32,
+    cap_is_set: bool,
 ) -> String {
     // The queue cap counts claims, so the line does too. A fill-in or late
     // seed can claim one more than the printed cap, so the cap is a base.
@@ -6320,9 +6329,13 @@ fn status_text(
     let verb = if queue { "claimed" } else { "edited" };
     let plural = if edits == 1 { "" } else { "s" };
     let limit_plural = if limit == 1 { "" } else { "s" };
-    let mut content = format!(
-        "You have {verb} {edits} track{plural}. Your track limit is {limit} track{limit_plural}.",
-    );
+    let limit_line = if queue && !cap_is_set {
+        // The queue adds a claim for a late joiner, so one number would lie.
+        "Your track limit follows the tracks in the queue.".to_string()
+    } else {
+        format!("Your track limit is {limit} track{limit_plural}.")
+    };
+    let mut content = format!("You have {verb} {edits} track{plural}. {limit_line}");
     // D-126: a paused event says so before any deadline.
     if state == swap_core::EventState::Paused {
         content.push_str(" The swap is paused now. Deadlines wait.");
@@ -6996,6 +7009,7 @@ mod tests {
             Some(crate::engine::QueuePhase::Stopped),
             0,
             4,
+            true,
         );
         assert!(stopped.contains("The host stopped the queue"), "{stopped}");
         assert!(!stopped.contains("next offer arrives"), "{stopped}");
@@ -7007,6 +7021,7 @@ mod tests {
             Some(crate::engine::QueuePhase::Done),
             0,
             4,
+            true,
         );
         assert!(done.contains("The queue is finished"), "{done}");
         let mut paused = view;
@@ -7019,6 +7034,7 @@ mod tests {
             Some(crate::engine::QueuePhase::Stopped),
             0,
             4,
+            true,
         );
         assert!(paused.contains("The host stopped the queue"), "{paused}");
     }
@@ -7046,6 +7062,7 @@ mod tests {
             None,
             0,
             4,
+            true,
         );
         assert!(text.contains("Your offers are paused."), "{text}");
         assert!(text.contains("Resume offers"), "{text}");
@@ -7088,6 +7105,7 @@ mod tests {
             None,
             0,
             4,
+            true,
         );
         assert!(text.contains("You passed on an offer.\n"), "{text}");
         assert!(text.contains("Your turn 1: done\n"), "{text}");
@@ -7127,6 +7145,7 @@ mod tests {
             None,
             0,
             4,
+            true,
         );
         assert!(text.chars().count() <= 1_800, "{}", text.chars().count());
         assert!(text.ends_with("Ask the host for the full list."), "{text}");

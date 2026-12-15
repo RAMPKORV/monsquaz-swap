@@ -114,6 +114,7 @@ export function JoinInstructions({
   const showSteps = printSteps && open;
   const [status, setStatus] = useState<"idle" | "copied" | "failed" | "posting" | "posted">("idle");
   const [postFailed, setPostFailed] = useState(false);
+  const [postAlready, setPostAlready] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const timer = useRef<number | null>(null);
   const text = joinMessageText({
@@ -236,14 +237,16 @@ export function JoinInstructions({
             describedBy="post-join-help"
             onClick={async () => {
               setPostFailed(false);
+              setPostAlready(false);
               setStatus("posting");
               try {
                 const sent = await onPost(text);
                 if (sent) {
                   setStatus("posted");
                 } else {
-                  setStatus("idle");
-                  setPostFailed(true);
+                  // The identical message is already in the channel.
+                  setStatus("posted");
+                  setPostAlready(true);
                 }
               } catch {
                 setStatus("idle");
@@ -263,13 +266,15 @@ export function JoinInstructions({
           className={`join-copied${status === "failed" ? " join-copied--error" : ""}`}
           role="status"
         >
-          {postFailed
-            ? messages.join.postFailed
-            : status === "copied"
-              ? messages.join.copied
-              : status === "failed"
-                ? messages.join.copyFailed
-                : ""}
+          {postAlready
+            ? "The message was already in the announcement channel."
+            : postFailed
+              ? messages.join.postFailed
+              : status === "copied"
+                ? messages.join.copied
+                : status === "failed"
+                  ? messages.join.copyFailed
+                  : ""}
         </span>
         {!open || !onPost ? null : (
           <span className="field-help" id="post-join-help">

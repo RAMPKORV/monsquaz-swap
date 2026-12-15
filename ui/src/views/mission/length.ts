@@ -57,7 +57,8 @@ export function lengthSummary(
   if (seeds < 2) {
     detail = "Editing rounds start when two seeds are in.";
   } else if (cap !== null && cap < possible) {
-    detail = `You capped editing rounds at ${cap}, so each participant edits ${flexible ? "up to " : ""}${cap} of the ${others}.`;
+    const used = Math.min(cap, possible);
+    detail = `You capped editing rounds at ${cap}, so each participant edits ${flexible ? "up to " : ""}${used} of the ${others}.`;
   } else if (possible === 1) {
     detail = flexible
       ? "Each participant can edit the other track once."

@@ -38,10 +38,10 @@ use crate::leave::{
     leave_confirm_token, leave_event,
 };
 use crate::preferences::{
-    LIMIT_FIELD, MAX_TRACKS, TITLE_FIELD, change_limit_button, extend_ask_buttons,
-    limit_confirmation, limit_modal, limit_picker, maximum_tracks, minimum_tracks, owned,
-    parse_extend_ask_token, parse_extend_token, parse_limit, picks_tracks, set_participant_tracks,
-    split_owner, status_buttons, title_buttons, title_modal,
+    LIMIT_FIELD, MAX_TRACKS, TITLE_FIELD, change_limit_button, limit_confirmation, limit_modal,
+    limit_picker, maximum_tracks, minimum_tracks, owned, parse_extend_ask_token,
+    parse_extend_token, parse_limit, picks_tracks, set_participant_tracks, split_owner,
+    status_buttons, title_buttons, title_modal,
 };
 use crate::prepare::DeliveryPreparer;
 use crate::queues::QueueRegistry;
@@ -3203,25 +3203,7 @@ impl InboundService {
             .await;
             return Ok(());
         }
-        let mut buttons = Vec::new();
-        if let Ok(confirm) = CustomId::new(
-            event_id,
-            Action::ExtendConfirm,
-            Some(format!("{assignment_id}-{due_at}")),
-        ) {
-            buttons.push(Button {
-                custom_id: confirm.to_string(),
-                label: "Confirm".to_string(),
-                style: ButtonStyle::Primary,
-            });
-        }
-        if let Ok(cancel) = CustomId::new(event_id, Action::ExtendCancel, None) {
-            buttons.push(Button {
-                custom_id: cancel.to_string(),
-                label: "Cancel".to_string(),
-                style: ButtonStyle::Secondary,
-            });
-        }
+        let buttons = crate::preferences::extend_confirm_buttons(event_id, assignment_id, due_at);
         // Under the opt-in policy the first 6 hours of a claimed turn are
         // approved at once, so the ask does not send the person to the host.
         let left = self.extensions_left(&turn.id)?;
@@ -3452,12 +3434,12 @@ impl InboundService {
                     Vec::new(),
                 ),
                 Some((turn, due)) => (
-                    format!(
-                        "Ask for more time on {}. {}",
-                        self.turn_of(&turn).your(),
-                        crate::copy::extension_budget(self.extensions_left(&turn.id)?)
+                    crate::copy::extension_ask(
+                        self.turn_of(&turn),
+                        self.extensions_left(&turn.id)?,
+                        false,
                     ),
-                    extend_ask_buttons(event_id, &turn.id, due),
+                    crate::preferences::extend_confirm_buttons(event_id, &turn.id, due),
                 ),
                 None => (NO_CLAIMED_TRACK.to_string(), Vec::new()),
             };
@@ -3610,12 +3592,12 @@ impl InboundService {
             Some((turn, due)) => {
                 self.notify_with(
                     user_id,
-                    &format!(
-                        "Ask for more time on {}. {}",
-                        self.turn_of(&turn).your(),
-                        crate::copy::extension_budget(self.extensions_left(&turn.id)?)
+                    &crate::copy::extension_ask(
+                        self.turn_of(&turn),
+                        self.extensions_left(&turn.id)?,
+                        false,
                     ),
-                    extend_ask_buttons(event_id, &turn.id, due),
+                    crate::preferences::extend_confirm_buttons(event_id, &turn.id, due),
                 )
                 .await
             }

@@ -286,6 +286,30 @@ pub fn parse_extend_token(token: &str) -> Option<(i64, &str, i64)> {
     Some((hours, assignment_id, due_at))
 }
 
+/// Confirm and Cancel for the one extension ask.
+pub fn extend_confirm_buttons(event_id: &str, assignment_id: &str, due_at: i64) -> Vec<Button> {
+    let mut buttons = Vec::new();
+    if let Ok(confirm) = CustomId::new(
+        event_id,
+        Action::ExtendConfirm,
+        Some(format!("{assignment_id}-{due_at}")),
+    ) {
+        buttons.push(Button {
+            custom_id: confirm.to_string(),
+            label: "Confirm".to_string(),
+            style: ButtonStyle::Primary,
+        });
+    }
+    if let Ok(cancel) = CustomId::new(event_id, Action::ExtendCancel, None) {
+        buttons.push(Button {
+            custom_id: cancel.to_string(),
+            label: "Cancel".to_string(),
+            style: ButtonStyle::Secondary,
+        });
+    }
+    buttons
+}
+
 /// The Extend button on a reminder or a track card. It asks before it sends
 /// a request, so one tap cannot spend the turn's extension.
 pub fn extend_ask_buttons(event_id: &str, assignment_id: &str, due_at: i64) -> Vec<Button> {

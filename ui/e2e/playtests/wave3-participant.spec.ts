@@ -317,12 +317,12 @@ test("Tomas joins a five-person classic swap from his phone", async ({ page, bri
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ kind: "command", user: THEO, name: "extend" }),
   });
-  const hours = await waitFor("the extension hour buttons", async () =>
-    [...(await richDms())].reverse().find((dm) => dm.content.includes("Pick how much more time")),
+  const ask = await waitFor("the extension ask", async () =>
+    [...(await richDms())].reverse().find((dm) => has(dm, "Confirm")),
   );
   await read("extend command");
-  console.log(`HOURS ${hours.content} ${JSON.stringify(hours.buttons.map((b) => b.label))}`);
-  await press("6 more hours", (dm) => dm.content === hours.content);
+  console.log(`ASK ${ask.content} ${JSON.stringify(ask.buttons.map((b) => b.label))}`);
+  await press("Confirm", (dm) => dm.content === ask.content);
   const outcome = await waitFor("the extension outcome", async () =>
     // D-118: "Always ask the host" is the default, so the request waits.
     (await richDms()).find((dm) =>

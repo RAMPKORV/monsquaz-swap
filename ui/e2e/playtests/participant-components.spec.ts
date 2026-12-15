@@ -195,25 +195,26 @@ test("join, limit, offer, skip, extension and status use native components", asy
 
   // The command still works for people who use it.
   await command(bridge, "jonas", "extend");
-  const hours = await waitFor("the extension hour buttons", async () =>
-    [...(await dms(bridge, "jonas"))].reverse().find((dm) => button(dm, "1 more hour")),
+  const ask = await waitFor("the extension ask", async () =>
+    [...(await dms(bridge, "jonas"))].reverse().find((dm) => button(dm, "Confirm")),
   );
+  record("extension ask", ask.content);
   await interaction(bridge, {
     kind: "button",
     user: "jonas",
-    custom_id: button(hours, "1 more hour")!.customId,
+    custom_id: button(ask, "Confirm")!.customId,
   });
   // D-118: "Always ask the host" is the default, so the request waits for
   // the host and the deadline stays until they answer.
   const extended = await waitFor("the edited reminder", async () =>
     (await dms(bridge, "jonas")).find((dm) =>
-      dm.content.includes("Your request for 1 more hour went to the host."),
+      dm.content.includes("Your request for 6 more hours went to the host."),
     ),
   );
   record("extension request", extended.content);
   const after = (await dms(bridge, "jonas")).length;
-  expect(after).toBeLessThanOrEqual(before + 2); // the hours prompt was added once
-  // The hour prompt was edited in place, not replaced by a new one.
+  expect(after).toBeLessThanOrEqual(before + 3); // ask, confirm, and outcome
+  // The old hour menu is gone: one ask, one confirm.
   expect(
     (await dms(bridge, "jonas")).filter((dm) => dm.content.includes("Pick how much more time")),
   ).toHaveLength(0);

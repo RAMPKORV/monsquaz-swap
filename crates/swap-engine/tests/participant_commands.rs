@@ -2799,12 +2799,9 @@ async fn extend_asks_first_and_a_double_press_is_one_request() {
     let (service, discord, db, _directory, user_id, assignment_id) = held_track().await;
     command(&service, &user_id, SlashCommand::Extend).await;
     let answer = last_dm_message(&discord, &user_id);
-    // One Extend opens the ask; the hours are no longer a menu.
-    assert_eq!(labels(&answer.buttons), ["Extend"]);
-    let extend = button(&answer.buttons, "Extend").custom_id.clone();
-    press(&service, &user_id, &extend).await;
-    let ask = last_answer(&discord);
-    let confirm = button(&ask.buttons, "Confirm").custom_id.clone();
+    // The command opens the one confirmation; the hours are no longer a menu.
+    assert_eq!(labels(&answer.buttons), ["Confirm", "Cancel"]);
+    let confirm = button(&answer.buttons, "Confirm").custom_id.clone();
     let due_before = due_of(&db, &assignment_id);
     press(&service, &user_id, &confirm).await;
     press(&service, &user_id, &confirm).await;
@@ -2821,13 +2818,13 @@ async fn extend_asks_first_and_a_double_press_is_one_request() {
 async fn another_member_cannot_use_a_participants_buttons() {
     let (svc, discord, db, _directory, user_id, assignment_id) = held_track().await;
     command(&svc, &user_id, SlashCommand::Extend).await;
-    let extend = button(&last_dm_message(&discord, &user_id).buttons, "Extend")
+    let confirm = button(&last_dm_message(&discord, &user_id).buttons, "Confirm")
         .custom_id
         .clone();
     let stranger = if user_id == user(1) { user(2) } else { user(1) };
     let due_before = due_of(&db, &assignment_id);
     // In a private-thread fallback any member can press; the press names them.
-    press(&svc, &stranger, &extend).await;
+    press(&svc, &stranger, &confirm).await;
     assert_eq!(due_of(&db, &assignment_id), due_before);
     assert_eq!(
         last_reply(&discord).content,
@@ -2870,7 +2867,10 @@ async fn an_old_extension_button_without_hours_changes_nothing() {
     press(&service, &user_id, &old.to_string()).await;
     assert_eq!(due_of(&db, &assignment_id), due_before);
     // An old button gets the current ask, never a spent hour choice.
-    assert_eq!(labels(&last_answer(&discord).buttons), ["Extend"]);
+    assert_eq!(
+        labels(&last_answer(&discord).buttons),
+        ["Confirm", "Cancel"]
+    );
 }
 
 // scenario: The deadline reminder carries one Extend button

@@ -782,7 +782,10 @@ export default function App() {
     if (view === "people") {
       void refreshPeople();
     }
-    // The view is the trigger; the loader reads the current scenario.
+    if (view === "plan") {
+      void refreshPlan();
+    }
+    // The view is the trigger; the loaders read the current state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 

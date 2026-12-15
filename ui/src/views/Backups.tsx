@@ -2585,7 +2585,7 @@ function RestoreWizard({
                         }}
                       />
                       <span>
-                        {formatInstant(item.createdAt, timezone)} ·{" "}
+                        {formatStamp(item.createdAt, timezone)} ·{" "}
                         {kindLabel[item.kind] ?? item.kind} · {eventsText(item)}
                         {isDamaged ? (
                           <span className="restore-option__damaged">

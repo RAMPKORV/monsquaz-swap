@@ -647,7 +647,7 @@ export function PlannerView({
         </section>
       ) : null}
 
-      {noPlan ? (
+      {noPlan && !viewAsParticipant ? (
         <section className="planner-empty">
           <EmptyState
             icon="shuffle"
@@ -683,24 +683,27 @@ export function PlannerView({
               </ul>
             ) : null}
           </div>
-          <div className="infeasible-panel__actions">
-            {fix ? (
+          {viewAsParticipant ? null : (
+            <div className="infeasible-panel__actions">
+              {fix ? (
+                <div className="infeasible-panel__action-copy">
+                  <Button variant="primary" icon="settings" onClick={() => onAction(fix.label)}>
+                    {fix.label}
+                  </Button>
+                  <span className="field-help">{fix.detail}</span>
+                </div>
+              ) : null}
               <div className="infeasible-panel__action-copy">
-                <Button variant="primary" icon="settings" onClick={() => onAction(fix.label)}>
-                  {fix.label}
+                <Button variant="secondary" icon="refresh" onClick={() => setConfirmRebuild(true)}>
+                  Rebuild draft…
                 </Button>
-                <span className="field-help">{fix.detail}</span>
+                <span className="field-help">
+                  Rebuilds from everyone. Earlier rounds can change. The no-repeat rule still
+                  applies.
+                </span>
               </div>
-            ) : null}
-            <div className="infeasible-panel__action-copy">
-              <Button variant="secondary" icon="refresh" onClick={() => setConfirmRebuild(true)}>
-                Rebuild draft…
-              </Button>
-              <span className="field-help">
-                Rebuilds from everyone. Earlier rounds can change. The no-repeat rule still applies.
-              </span>
             </div>
-          </div>
+          )}
         </section>
       ) : null}
 

@@ -1005,7 +1005,7 @@ export default function App() {
     ) {
       // The bot dialog holds the channel map, including the reveal channel.
       setView("settings");
-      openBotDialog();
+      openBotDialog(label === "Connect the bot" ? undefined : "map");
       return;
     }
     if (label === "Open Mission control") {
@@ -2793,9 +2793,14 @@ export function lifecycleState(mission: MissionControl | null, botConfigured = t
           ? queueScheduleReview
             ? null
             : 3
-          : revealReady && stage !== "Reveal"
-            ? 4
-            : null;
+          : stage === "Paused"
+            ? // A paused signup is still joining: the next step is the roster.
+              event?.seedRoundOpen
+              ? 2
+              : null
+            : revealReady && stage !== "Reveal"
+              ? 4
+              : null;
   // A published reveal finishes every step.
   const doneThrough =
     stage === "Reveal" ? 4 : current === null ? (queueScheduleReview ? 2 : 3) : current - 1;

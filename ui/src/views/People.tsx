@@ -56,7 +56,7 @@ import { messages } from "../i18n";
 import { closeVerb, joinCard } from "./mission/phase";
 import { BanDialog } from "./Blocks";
 import { capWords, claimCapColumnValue, claimCapSentence } from "../components/claimCap";
-import { useTrackName } from "../trackNames";
+import { cycleOf, useTrackName } from "../trackNames";
 
 /**
  * The most tracks one person can edit. The event states its own cap: the
@@ -1467,7 +1467,7 @@ export function PeopleView({
                         ? queueStopped
                           ? `After: ${track.name(leaveTurn.trackCode)} stays out. The queue is stopped.`
                           : `After: ${track.name(leaveTurn.trackCode)} goes back to the queue unchanged.`
-                        : `After: ${track.name(leaveTurn.trackCode)} has no one editing it in Round ${leaveTurn.roundNo}. You choose who takes the track.`}
+                        : `After: ${track.name(leaveTurn.trackCode)} has no one editing it in ${cycleOf(data.event?.mode, leaveTurn.roundNo)}. You choose who takes the track.`}
                     </li>
                   </>
                 ) : (
@@ -1500,7 +1500,7 @@ export function PeopleView({
             <p>
               {leaveFor.leave
                 ? leaveTurn
-                  ? `Mark ${leaveFor.row.displayName} as left now? ${track.Name(leaveTurn.trackCode)} then has no one editing it in Round ${leaveTurn.roundNo}. The chooser opens for that track.`
+                  ? `Mark ${leaveFor.row.displayName} as left now? ${track.Name(leaveTurn.trackCode)} then has no one editing it in ${cycleOf(data.event?.mode, leaveTurn.roundNo)}. The chooser opens for that track.`
                   : `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
                 : `Send the restore DM to ${leaveFor.row.displayName} now? The audit log records this.`}
             </p>
@@ -2086,7 +2086,7 @@ export function PeopleView({
             <ul className="dialog-list">
               <li>
                 <strong>
-                  {addCheck.name} starts at Round {addCheck.startRound}.
+                  {addCheck.name} starts at {cycleOf(data.event?.mode, addCheck.startRound)}.
                 </strong>
               </li>
               <li>

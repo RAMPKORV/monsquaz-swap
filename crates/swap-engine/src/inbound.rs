@@ -2089,7 +2089,7 @@ impl InboundService {
         if active.is_some() {
             self.notify(
                 user_id,
-                "You are already in an active event. Finish or leave it before you join another.",
+                "You are already in an active event. Wait for it to end or leave it before you join another.",
             )
             .await;
             return Ok(());
@@ -6368,7 +6368,7 @@ fn status_text(
                         content.push_str(" No track is yours now.")
                     }
                     _ => content.push_str(
-                        " No track is yours now. The next offer arrives here when the queue has a track for you.",
+                        " No track is yours now. The next offer arrives here when the queue has a track for you and you have claims left.",
                     ),
                 },
                 _ => content.push_str(
@@ -6426,6 +6426,9 @@ fn status_text(
         let mut line = name.your_start();
         line.push_str(&format!(": {state}\n"));
         content.push_str(&line);
+    }
+    if own_start > 0 {
+        content.push_str("Earlier turns are not shown here.\n");
     }
     for turn in &view.future {
         content.push_str(&format!("Round {}: planned\n", turn.round_no));

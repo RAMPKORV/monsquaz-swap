@@ -3973,7 +3973,9 @@ async fn the_queue_status_names_no_plan() {
     command(&service, &user(0), SlashCommand::Status).await;
     let status = dm_starting(&discord, &user(0), "Test Swap: You have claimed").content;
     assert!(
-        status.contains("The next offer arrives here when the queue has a track for you."),
+        status.contains(
+            "The next offer arrives here when the queue has a track for you and you have claims left.",
+        ),
         "{status}"
     );
     assert!(!status.contains("plan"), "{status}");

@@ -18,7 +18,7 @@ pub const SWAP_SUBCOMMANDS: &[(&str, &str)] = &[
     ),
     ("status", "Show your tracks and deadlines."),
     ("claim", "Claim the track offered to you."),
-    ("skip", "Skip the current offer without claiming it."),
+    ("skip", "Skip the offer, or the track you hold."),
     ("pause", "Stop new offers for now."),
     ("resume", "Get offers again."),
     ("extend", "Ask the host for more time."),

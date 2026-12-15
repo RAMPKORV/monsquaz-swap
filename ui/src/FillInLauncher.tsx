@@ -4,7 +4,7 @@ import type { EventSummary, FillInCandidate, FillInIneligible, FillInReview } fr
 import { Button, Dialog, ZonedDateTimeInput } from "./components";
 import { formatInstant, formatZonedField, nowSecs, zonedEpoch } from "./format";
 import { Icon } from "./icons";
-import { useTrackName } from "./trackNames";
+import { useTrackName, type TrackNames } from "./trackNames";
 
 /**
  * The one target summary for a fill-in. The caller carries the cell context,
@@ -38,6 +38,16 @@ type FillInLauncherProps = {
 // R3 #12: plain words for the two fill-in groups (D-050).
 const tierLabel = (tier: FillInCandidate["tier"]) =>
   tier === "volunteer" ? "Joined to fill in" : "Participant · extra turn";
+
+/** A candidate's on-screen label. Hide names never prints a real name. */
+function personLabel(names: TrackNames, name: string, index?: number, total?: number): string {
+  if (!names.hidden) {
+    return name;
+  }
+  return index === undefined || total === undefined || total <= 1
+    ? "A person"
+    : `Person ${index + 1}`;
+}
 
 /** Read-only subject. Round, track, holder or state, and the round deadline. */
 export function TargetSummary({ target, timezone }: { target: FillInTarget; timezone?: string }) {
@@ -85,14 +95,19 @@ function CandidateRow({
   selected,
   disabled,
   disabledReason,
+  index,
+  total,
   onSelect,
 }: {
   candidate: FillInCandidate;
   selected?: boolean;
   disabled?: boolean;
   disabledReason?: string;
+  index: number;
+  total: number;
   onSelect: () => void;
 }) {
+  const track = useTrackName();
   return (
     <button
       type="button"
@@ -109,7 +124,7 @@ function CandidateRow({
               <span className="visually-hidden">Selected </span>
             </span>
           ) : null}
-          {candidate.displayName}
+          {personLabel(track.names, candidate.displayName, index, total)}
         </span>
         <span className="eligible-person__tier">
           {tierLabel(candidate.tier)}
@@ -126,10 +141,11 @@ function CandidateRow({
 }
 
 function CandidateSummary({ candidate }: { candidate: FillInCandidate }) {
+  const track = useTrackName();
   return (
     <div className="eligible-person eligible-person--selected">
       <span className="eligible-person__name">
-        <span>{candidate.displayName}</span>
+        <span>{personLabel(track.names, candidate.displayName)}</span>
         <span className="eligible-person__tier">
           {tierLabel(candidate.tier)}
           {/* D-123: Step in ranks the person higher for fill-ins. */}
@@ -160,6 +176,7 @@ function hostReason(reason: string): string {
 }
 
 function IneligibleList({ people, open }: { people: FillInIneligible[]; open: boolean }) {
+  const track = useTrackName();
   if (people.length === 0) {
     return null;
   }
@@ -170,9 +187,11 @@ function IneligibleList({ people, open }: { people: FillInIneligible[]; open: bo
         {countOf(people.length, "person", "people")} cannot take it now
       </summary>
       <ul role="list">
-        {people.map((person) => (
+        {people.map((person, index) => (
           <li key={person.participantId}>
-            <span className="eligible-person__name">{person.displayName}</span>
+            <span className="eligible-person__name">
+              {personLabel(track.names, person.displayName, index, people.length)}
+            </span>
             <PersonStats person={person} />
             <span className="eligible-person__reason">{hostReason(person.reason)}.</span>
           </li>
@@ -206,6 +225,7 @@ export function EligiblePersonPicker({
   onMove: (index: number, change: -1 | 1) => void;
   onRemove: (participantId: string) => void;
 }) {
+  const track = useTrackName();
   const hasVolunteer = candidates.some((candidate) => candidate.tier === "volunteer");
   const needle = query.trim().toLowerCase();
   // In list mode a person already in the list leaves the candidates: the
@@ -227,7 +247,9 @@ export function EligiblePersonPicker({
     }
     onMove(index, change);
     const position = change === -1 ? index : index + 2;
-    setStatus(`${person.displayName} moved to position ${position} of ${ordered.length}.`);
+    setStatus(
+      `${personLabel(track.names, person.displayName, index, ordered.length)} moved to position ${position} of ${ordered.length}.`,
+    );
     requestAnimationFrame(() => {
       document
         .getElementById(`fill-in-${change === -1 ? "up" : "down"}-${person.participantId}`)
@@ -239,7 +261,9 @@ export function EligiblePersonPicker({
     const index = ordered.indexOf(person.participantId);
     const next = ordered[index + 1] ?? ordered[index - 1];
     onRemove(person.participantId);
-    setStatus(`${person.displayName} removed from the list.`);
+    setStatus(
+      `${personLabel(track.names, person.displayName, index, ordered.length)} removed from the list.`,
+    );
     requestAnimationFrame(() => {
       const target = next
         ? document.getElementById(`fill-in-remove-${next}`)
@@ -254,7 +278,7 @@ export function EligiblePersonPicker({
     }
     onAdd(person.participantId);
     setStatus(
-      `${person.displayName} added at position ${ordered.length + 1} of ${ordered.length + 1}.`,
+      `${personLabel(track.names, person.displayName, ordered.length, ordered.length + 1)} added at position ${ordered.length + 1} of ${ordered.length + 1}.`,
     );
     requestAnimationFrame(() => {
       document.getElementById(`fill-in-remove-${person.participantId}`)?.focus();
@@ -296,13 +320,14 @@ export function EligiblePersonPicker({
                 return (
                   <li key={id}>
                     <span>
-                      {index + 1}. {person.displayName}
+                      {index + 1}.{" "}
+                      {personLabel(track.names, person.displayName, index, ordered.length)}
                     </span>
                     <span className="header-actions">
                       <Button
                         id={`fill-in-up-${person.participantId}`}
                         variant="quiet"
-                        ariaLabel={`Move ${person.displayName} up`}
+                        ariaLabel={`Move ${personLabel(track.names, person.displayName, index, ordered.length)} up`}
                         ariaDisabled={index === 0}
                         onClick={() => move(index, -1, person)}
                       >
@@ -311,7 +336,7 @@ export function EligiblePersonPicker({
                       <Button
                         id={`fill-in-down-${person.participantId}`}
                         variant="quiet"
-                        ariaLabel={`Move ${person.displayName} down`}
+                        ariaLabel={`Move ${personLabel(track.names, person.displayName, index, ordered.length)} down`}
                         ariaDisabled={index === ordered.length - 1}
                         onClick={() => move(index, 1, person)}
                       >
@@ -320,7 +345,7 @@ export function EligiblePersonPicker({
                       <Button
                         id={`fill-in-remove-${person.participantId}`}
                         variant="quiet"
-                        ariaLabel={`Remove ${person.displayName} from the list`}
+                        ariaLabel={`Remove ${personLabel(track.names, person.displayName, index, ordered.length)} from the list`}
                         onClick={() => remove(person)}
                       >
                         Remove
@@ -346,13 +371,15 @@ export function EligiblePersonPicker({
       ) : null}
       {visible.length === 0 ? null : (
         <div className="eligible-list" role="list">
-          {visible.map((candidate) => {
+          {visible.map((candidate, index) => {
             const extraTurnBlocked = candidate.tier === "extra_turn" && hasVolunteer;
             return (
               <div key={candidate.participantId} role="listitem">
                 {mode === "single" ? (
                   <CandidateRow
                     candidate={candidate}
+                    index={index}
+                    total={visible.length}
                     selected={selectedId === candidate.participantId}
                     disabled={extraTurnBlocked}
                     disabledReason="A person who joined to fill in can take the track."
@@ -361,7 +388,9 @@ export function EligiblePersonPicker({
                 ) : (
                   <div className="eligible-person eligible-person--row">
                     <span className="eligible-person__name">
-                      <span>{candidate.displayName}</span>
+                      <span>
+                        {personLabel(track.names, candidate.displayName, index, visible.length)}
+                      </span>
                       <span className="eligible-person__tier">
                         {tierLabel(candidate.tier)}
                         {/* D-123: Step in ranks the person higher for fill-ins. */}
@@ -372,7 +401,12 @@ export function EligiblePersonPicker({
                     <Button
                       id={`fill-in-add-${candidate.participantId}`}
                       variant="secondary"
-                      ariaLabel={`Add ${candidate.displayName} to the list`}
+                      ariaLabel={`Add ${personLabel(
+                        track.names,
+                        candidate.displayName,
+                        index,
+                        visible.length,
+                      )} to the list`}
                       onClick={() => add(candidate)}
                     >
                       Add
@@ -604,7 +638,9 @@ export function FillInLauncher({
     flow === "host_list"
       ? `Start list${ordered.length > 0 ? ` (${ordered.length})` : ""}`
       : offerCandidate
-        ? `Offer to ${offerCandidate.displayName}`
+        ? track.names.hidden
+          ? "Offer"
+          : `Offer to ${offerCandidate.displayName}`
         : "Offer";
 
   const focusedFirstLoad = useRef(false);
@@ -757,7 +793,9 @@ export function FillInLauncher({
                   <li key={candidate.participantId}>
                     <span className="chain-preview__rank">{index + 1}</span>
                     <span>
-                      <span className="eligible-person__name">{candidate.displayName}</span>
+                      <span className="eligible-person__name">
+                        {personLabel(track.names, candidate.displayName, index, candidates.length)}
+                      </span>
                       <span className="eligible-person__tier">
                         {tierLabel(candidate.tier)}
                         {/* D-123: Step in ranks the person higher for fill-ins. */}

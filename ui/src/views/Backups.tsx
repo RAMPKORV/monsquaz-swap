@@ -2535,7 +2535,6 @@ function RestoreWizard({
             <>
               <p className="field-help" id="restore-check-help">
                 Choose a backup to check.
-                {selected ? " The newest complete backup is selected." : ""}
                 {damaged ? " A damaged backup is marked. Choose another backup." : ""}
                 {dense
                   ? ` ${complete.length} complete ${

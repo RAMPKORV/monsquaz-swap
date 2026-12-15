@@ -420,17 +420,21 @@ fn is_queue(conn: &Connection, event_id: &str) -> bool {
 }
 
 /// The restore DM text for the event's mode.
-fn restore_text(conn: &Connection, event_id: &str) -> &'static str {
+fn restore_text(conn: &Connection, event_id: &str, issued_at: i64) -> String {
     let queue = EventRepo::get(conn, event_id)
         .ok()
         .flatten()
         .and_then(|event| crate::engine::parse_settings(&event).ok())
         .is_some_and(|settings| settings.mode == crate::settings::Mode::Queue);
-    if queue {
+    let base = if queue {
         RESTORE_TEXT_QUEUE
     } else {
         RESTORE_TEXT
-    }
+    };
+    format!(
+        "{base} This ask expires <t:{}:f>.",
+        issued_at + crate::leave::RESTORE_REQUEST_SECS
+    )
 }
 
 /// A host alert key with this prefix is a notice. A notice needs no open host
@@ -2053,13 +2057,17 @@ impl DeliveryWorker {
                 buttons = prompt_buttons(event_id, Some(action));
                 named(content)
             }
-            PendingDelivery::Restore { event_id, .. } => {
+            PendingDelivery::Restore {
+                event_id,
+                issued_at,
+                ..
+            } => {
                 buttons = restore_buttons(event_id);
                 let text = {
                     let db = db_guard(self);
-                    restore_text(db.conn(), event_id)
+                    restore_text(db.conn(), event_id, *issued_at)
                 };
-                named(text)
+                named(&text)
             }
             // R8 thread: a co-host with closed DMs gets the decision card in
             // the private thread. The buttons work in any channel.
@@ -3291,7 +3299,11 @@ fn offer_of(conn: &Connection, delivery: &PendingDelivery) -> Option<String> {
             due_at,
             ..
         } => Some(offer_text(conn, assignment_id, *due_at)),
-        PendingDelivery::Restore { event_id, .. } => Some(restore_text(conn, event_id).to_string()),
+        PendingDelivery::Restore {
+            event_id,
+            issued_at,
+            ..
+        } => Some(restore_text(conn, event_id, *issued_at)),
         _ => None,
     }
 }

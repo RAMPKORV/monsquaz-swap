@@ -158,7 +158,10 @@ pub fn open_seed_round(
             }
             (Membership::SignedUp, None) => PendingDelivery::Dm {
                 user_id: participant.user_id.clone(),
-                content: crate::copy::round_one_started(deadline_at, &format_line, queue),
+                content: format!(
+                    "{} Use a tracker such as OpenMPT (free, openmpt.org).",
+                    crate::copy::round_one_started(deadline_at, &format_line, queue)
+                ),
                 file_ask: true,
             },
             _ => continue,
@@ -514,8 +517,7 @@ pub fn add_seeded_person_as(
         crate::preferences::claim_cap_rule(&settings).to_string()
     };
     let receipt = format!(
-        "The host added you to {}. {} {next}\n{cap}\n{}\n{}",
-        event.name,
+        "The host added you to the swap. {} {next}\n{cap}\n{}\n{}",
         crate::copy::seed_in(request.filename),
         "If your name is in the file, tell the host.",
         crate::copy::join_rules(settings.schedule_visibility.as_deref() == Some("Open"))

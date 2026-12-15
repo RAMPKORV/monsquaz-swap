@@ -41,9 +41,7 @@ const HELP_PAGE_KEYS = HELP_PAGES.map((page) => page.key);
 /** The page named by `?help=`, or the first page. */
 export function helpPageFromQuery(): HelpPageKey {
   const value = new URLSearchParams(window.location.search).get("help");
-  return HELP_PAGE_KEYS.includes(value as HelpPageKey)
-    ? (value as HelpPageKey)
-    : "what";
+  return HELP_PAGE_KEYS.includes(value as HelpPageKey) ? (value as HelpPageKey) : "what";
 }
 
 /**
@@ -95,22 +93,21 @@ function WhatPage() {
   return (
     <>
       <p className="help__lead">
-        Monsquaz Swap turns separate tracks into one album that nobody made
-        alone.
+        Monsquaz Swap turns separate tracks into one album that nobody made alone.
       </p>
       <p>
         People make a <Term term="seed">seed</Term>, from a <Term term="pack">starter pack</Term> if
-        the host shares one. Then
-        each <Term term="round">round</Term> passes every track to a new person. At the{" "}
-        <Term term="reveal">reveal</Term>, the album is out and the credits are public.
+        the host shares one. Then each <Term term="round">round</Term> passes every track to a new
+        person. At the <Term term="reveal">reveal</Term>, the album is out and the credits are
+        public.
       </p>
       <p>
-        The host runs the event in this app. Participants use Discord for the
-        messages, the files, and the deadlines.
+        The host runs the event in this app. Participants use Discord for the messages, the files,
+        and the deadlines.
       </p>
       <p>
-        The other four pages explain joining, deadlines, the credits, and what
-        to do when something goes wrong.
+        The other four pages explain joining, deadlines, the credits, and what to do when something
+        goes wrong.
       </p>
     </>
   );
@@ -120,8 +117,7 @@ function JoinPage() {
   return (
     <>
       <p className="help__lead">
-        People join in Discord. The bot sends the instructions and takes the
-        files.
+        People join in Discord. The bot sends the instructions and takes the files.
       </p>
       <p>
         A person joins by sending one <Term term="seed">seed</Term>. The bot sends a{" "}
@@ -129,19 +125,18 @@ function JoinPage() {
         one.
       </p>
       <p>
-        A valid <Term term="seed">seed</Term> makes a person a participant. A person without a{" "}
-        <Term term="round">Round 1</Term> track when joining closes leaves the event and gets one
-        message. You can add them
-        later as a <Term term="fillIn">fill-in</Term>.
+        A valid <Term term="seed">seed</Term> makes a person a participant. A person without a <Term term="seed">seed</Term> when joining closes leaves the
+        event and gets one message. You can add them later as a{" "}
+        <Term term="fillIn">fill-in</Term>.
       </p>
       <p>
-        A person can leave at any time. The person keeps past credits, and the
-        host can invite them back.
+        A person can leave at any time. The person keeps past credits, and the host can invite them
+        back.
       </p>
       <p>
-        In a rounds event, the bot asks each person how many tracks they want
-        to edit. In a <Term term="queue">queue</Term> event, the{" "}
-        <Term term="claimCap" /> is the most tracks one person can claim.
+        In a rounds event, the bot asks each person how many tracks they want to edit. In a{" "}
+        <Term term="queue">queue</Term> event, the <Term term="claimCap" /> is the most tracks one
+        person can claim.
       </p>
     </>
   );
@@ -150,28 +145,24 @@ function JoinPage() {
 function RoundsPage() {
   return (
     <>
-      <p className="help__lead">
-        A turn has one person, one track, and one deadline.
-      </p>
+      <p className="help__lead">A turn has one person, one track, and one deadline.</p>
       <p>
         A rounds event counts each <Term term="round">round</Term>.{" "}
-        <Term term="round">Round 1</Term> holds every{" "}
-        <Term term="seed">seed</Term>. Later{" "}
+        <Term term="round">Round 1</Term> holds every <Term term="seed">seed</Term>. Later{" "}
         <Term term="round">rounds</Term> move each track to a new person.
       </p>
       <p>
-        In a <Term term="queue">queue</Term> event, a person claims a track and edits
-        it. A <Term term="claimCap" /> sets how many tracks each person claims.
+        In a <Term term="queue">queue</Term> event, a person claims a track and edits it. A{" "}
+        <Term term="claimCap" /> sets how many tracks each person claims.
       </p>
       <p>
-        The bot sends offers in a <Term term="batch">batch</Term>. On a release day,
-        the bot sends two batches.
+        The bot sends offers in a <Term term="batch">batch</Term>. On a release day, the bot sends
+        two batches.
       </p>
       <p>
-        Every offer has a deadline, and every <Term term="round">round</Term> has a
-        deadline. A missed deadline waits for the host. The app never moves a track
-        that a person holds, unless you turn on auto-skip. An offer that is not claimed in time
-        goes to the next person.
+        Every offer has a deadline, and every <Term term="round">round</Term> has a deadline. A
+        missed deadline waits for the host. The app never moves a track that a person holds, unless
+        you turn on auto-skip. An offer that is not claimed in time goes to the next person.
       </p>
       <p>
         An <Term term="hole">empty spot</Term> is a turn with no person. The host appoints a{" "}
@@ -185,22 +176,19 @@ function RevealPage() {
   return (
     <>
       <p className="help__lead">
-        The album stays secret until the host starts the{" "}
-        <Term term="reveal">reveal</Term>.
+        The album stays secret until the host starts the <Term term="reveal">reveal</Term>.
       </p>
       <p>
-        Before the <Term term="reveal">reveal</Term>, no participant sees who seeded a
-        track, who edited it, or the original title, unless you turn on the open
-        schedule.
+        Before the <Term term="reveal">reveal</Term>, no participant sees who seeded a track, who
+        edited it, or the original title, unless you turn on the open schedule.
       </p>
       <p>
-        At the <Term term="reveal">reveal</Term>, the album is published with the titles,
-        the credits, and the comments. The host can hide the names during a
-        live stream.
+        At the <Term term="reveal">reveal</Term>, the album is published with the titles, the
+        credits, and the comments. The host can hide the names during a live stream.
       </p>
       <p>
-        After the <Term term="reveal">reveal</Term>, the album and the schedule stay in
-        this app. The host can export them.
+        After the <Term term="reveal">reveal</Term>, the album and the schedule stay in this app.
+        The host can export them.
       </p>
     </>
   );
@@ -209,28 +197,24 @@ function RevealPage() {
 function RecoveryPage() {
   return (
     <>
-      <p className="help__lead">
-        Most problems have one check and one fix.
+      <p className="help__lead">Most problems have one check and one fix.</p>
+      <p>
+        If a direct message does not arrive, open Discord and check that direct messages are on for
+        this server.
       </p>
       <p>
-        If a direct message does not arrive, open Discord and check that direct
-        messages are on for this server.
+        If an edit does not upload, keep the file and try again. Do not send the same track twice.
       </p>
       <p>
-        If an edit does not upload, keep the file and try again. Do not send the
-        same track twice.
+        If the bot is offline, open Settings and check the bot key. The app tells you when the
+        connection is back.
       </p>
       <p>
-        If the bot is offline, open Settings and check the bot key. The app
-        tells you when the connection is back.
+        If a turn is stuck, the host can appoint a <Term term="fillIn">fill-in</Term> or pass the
+        turn.
       </p>
       <p>
-        If a turn is stuck, the host can appoint a <Term term="fillIn">fill-in</Term> or
-        pass the turn.
-      </p>
-      <p>
-        If you must stop, tell the host. A person can leave without shame and
-        keeps past credits.
+        If you must stop, tell the host. A person can leave without shame and keeps past credits.
       </p>
     </>
   );

@@ -1499,7 +1499,7 @@ impl InboundService {
                     if other.as_ref().is_some_and(|other| other.id != event.id) {
                         self.notify(
                             user_id,
-                            "You are already in an event that has not started. Finish or leave it before you send another seed.",
+                            "You are already in an event that has not started. Wait for it to start or leave it before you send another seed.",
                         )
                         .await;
                         self.mark_processed(user_id, message_id, &attachment.id)?;
@@ -2101,7 +2101,7 @@ impl InboundService {
         if other.as_ref().is_some_and(|other| other.id != event.id) {
             self.notify(
                 user_id,
-                "You are already in an event that has not started. Finish or leave it before you join another.",
+                "You are already in an event that has not started. Wait for it to start or leave it before you join another.",
             )
             .await;
             return Ok(());
@@ -2762,6 +2762,8 @@ impl InboundService {
     ) -> Result<(), String> {
         let maximum = maximum.clamp(minimum, MAX_TRACKS);
         let (buttons, selects) = limit_picker(event_id, user_id, minimum, maximum);
+        // A saved cap above the plan is not a number the picker offers.
+        let current = current.min(maximum);
         let current_tracks = if current == 1 { "track" } else { "tracks" };
         let mut content = format!(
             "{}{} You now edit up to {current} {current_tracks}. How many tracks will you edit? Pick a number from {minimum} to {maximum}.",

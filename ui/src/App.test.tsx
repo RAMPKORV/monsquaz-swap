@@ -545,7 +545,7 @@ describe("App", () => {
     expect(within(priya).getByText(/a track · Round 3/)).toBeInTheDocument();
     expect(priya).not.toHaveTextContent("Zeynep");
     expect(priya).not.toHaveTextContent("SUENNZ");
-    expect(screen.getByText(/Seed owner names are hidden for screen sharing/)).toBeInTheDocument();
+    expect(screen.getByText(/Seed owner names are hidden/)).toBeInTheDocument();
     // R2 S2: the one switch is in the top bar.
     const toggle = within(document.querySelector<HTMLElement>(".topbar")!).getByRole("button", {
       name: "Hide names",

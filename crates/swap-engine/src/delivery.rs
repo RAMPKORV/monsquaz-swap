@@ -1928,7 +1928,8 @@ impl DeliveryWorker {
             _ => false,
         };
         let named = |content: &str| {
-            let ask = if file_ask {
+            // The new-thread notice already carries the mention line.
+            let ask = if file_ask && !created {
                 format!("\n{file_line}")
             } else {
                 String::new()

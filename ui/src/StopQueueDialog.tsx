@@ -32,7 +32,7 @@ export function StopQueueDialog({
       footer={
         <>
           <Button id="stop-queue-cancel" variant="quiet" onClick={onClose} disabled={busy}>
-            Keep the queue running
+            {paused ? "Keep the queue paused" : "Keep the queue running"}
           </Button>
           <Button
             variant="danger"

@@ -692,7 +692,7 @@ export function PeopleView({
     try {
       await onLeaveChange?.(target.row.id, target.leave);
       const holding = target.row.holding ?? target.row.offer;
-      const carry = target.leave && holding ? holding : null;
+      const carry = target.leave && holding && data.event?.mode !== "Queue" ? holding : null;
       setLeaveFor(null);
       if (carry) {
         onCarryFillIn?.({
@@ -857,7 +857,7 @@ export function PeopleView({
         title="Participants"
         description={
           hideNames
-            ? "Seed owner names are hidden for screen sharing. The app says “a track”."
+            ? "Seed owner names are hidden in track lines. Participant names stay visible on this page, so do not share it."
             : data.event.openSchedule
               ? data.event.mode === "Queue"
                 ? "Open schedule is on. Participants see who edited what so far."
@@ -1442,7 +1442,7 @@ export function PeopleView({
                   {leaveBusy
                     ? "Saving…"
                     : leaveFor.leave
-                      ? leaveTurn
+                      ? leaveTurn && data.event?.mode !== "Queue"
                         ? "Mark as left and choose a fill-in"
                         : "Mark as left now"
                       : "Send the restore DM"}
@@ -1500,7 +1500,9 @@ export function PeopleView({
             <p>
               {leaveFor.leave
                 ? leaveTurn
-                  ? `Mark ${leaveFor.row.displayName} as left now? ${track.Name(leaveTurn.trackCode)} then has no one editing it in ${cycleOf(data.event?.mode, leaveTurn.roundNo)}. The chooser opens for that track.`
+                  ? data.event?.mode === "Queue"
+                    ? `Mark ${leaveFor.row.displayName} as left now? ${track.Name(leaveTurn.trackCode)} then has no one editing it in ${cycleOf(data.event?.mode, leaveTurn.roundNo)}. The queue offers it again.`
+                    : `Mark ${leaveFor.row.displayName} as left now? ${track.Name(leaveTurn.trackCode)} then has no one editing it in ${cycleOf(data.event?.mode, leaveTurn.roundNo)}. The chooser opens for that track.`
                   : `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
                 : `Send the restore DM to ${leaveFor.row.displayName} now? The audit log records this.`}
             </p>
@@ -2129,10 +2131,12 @@ export function PeopleView({
 /** What an add means in this phase. */
 export function addPersonLead(event: PeopleData["event"], hasSeed = false): string {
   switch (event?.stage) {
-    case "Setup":
+    case "Setup": {
+      const step = event.mode === "Queue" ? "joining" : "Round 1";
       return hasSeed
-        ? "The person is seeded. The bot writes to them when Round 1 opens."
-        : "The person is signed up. The bot writes to them when Round 1 opens.";
+        ? `The person is seeded. The bot writes to them when ${step} opens.`
+        : `The person is signed up. The bot writes to them when ${step} opens.`;
+    }
     case "Join phase":
       return hasSeed
         ? "The person joins now with this seed."

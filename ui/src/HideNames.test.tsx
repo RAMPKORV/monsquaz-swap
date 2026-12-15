@@ -56,7 +56,7 @@ describe("one Hide names switch (R2 S2)", () => {
     fireEvent.click(within(rail).getByRole("button", { name: "Participants" }));
     expect(
       await screen.findByText(
-        "Seed owner names are hidden for screen sharing. The app says “a track”.",
+        "Seed owner names are hidden in track lines. Participant names stay visible on this page, so do not share it.",
       ),
     ).toBeInTheDocument();
     // People has no second switch of its own.

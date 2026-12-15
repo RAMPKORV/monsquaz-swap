@@ -1524,10 +1524,11 @@ async fn a_leaver_who_sends_a_file_gets_one_direct_answer() {
         dms.iter()
             .any(|dm| dm.message.content.contains("did not keep this file"))
     );
-    assert!(
-        dms.iter()
-            .any(|dm| dm.message.content.contains("You left the swap."))
-    );
+    assert!(dms.iter().any(|dm| {
+        dm.message
+            .content
+            .contains("You are marked as left in the swap.")
+    }));
     assert!(discord.sent_files().is_empty());
 }
 

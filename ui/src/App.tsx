@@ -1526,11 +1526,16 @@ export default function App() {
     }
     try {
       const queued = await sendOutageNote(decision.decisionId);
-      setToast(
-        queued
-          ? "The bot posts the note in the announcement channel. People who ran /swap join during the outage run it again."
-          : "Map the announcement channel in Settings first.",
-      );
+      if (queued) {
+        setToast(
+          "The bot posts the note in the announcement channel. People who ran /swap join during the outage run it again.",
+        );
+      } else {
+        setToast("Warning: Map the announcement channel in Settings first.", {
+          label: "Open Settings",
+          onClick: () => setView("settings"),
+        });
+      }
     } catch (error) {
       showError(`Could not send the note. ${errorDetail(error)}`);
     }

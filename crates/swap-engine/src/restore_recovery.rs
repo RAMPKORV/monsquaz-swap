@@ -36,7 +36,7 @@ pub const PAUSE_TEXT: &str = "The bot is checking its messages. Try again in a f
 /// The leave message, a DM so that the check can read it (D-090). D-107: it
 /// keeps the start that the check reads, promises the reveal message, and
 /// offers the one press that asks the host for a restore.
-pub const LEFT_TEXT: &str = "You left the swap. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that, unless you or the host asks you back. Press Ask the host to restore me if you want back in.";
+pub const LEFT_TEXT: &str = "You are marked as left in the swap. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that, unless you or the host asks you back. Press Ask the host to restore me if you want back in.";
 
 /// The return message after a restore invitation, a DM so that the check
 /// can read it (D-090). The later of a leave and a return wins.
@@ -299,7 +299,9 @@ fn evidence_body(content: &str) -> Option<(String, Evidence)> {
 /// True when a bot message says that the person left the event.
 pub fn left_evidence(content: &str) -> bool {
     let content = content.split_once(": ").map_or(content, |(_, rest)| rest);
-    content.starts_with("You left the swap.") || content.starts_with("You left the event.")
+    content.starts_with("You are marked as left in the swap.")
+        || content.starts_with("You left the swap.")
+        || content.starts_with("You left the event.")
 }
 
 /// The text after an optional event name prefix.

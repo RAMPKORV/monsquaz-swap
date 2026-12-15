@@ -739,7 +739,7 @@ export function RevealView({
           {data.published
             ? " Names are hidden on this screen only. Titles and “Seed owner” stay visible."
             : ` Names are hidden on this screen only. Titles and “Seed owner” stay visible. The published reveal keeps every name and credit. Comment text is shown as written.${
-                publishBlocked.length > 0 || !canPublishState || queueNotStarted
+                publishBlocked.length > 0 || !canPublishState || queueNotStarted || noRevealChannel
                   ? ""
                   : " Publishing stays available."
               }`}

@@ -102,7 +102,7 @@ describe("Hide names tells the truth on every host screen", () => {
     );
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     expect(main.textContent ?? "").toContain(
-      "Seed owner names are hidden for screen sharing. The app says “a track”.",
+      "Seed owner names are hidden in track lines. Participant names stay visible on this page, so do not share it.",
     );
     expect(main.textContent ?? "").not.toContain("You can see who made what.");
   });

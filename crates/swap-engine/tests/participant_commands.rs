@@ -3321,7 +3321,7 @@ async fn an_early_signup_hears_once_when_round_one_opens() {
     assert_eq!(
         started.content,
         format!(
-            "Test Swap: Round 1 has started. Make one track and send it here before <t:{due}:F>. Use an .it file. {} {}\n{}",
+            "Test Swap: Round 1 has started. Make one track and send it here before <t:{due}:F>. Use an .it file. {} {}\n{} Use a tracker such as OpenMPT (free, openmpt.org).",
             swap_engine::copy::drop_rule(false),
             swap_engine::copy::LINK_TIP,
             swap_engine::copy::NAME_RULE

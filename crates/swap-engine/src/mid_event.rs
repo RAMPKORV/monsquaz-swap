@@ -466,15 +466,13 @@ pub fn welcome_signed_up(
             })
             .unwrap_or_default();
         format!(
-            "The host added you to {}. Send one seed file here{deadline}; your seed is {seed}. {} {drop}\n{}",
-            event.name,
+            "The host added you to the swap. Send one seed file here{deadline}; your seed is {seed}. {} {drop}\n{}",
             crate::copy::NAME_RULE,
             rules
         )
     } else {
         format!(
-            "The host added you to {}. {} Wait for the host. {drop}\n{}",
-            event.name,
+            "The host added you to the swap. {} Wait for the host. {drop}\n{}",
             if settings.mode == crate::settings::Mode::Queue {
                 "Joining has not opened yet."
             } else {

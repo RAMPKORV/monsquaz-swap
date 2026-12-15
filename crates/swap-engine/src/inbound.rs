@@ -2635,12 +2635,17 @@ impl InboundService {
                         .unwrap_or(false)
                 })
         };
+        let settings = self.event_settings(event_id)?;
         if !open {
-            self.answer(interaction, SIGNUPS_CLOSED, Vec::new(), Vec::new())
-                .await;
+            self.answer(
+                interaction,
+                &signups_closed(settings.mode == crate::settings::Mode::Queue),
+                Vec::new(),
+                Vec::new(),
+            )
+            .await;
             return Ok(());
         }
-        let settings = self.event_settings(event_id)?;
         let minimum = minimum_tracks(&settings);
         // The picker offers only caps that can fill the schedule. A cap above
         // the number of rounds edits nothing more.
@@ -2820,7 +2825,12 @@ impl InboundService {
                 }
             }
             Err(EngineError::WrongEventState { .. }) => {
-                self.reply(interaction, SIGNUPS_CLOSED, Vec::new()).await
+                let queue = self
+                    .event_settings(event_id)
+                    .map(|settings| settings.mode == crate::settings::Mode::Queue)
+                    .unwrap_or(false);
+                self.reply(interaction, &signups_closed(queue), Vec::new())
+                    .await
             }
             Err(error) => {
                 eprintln!("claim cap failed: {error}");
@@ -3897,7 +3907,21 @@ impl InboundService {
         ) && seed_open
         {
             Some(match owned {
-                Some(_) => "Your seed is in. ".to_string(),
+                Some(_) => {
+                    // The replace window is the one deadline a seeded person
+                    // still has, so status names it.
+                    let deadline = {
+                        let db = self.lock();
+                        RoundRepo::get(db.conn(), &event.id, 1)
+                            .map_err(|error| error.to_string())?
+                            .and_then(|round| round.deadline_at)
+                    };
+                    let replace = deadline
+                        .filter(|at| *at > clock)
+                        .map(|at| format!(" A new file before <t:{}:f> replaces it.", at + shift))
+                        .unwrap_or_default();
+                    format!("Your seed is in.{replace} ")
+                }
                 // A fill-in has no seed to send: the host brings the work.
                 None if fill_in => {
                     "The host sends you a track when one needs an editor. ".to_string()
@@ -4905,7 +4929,12 @@ const NO_CLAIMED_TRACK: &str = "You have no claimed track to extend. Claim an of
 
 const NOT_YOURS: &str = "These buttons belong to another participant. Nothing changed.";
 
-const SIGNUPS_CLOSED: &str = "Joining is closed, so your track limit stays as it is.";
+fn signups_closed(queue: bool) -> String {
+    format!(
+        "{}, so your track limit stays as it is.",
+        crate::copy::first_step_closed(queue)
+    )
+}
 
 /// The answer when a button names an offer that is no longer open.
 const OLD_OFFER: &str = "That offer ended; nothing changed.";

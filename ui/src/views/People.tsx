@@ -981,8 +981,8 @@ export function PeopleView({
       {risk > 0 ? (
         <p className="banner banner--warn" role="status">
           <Icon name="alert" size={16} />
-          {risk} {risk === 1 ? "participant did not get" : "participants did not get"} the join DM.
-          Review “Private thread if a direct message fails” in Settings.
+          {risk} {risk === 1 ? "participant did not get" : "participants did not get"} a direct
+          message from the bot. Review “Private thread if a direct message fails” in Settings.
           <button
             type="button"
             data-read-only-allowed="true"
@@ -2086,11 +2086,13 @@ export function PeopleView({
           ) : null}
           {addCheck ? (
             <ul className="dialog-list">
-              <li>
-                <strong>
-                  {addCheck.name} starts at {cycleOf(data.event?.mode, addCheck.startRound)}.
-                </strong>
-              </li>
+              {addCheck.allowed ? (
+                <li>
+                  <strong>
+                    {addCheck.name} starts at {cycleOf(data.event?.mode, addCheck.startRound)}.
+                  </strong>
+                </li>
+              ) : null}
               <li>
                 {data.event?.stage === "Schedule review" && data.event.mode === "Queue"
                   ? `${addCheck.name} can take queue offers when the queue starts.`

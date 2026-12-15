@@ -77,7 +77,7 @@ export function infeasibleFix(detail: string): { label: string; detail: string }
  */
 export function planLegend(canFillIn: boolean): string[] {
   return [
-    "R01 shows who seeded the track. Every later cell shows who edits it in that round.",
+    "R01 shows who seeded the track. Each later cell is one turn.",
     "The group under a track number is the group that seeded it.",
     "An empty spot means that no person edits the track in that round.",
     ...(canFillIn

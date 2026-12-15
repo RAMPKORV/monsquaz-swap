@@ -679,7 +679,13 @@ export function RevealView({
               ? "Preview. The event is paused, so every deadline waits. Resume it in Mission control."
               : event?.phase === "exchange-round"
                 ? `Preview. Round ${Math.max(1, event?.round ?? 1)} of ${event?.totalRounds ?? "?"} is still running. You can check titles and credits now.`
-                : "Preview. No round is running. Finish the schedule and open the next round. You can check titles and credits now."}
+                : event?.phase === "seed-round"
+                  ? "Preview. Round 1 is open and people are joining. You can check titles and credits now."
+                  : event?.phase === "between-rounds"
+                    ? `Preview. Round ${event.round} is complete. Open the next round from Mission control. You can check titles and credits now.`
+                    : event?.phase === "rounds-complete"
+                      ? "Preview. Every round is complete. Publish when you are ready."
+                      : "Preview. Finish the setup and open the first round. You can check titles and credits now."}
           </p>
         )
       ) : !data.published && publishBlocked.length > 0 ? (

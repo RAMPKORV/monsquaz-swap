@@ -210,6 +210,10 @@ export function PublishDialog({
         The bot publishes every title, name, credit, and comment in the reveal channel. This ends
         anonymity and cannot be undone.
       </p>
+      {/* The reason the confirm is off sits beside it, before the preview. */}
+      {pendingLateSeeds > 0 ? (
+        <p className="dialog__meta">{lateSeedWait(pendingLateSeeds)}</p>
+      ) : null}
       {channelWarning ? (
         <p className="banner banner--warn" role="status">
           {channelWarning}
@@ -377,9 +381,6 @@ export function PublishDialog({
             ))
           )}
         </div>
-      ) : null}
-      {pendingLateSeeds > 0 ? (
-        <p className="dialog__meta">{lateSeedWait(pendingLateSeeds)}</p>
       ) : null}
       <p className="dialog__meta">
         {noTracks

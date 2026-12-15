@@ -964,8 +964,7 @@ pub(super) fn mission_control_with_health(
                             .map(|participant| participant.display_name.as_str())
                             .unwrap_or("A participant")
                     ),
-                    "They can still get this track later. Pause them, offer the track again, or close the alert."
-                        .to_string(),
+                    "They can still get this track later. Close this old alert.".to_string(),
                 )
             } else {
                 (

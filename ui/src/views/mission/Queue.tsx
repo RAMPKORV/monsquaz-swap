@@ -378,7 +378,9 @@ export function buildQueue(
     } else {
       items.push({
         ...item,
-        consequence: `${item.consequence} You can close Round 1 after you decide.`,
+        consequence: paused
+          ? `${item.consequence} Resume the event, then close Round 1.`
+          : `${item.consequence} You can close Round 1 after you decide.`,
       });
     }
   });

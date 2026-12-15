@@ -2389,7 +2389,7 @@ async fn an_old_limit_button_does_nothing_after_close() {
         let answer = last_answer(&discord);
         assert_eq!(
             answer.content,
-            "Joining is closed, so your track limit stays as it is."
+            "Round 1 is closed, so your track limit stays as it is."
         );
         assert!(answer.buttons.is_empty());
     }

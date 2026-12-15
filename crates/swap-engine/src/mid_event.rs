@@ -465,8 +465,17 @@ pub fn welcome_signed_up(
                 }
             })
             .unwrap_or_default();
+        // The pack caption carries these when a pack is sent.
+        let working = if pack.is_none() {
+            format!(
+                " Use a tracker such as OpenMPT (free, openmpt.org). {}",
+                crate::copy::LINK_TIP
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "The host added you to the swap. Send one seed file here{deadline}; your seed is {seed}. {} {drop}\n{}",
+            "The host added you to the swap. Send one seed file here{deadline}; your seed is {seed}. {} {drop}{working}\n{}",
             crate::copy::NAME_RULE,
             rules
         )

@@ -472,8 +472,9 @@ describe("App", () => {
     setUrl("?demo=1&view=people&state=not-started&dialog=add-person&person=1184276030002");
     render(<App />);
     const dialog = await screen.findByRole("dialog", { name: "Add a person" });
-    await within(dialog).findByText("Mira starts at Round 2.");
-    expect(dialog).toHaveTextContent("Mira has seen no tracks, so no track is closed to Mira.");
+    // A refused add names the reason, not a start that will not happen.
+    await within(dialog).findByText("Mira has seen no tracks, so no track is closed to Mira.");
+    expect(within(dialog).queryByText(/starts at/)).toBeNull();
     expect(dialog).toHaveTextContent("History is unchanged. Past credits keep their names.");
     const reason = await within(dialog).findByRole("alert");
     expect(reason).toHaveTextContent("A strict plan gives every person one track in every round.");

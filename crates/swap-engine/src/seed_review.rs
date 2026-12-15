@@ -278,6 +278,20 @@ pub fn decide_seed_review(
     } else {
         "The host asked for a new seed."
     };
+    // The ask names the window it is judged by, paused clock included.
+    let resend = if keep {
+        String::new()
+    } else {
+        let clock = crate::engine::deadline_clock(db.conn(), event_id, now)?;
+        let shift = (now - clock).max(0);
+        match RoundRepo::get(db.conn(), event_id, 1)?
+            .and_then(|round| round.deadline_at)
+            .filter(|at| *at > clock)
+        {
+            Some(at) => format!("{RESEND_DM} Send it before <t:{}:f>.", at + shift),
+            None => RESEND_DM.to_string(),
+        }
+    };
     let transaction = crate::engine::begin(db)?;
     AuditRepo::insert(
         &transaction,
@@ -301,7 +315,7 @@ pub fn decide_seed_review(
             event_id,
             &PendingDelivery::Dm {
                 user_id: review.user_id.clone(),
-                content: RESEND_DM.to_string(),
+                content: resend.clone(),
                 file_ask: true,
             },
             now,

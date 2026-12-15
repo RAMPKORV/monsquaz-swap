@@ -173,8 +173,10 @@ describe("participant status model", () => {
         row({ id: "safe", displayName: "Cy" }),
       ]),
     );
-    const banner = screen.getByText(/2 participants did not get the join DM/).closest("p")!;
-    expect(banner).toHaveTextContent("2 participants did not get the join DM");
+    const banner = screen
+      .getByText(/2 participants did not get a direct message from the bot/)
+      .closest("p")!;
+    expect(banner).toHaveTextContent("2 participants did not get a direct message from the bot");
     const filter = within(banner).getByRole("button", { name: "Show these people" });
     expect(filter).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(filter);

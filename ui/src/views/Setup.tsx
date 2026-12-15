@@ -649,7 +649,7 @@ export function SetupView({
                 </>
               ) : step === 0 ? (
                 editing ? (
-                  "Change the name and the mode here. Open Advanced to change the rounds, the pack, the groups, and the timing."
+                  "Change the name and the mode here. Open Advanced to change the rounds, the groups, the timing, and the file formats."
                 ) : (
                   "Give the event a name. The defaults work for most groups. Open Advanced to change the shape."
                 )

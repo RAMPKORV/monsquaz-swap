@@ -776,6 +776,16 @@ export default function App() {
     return () => document.body.classList.remove("no-scroll");
   }, [botDialogOpen, paletteOpen]);
 
+  // Opening a view reloads its region: a host action on another page must not
+  // leave it stale.
+  useEffect(() => {
+    if (view === "people") {
+      void refreshPeople();
+    }
+    // The view is the trigger; the loader reads the current scenario.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
+
   // A stage change moves what other views can do, so reload their DTOs. The
   // stage label is the shell's one source; no view keeps its own copy.
   const stage = mission?.event?.stage ?? null;
@@ -1882,9 +1892,13 @@ export default function App() {
       const pausedStop = mission?.event?.stage === "Paused";
       const open =
         result.openTurns > 0
-          ? `${countOf(result.openTurns, "open turn")} ${
-              result.openTurns === 1 ? "finishes" : "finish"
-            }.`
+          ? pausedStop
+            ? `${countOf(result.openTurns, "open turn")} ${
+                result.openTurns === 1 ? "waits" : "wait"
+              } for the resume.`
+            : `${countOf(result.openTurns, "open turn")} ${
+                result.openTurns === 1 ? "finishes" : "finish"
+              }.`
           : null;
       const out =
         result.tracksOut > 0
@@ -2144,7 +2158,7 @@ export default function App() {
           void refreshMission({ quiet: true });
         }}
         onOpenSettings={() => setView("settings")}
-        onRefresh={reloadView}
+        onRefresh={() => void refreshPeople()}
         timezone={eventZone}
         queueStopped={mission?.queueOverview?.stopped === true}
         queueDone={mission?.queueOverview?.done === true}

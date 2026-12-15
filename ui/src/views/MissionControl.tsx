@@ -255,7 +255,12 @@ export function MissionControlView({
 
   if (data.firstRun || !data.event) {
     return (
-      <FirstRun botConfigured={botConfigured} channelsReady={channelsReady} onAction={onAction} />
+      <FirstRun
+        botConfigured={botConfigured}
+        botOnline={bot.kind === "online"}
+        channelsReady={channelsReady}
+        onAction={onAction}
+      />
     );
   }
 
@@ -1186,10 +1191,12 @@ function ActivityCard({
 
 function FirstRun({
   botConfigured,
+  botOnline,
   channelsReady,
   onAction,
 }: {
   botConfigured: boolean;
+  botOnline: boolean;
   channelsReady: boolean;
   onAction: (label: string) => void;
 }) {
@@ -1210,9 +1217,11 @@ function FirstRun({
         : "Choose the event name and shape next. Nothing is sent until you start the event.";
   const items = [
     {
-      title: botConfigured ? "Bot connected" : "Connect the bot",
+      title: botConfigured ? (botOnline ? "Bot connected" : "Bot key saved") : "Connect the bot",
       copy: botConfigured
-        ? "The bot key is in secure system storage."
+        ? botOnline
+          ? "The bot key is in secure system storage."
+          : "The bot key is saved. The bot starts when Discord answers."
         : "Add your own Discord bot key. It stays in secure system storage.",
     },
     {

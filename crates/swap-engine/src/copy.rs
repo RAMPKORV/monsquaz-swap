@@ -970,7 +970,7 @@ pub fn fill_in_notice() -> &'static str {
 /// costs: the turn is gone, and unsent work is lost.
 pub fn skip_confirm(turn: TurnName) -> String {
     format!(
-        "Skip {}? You will not get it again. Work you have not sent is lost.",
+        "Skip {}? You will not get it again. Work you have not sent is lost. The track goes on to the next person, or a fill-in.",
         turn.your()
     )
 }

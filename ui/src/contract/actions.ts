@@ -342,7 +342,7 @@ export const pendingPrimaries: readonly { file: string; count: number; reason: s
   },
   {
     file: "views/Planner.tsx",
-    count: 9,
+    count: 10,
     reason: "The planner joins the fill-in flow pilot.",
   },
 ];

@@ -662,6 +662,8 @@ pub struct JoinPhase<'a> {
     pub replaceable: bool,
     /// A fill-in never sends a seed.
     pub may_seed: bool,
+    /// A late seed waits for the host: asking for another is wrong.
+    pub seed_pending: bool,
     /// The judgement clock: the pause start while the event is paused,
     /// otherwise `now`.
     pub now: i64,
@@ -681,6 +683,7 @@ pub fn joined_phase(phase: JoinPhase<'_>) -> String {
         has_seed,
         replaceable,
         may_seed,
+        seed_pending,
         now,
         shift,
     } = phase;
@@ -701,6 +704,9 @@ pub fn joined_phase(phase: JoinPhase<'_>) -> String {
                 format!("{step} is open.")
             } else {
                 match round.deadline_at {
+                    Some(due) if due <= now && seed_pending => {
+                        format!("{step} is open. Your seed waits for the host.")
+                    }
                     Some(due) if due <= now => format!(
                         "{step} is open. The {} passed, so a seed you send now waits for the host.",
                         first_deadline(queue)
@@ -987,7 +993,7 @@ pub const LEFT_RESTORE_NO_BUTTON: &str = "You left this swap. Ask the host to re
 
 /// The answer when a person asks the host to restore them, twice (D-107).
 pub fn restore_asked() -> &'static str {
-    "You asked the host to restore you. You get a message here when the host decides."
+    "You asked the host to restore you. You get a message here if the host restores you."
 }
 
 /// A file size in MB, as the interface says it. The
@@ -1704,6 +1710,7 @@ mod tests {
             has_seed: true,
             replaceable: false,
             may_seed: true,
+            seed_pending: false,
             now: 10,
             shift: 0,
         });
@@ -1717,6 +1724,7 @@ mod tests {
             has_seed: true,
             replaceable: false,
             may_seed: true,
+            seed_pending: false,
             now: 10,
             shift: 0,
         });

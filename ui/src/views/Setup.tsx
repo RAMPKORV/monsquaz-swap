@@ -425,7 +425,9 @@ export function SetupView({
   });
   // D-033/D-126: both queue windows stay editable until the queue starts.
   const queueStarted =
-    draft.mode === "Queue" && (data.event?.stage === "Active" || data.event?.stage === "Paused");
+    draft.mode === "Queue" &&
+    (data.event?.stage === "Active" ||
+      (data.event?.stage === "Paused" && data.event.seedRoundOpen !== true));
 
   // A queue draft that starts with no reminder already means "No reminder".
   // The 6-hour default only applies when a classic draft first enters Queue.
@@ -1661,8 +1663,8 @@ function CreateStartStep({
         <div className="advanced-settings__body">
           {locked ? null : (
             <p className="field-help">
-              Keep the defaults for a normal event. Open this to change the rounds, the pack, the
-              groups, and the timing.
+              Keep the defaults for a normal event. Open this to change the rounds, the groups, the
+              timing, and the file formats.
             </p>
           )}
           <BasicsFields

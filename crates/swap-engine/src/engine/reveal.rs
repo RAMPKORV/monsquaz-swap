@@ -647,7 +647,11 @@ fn reveal_messages(
         let mut line = format!(
             "\n**{}**\nStarted by {}{}{}",
             title,
-            safe_reveal_text(&track.seed_owner_name),
+            if track.seed_owner_name == crate::blocks::HIDDEN_CREDIT_NAME {
+                "a removed participant".to_string()
+            } else {
+                safe_reveal_text(&track.seed_owner_name)
+            },
             editors,
             skip_text,
         );
@@ -758,6 +762,8 @@ fn reveal_dm_content(
     let name = |id: &str, display: &str| {
         if id == user_id {
             "you".to_string()
+        } else if display == crate::blocks::HIDDEN_CREDIT_NAME {
+            "a removed participant".to_string()
         } else {
             safe_reveal_text(display).chars().take(40).collect()
         }

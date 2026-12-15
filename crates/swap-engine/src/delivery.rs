@@ -1842,6 +1842,7 @@ impl DeliveryWorker {
             }
             (name, display, thread)
         };
+        let in_thread = stored.is_some();
         let (thread, created) = match stored {
             Some(thread) => {
                 // D-127: a stored thread may come from an upgrade whose
@@ -1927,15 +1928,27 @@ impl DeliveryWorker {
             _ => false,
         };
         let named = |content: &str| {
-            // The new-thread notice already carries the mention line.
-            let ask = if file_ask && !created {
-                format!("\n{file_line}")
+            // In a thread, a link alone is not enough: the bot is not
+            // mentioned, so it never sees the message.
+            let content = if in_thread {
+                content.replace(
+                    crate::copy::LINK_TIP,
+                    "A file too big to attach? Send the link alone in a message that mentions the bot.",
+                )
             } else {
-                String::new()
+                content.to_string()
             };
+            // The new-thread notice already carries the mention line, and a
+            // caption may have added it already.
+            let ask =
+                if file_ask && !created && !content.contains("Send the file or the link alone") {
+                    format!("\n{file_line}")
+                } else {
+                    String::new()
+                };
             format!(
                 "{notice}{}{ask}",
-                crate::copy::name_event(&event_name, content)
+                crate::copy::name_event(&event_name, &content)
             )
         };
         let nonce = Some(delivery_nonce(&row.id));
@@ -1985,6 +1998,16 @@ impl DeliveryWorker {
                     }
                     _ => leave_button(&row.event_id),
                 };
+                // A file ask in a thread names the mention even on a card
+                // edit; the dedupe in `named` keeps it once.
+                let caption = if in_thread
+                    && !created
+                    && !caption.contains("Send the file or the link alone")
+                {
+                    format!("{caption}\n{file_line}")
+                } else {
+                    caption.clone()
+                };
                 discord
                     .send_file_to_channel(
                         &thread,
@@ -1993,7 +2016,7 @@ impl DeliveryWorker {
                             buttons,
                             filename: filename.clone(),
                             bytes,
-                            caption: named(caption),
+                            caption: named(&caption),
                         },
                     )
                     .await?;

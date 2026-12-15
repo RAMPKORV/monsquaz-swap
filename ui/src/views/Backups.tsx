@@ -150,13 +150,20 @@ function restoreTrack(names: TrackNames, code: string, codes: string[]): string 
 
 /** One line per lost change: the track, the person, and the time. */
 function lossLine(entry: LossEntry, timezone: string, names: TrackNames, codes: string[]): string {
-  const person = entry.participantName ?? entry.participantId;
+  const person = entry.participantName ?? null;
   const parts = [
     // D-113: a track reads as its seed owner, never as its code.
     entry.trackCode ? restoreTrack(names, entry.trackCode, codes) : null,
     // D-124: Hide names covers the person on a lost change too.
-    person ? (names.hidden ? maskNames(names, person) : person) : null,
-    formatStamp(entry.at, timezone),
+    person
+      ? names.hidden
+        ? maskNames(names, person)
+        : person
+      : entry.participantId
+        ? "a person"
+        : null,
+    // An unrecorded change has no time.
+    entry.at > 0 ? formatStamp(entry.at, timezone) : null,
   ].filter(Boolean);
   return parts.join(" · ");
 }

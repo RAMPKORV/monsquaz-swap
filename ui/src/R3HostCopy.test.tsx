@@ -131,7 +131,9 @@ describe("#1 reopen Round 1 from schedule review", () => {
     fireEvent.click(reopen);
     const dialog = await screen.findByRole("dialog", { name: "Reopen Round 1?" });
     expect(within(dialog).getByText(/draft schedule is set aside/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/People who left need to join again/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/People who left need you to restore them/),
+    ).toBeInTheDocument();
     // Nothing changes until the host confirms.
     expect(vi.mocked(reopenSeedRound)).not.toHaveBeenCalled();
     vi.mocked(reopenSeedRound).mockResolvedValueOnce({

@@ -196,6 +196,11 @@ pub(super) fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, S
     let bound =
         swap_engine::round_length_bound(db, &event.id).map_err(|error| error.to_string())?;
     let mut editable = editable_keys(lock);
+    // A paused signup is still joining: the queue never started.
+    let paused_signup = event.state == EventState::Paused
+        && RoundRepo::get(db.conn(), &event.id, 1)
+            .map_err(|error| error.to_string())?
+            .is_some_and(|round| round.status == RoundStatus::Open);
     // MSW-114: the length changes from the next unopened round. When no round
     // is left, the control is read-only and names the reason.
     let mut round_length_locked_reason = None;
@@ -207,8 +212,12 @@ pub(super) fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, S
         // Both are editable in the schedule review, and neither is after the
         // start (R7 host M4).
         editable.retain(|key| key != "round_length" && key != "claim_window");
-        round_length_locked_reason =
-            Some("The queue has started, so the claim and edit windows stay.".to_string());
+        round_length_locked_reason = Some(if paused_signup {
+            "The event is paused, so the claim and edit windows stay. Resume to change them."
+                .to_string()
+        } else {
+            "The queue has started, so the claim and edit windows stay.".to_string()
+        });
     }
     // The final round length locks when the final round opens, not only at
     // the reveal.
@@ -238,7 +247,11 @@ pub(super) fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, S
         draft: draft_from(&event, &settings),
         warnings: Vec::new(),
         locked: lock != SettingsLock::Open,
-        locked_when: lock.when(settings.mode).map(str::to_string),
+        locked_when: if paused_signup {
+            Some("The event is paused. Resume to change the settings.".to_string())
+        } else {
+            lock.when(settings.mode).map(str::to_string)
+        },
         editable,
         notice: None,
         min_exchange_rounds: min_exchange_rounds(db, &event)?,

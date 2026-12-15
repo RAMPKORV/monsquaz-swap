@@ -167,6 +167,7 @@ export function PlannerView({
   const [confirmGapsLock, setConfirmGapsLock] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [confirmRebuild, setConfirmRebuild] = useState(false);
+  const [confirmRepair, setConfirmRepair] = useState(false);
   const [editCell, setEditCell] = useState<{
     round: number;
     trackCode: string;
@@ -588,8 +589,8 @@ export function PlannerView({
               ? "A lower claim cap or a turn no one can take can leave an empty spot."
               : "A claim cap is lower than the round count. Each person gets the earliest rounds up to the cap."}{" "}
             {data.status === "Draft"
-              ? `Fill ${holeCount === 1 ? "the empty spot" : "the empty spots"} with a manual edit.`
-              : `Fill ${holeCount === 1 ? "the empty spot" : "the empty spots"} by appointing a fill-in.`}
+              ? "Lock with empty spots, or replace the draft."
+              : `Fill ${holeCount === 1 ? "the empty spot" : "the empty spots"} in the open round by appointing a fill-in.`}
           </div>
         </div>
       ) : null}
@@ -623,7 +624,7 @@ export function PlannerView({
             {data.warnings.some(
               (warning) => warning.id === "group-size-small" || warning.id === "group-size-unequal",
             ) ? (
-              <Button variant="secondary" icon="users" onClick={onRepairGroups}>
+              <Button variant="secondary" icon="users" onClick={() => setConfirmRepair(true)}>
                 Repair groups…
               </Button>
             ) : null}
@@ -929,22 +930,6 @@ export function PlannerView({
                                     >
                                       Empty spot
                                     </button>
-                                  ) : canEdit ? (
-                                    <button
-                                      type="button"
-                                      className="matrix-edit matrix-gap--action"
-                                      aria-haspopup="dialog"
-                                      {...cellProps(trackIndex, roundIndex)}
-                                      aria-label={`Edit ${roundLabel(cell.round + 2)} ${track.name(cell.trackCode)}, empty spot with no person`}
-                                      onClick={() =>
-                                        setEditCell({
-                                          round: cell.round,
-                                          trackCode: cell.trackCode,
-                                        })
-                                      }
-                                    >
-                                      <span className="matrix-gap">Empty spot</span>
-                                    </button>
                                   ) : (
                                     <span className="matrix-gap" aria-label="Empty spot: no person">
                                       Empty spot
@@ -1130,7 +1115,7 @@ export function PlannerView({
         <PlanWarnings
           warnings={visibleWarnings}
           canEdit={canEdit}
-          onRepairGroups={onRepairGroups}
+          onRepairGroups={() => setConfirmRepair(true)}
         />
       ) : null}
 
@@ -1306,6 +1291,35 @@ export function PlannerView({
           <p>
             The current draft is discarded. The new draft uses the same people and rules with a new
             seed, so the matrix can change. Review it before you lock.
+          </p>
+        </Dialog>
+      ) : null}
+
+      {confirmRepair ? (
+        <Dialog
+          title="Repair the groups?"
+          onClose={() => setConfirmRepair(false)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirmRepair(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                icon="users"
+                onClick={() => {
+                  setConfirmRepair(false);
+                  onRepairGroups();
+                }}
+              >
+                Repair groups
+              </Button>
+            </>
+          }
+        >
+          <p>
+            The draft is regenerated with the same people and rules, and the matrix can change.
+            Review it before you lock.
           </p>
         </Dialog>
       ) : null}

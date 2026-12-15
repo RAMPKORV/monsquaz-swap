@@ -1377,14 +1377,16 @@ describe("App", () => {
     const tabbable = buttons.filter((button) => button.tabIndex === 0);
     expect(tabbable).toHaveLength(1);
     expect(tabbable[0]).toBe(buttons[0]);
-    // Track 1 has a gap in R06 (round index 4): arrows reach it.
+    // Arrows move between the interactive cells. A gap is not one: it has no
+    // assignment row to edit.
     let current = buttons[0]!;
     current.focus();
     for (let step = 0; step < 4; step += 1) {
       fireEvent.keyDown(current, { key: "ArrowRight" });
       current = document.activeElement as HTMLElement;
     }
-    expect(current).toHaveAccessibleName(/Edit R06 .*empty spot/);
+    expect(current).toHaveAttribute("data-matrix-cell");
+    expect(current).not.toHaveAccessibleName(/empty spot/);
     // The focused cell becomes the one tab stop.
     expect(current.tabIndex).toBe(0);
     expect(buttons[0]!.tabIndex).toBe(-1);
@@ -3589,7 +3591,7 @@ describe("classic seed round", () => {
       screen.queryByRole("button", { name: /Upload the starter pack/ }),
     ).not.toBeInTheDocument();
     expect(document.querySelector(".seed-round-card .card__subtitle")).toHaveTextContent(
-      /Each person makes one track, their seed\. Round 1/,
+      /Each person makes one track as their seed\. Round 1/,
     );
     const open = screen.getByRole("button", { name: "Open Round 1" });
     expect(open).toBeEnabled();
@@ -3622,7 +3624,7 @@ describe("flexible participation", () => {
     render(<App />);
     expect(await screen.findByText("15 assignments are empty.")).toBeInTheDocument();
     expect(screen.getByText(/A lower claim cap or a turn no one can take/)).toBeInTheDocument();
-    expect(screen.getByText(/Fill the empty spots with a/)).toBeInTheDocument();
+    expect(screen.getByText(/Lock with empty spots, or replace the draft\./)).toBeInTheDocument();
   });
 });
 
@@ -3675,7 +3677,7 @@ it("appoints the top eligible person in one click", async () => {
   });
   fireEvent.click(await within(dialog).findByRole("button", { name: "Offer to Tove" }));
   expect(
-    await screen.findByText("Someone will take the empty track. The offer is queued."),
+    await screen.findByText("The offer is queued. The track waits until the person claims it."),
   ).toBeInTheDocument();
   await waitFor(() =>
     expect(screen.queryByRole("dialog", { name: "Assign a fill-in" })).not.toBeInTheDocument(),
@@ -3908,14 +3910,12 @@ it("names a gap cell in the accessible name", async () => {
   ).toBeInTheDocument();
 });
 
-it("opens a manual edit from a draft gap cell", async () => {
+it("does not open an edit from a draft gap cell", async () => {
   setUrl("?demo=1&state=flexible&view=plan");
   render(<App />);
-  const gaps = await screen.findAllByLabelText(/empty spot with no person/);
+  const gaps = await screen.findAllByText("Empty spot");
   fireEvent.click(gaps[0]!);
-  expect(
-    await screen.findByRole("dialog", { name: /Change who edits in Round \d+/ }),
-  ).toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: /Change who edits in Round \d+/ })).toBeNull();
 });
 
 describe("lifecycleState", () => {

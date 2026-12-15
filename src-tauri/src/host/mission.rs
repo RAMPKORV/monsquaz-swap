@@ -1056,7 +1056,7 @@ pub(super) fn mission_control_with_health(
         },
         EventFactDto {
             label: "Tracks".to_string(),
-            value: format!("{} anonymous tracks", event_summary.tracks),
+            value: format!("{} tracks", event_summary.tracks),
         },
         EventFactDto {
             label: "Round length".to_string(),

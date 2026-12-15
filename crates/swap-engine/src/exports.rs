@@ -1176,7 +1176,12 @@ fn keepsake_markdown(
                         .clone()
                         .unwrap_or_else(|| "Untitled".to_string());
                     text.push_str(&format!("### {label} — {title}\n\n"));
-                    text.push_str(&format!("Started by {}.", credit.seed_owner));
+                    let started_by = if credit.seed_owner == crate::blocks::HIDDEN_CREDIT_NAME {
+                        "a removed participant".to_string()
+                    } else {
+                        credit.seed_owner.clone()
+                    };
+                    text.push_str(&format!("Started by {started_by}."));
                     if credit.editors.is_empty() {
                         text.push('\n');
                     } else {

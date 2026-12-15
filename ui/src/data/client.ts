@@ -1902,12 +1902,12 @@ export async function purgeBackups(confirmation: string): Promise<BackupStatus> 
 }
 
 /** Reload the owner's copy when this computer is the older one (MSW-271). */
-export async function reloadFromOwner(): Promise<BackupStatus> {
+export async function reloadFromOwner(): Promise<RestoreDone> {
   if (isDemoMode()) {
     await pause(200);
-    return demoBackupStatus("default");
+    return { events: [], keptPrevious: false, checkPending: false };
   }
-  return invoke<BackupStatus>("host_reload_from_owner");
+  return invoke<RestoreDone>("host_reload_from_owner");
 }
 
 export async function takeOverWriter(confirmation: string): Promise<BackupStatus> {

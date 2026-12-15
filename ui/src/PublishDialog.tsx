@@ -92,6 +92,7 @@ export function PublishDialog({
   const [draft, setDraft] = useState("");
   const [albumLinkDraft, setAlbumLinkDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLUListElement | null>(null);
   // The album is the one source: a saved title arrives in the new album.
@@ -142,6 +143,7 @@ export function PublishDialog({
       return;
     }
     setSaving(true);
+    setProblem(null);
     try {
       await onSetTitle(trackCode, title);
       setEditing(null);
@@ -151,8 +153,9 @@ export function PublishDialog({
         const next = listRef.current?.querySelector<HTMLButtonElement>("button");
         (next ?? document.getElementById("publish-confirm"))?.focus();
       });
-    } catch {
-      // The app reports the error; the field stays for another try.
+    } catch (error) {
+      // The toast sits behind the dialog, so the dialog says it.
+      setProblem(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);
     }
@@ -170,11 +173,12 @@ export function PublishDialog({
       return;
     }
     setBusy(true);
+    setProblem(null);
     try {
       await onPublish(albumLink || undefined);
       onClose();
-    } catch {
-      // The app reports the error; the dialog stays for another try.
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(false);
     }
@@ -210,6 +214,11 @@ export function PublishDialog({
         The bot publishes every title, name, credit, and comment in the reveal channel. This ends
         anonymity and cannot be undone.
       </p>
+      {problem ? (
+        <p className="dialog__error" role="alert">
+          {problem}
+        </p>
+      ) : null}
       {/* The reason the confirm is off sits beside it, before the preview. */}
       {pendingLateSeeds > 0 ? (
         <p className="dialog__meta">{lateSeedWait(pendingLateSeeds)}</p>
@@ -340,7 +349,9 @@ export function PublishDialog({
                         find it, unless names are hidden (D-113). */}
                     <span>
                       Track {track.position}
-                      {maskPosts ? "" : ` · ${trackOf(track.seedOwnerName)}`}
+                      {maskPosts || track.seedOwnerName === "Removed participant"
+                        ? ""
+                        : ` · ${trackOf(track.seedOwnerName)}`}
                     </span>
                     <Button
                       variant="quiet"

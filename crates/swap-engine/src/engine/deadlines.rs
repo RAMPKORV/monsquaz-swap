@@ -158,7 +158,14 @@ pub fn request_extension(
         let new_due = base + hours * 3_600;
         let paused = EventRepo::get(&transaction, event_id)?
             .is_some_and(|event| event.state == EventState::Paused);
-        if !AssignmentRepo::extend(&transaction, &assignment.id, new_due, now)? {
+        // Record what was granted: a later round move preserves it.
+        if !AssignmentRepo::set_due(
+            &transaction,
+            &assignment.id,
+            new_due,
+            assignment.extension_secs + hours * 3_600,
+            now,
+        )? {
             return Err(EngineError::NoActiveAssignment);
         }
         // R3 M2: the new deadline gets its own reminders and, with auto-skip
@@ -406,7 +413,14 @@ pub fn decide_extension_as(
         let hours = decision.requested_hours.unwrap_or(6);
         let clock = deadline_clock(&transaction, &decision.event_id, now)?;
         let new_due = due_at.max(clock) + hours * 3_600;
-        if !AssignmentRepo::extend(&transaction, &assignment_id, new_due, now)? {
+        // Record what was granted: a later round move preserves it.
+        if !AssignmentRepo::set_due(
+            &transaction,
+            &assignment_id,
+            new_due,
+            assignment.extension_secs + hours * 3_600,
+            now,
+        )? {
             return Err(EngineError::NoActiveAssignment);
         }
         // R3 M2: as the host card path does, so the holder hears about the

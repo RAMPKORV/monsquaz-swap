@@ -1302,7 +1302,9 @@ export function RevealView({
               ? queueStopped
                 ? "the queue is stopped, so the track stays out."
                 : "it goes back to the queue."
-              : "it moves on unchanged or to a fill-in."}{" "}
+              : event?.fillInFlow === "host_appoints"
+                ? "it becomes an empty spot until you choose a fill-in, or pass the track on unchanged."
+                : "it moves on unchanged or to someone who will take it."}{" "}
             This cannot be undone.
           </p>
         </Dialog>
@@ -1377,6 +1379,8 @@ export function RevealView({
           albumBytes={data.albumBytes ?? null}
           uploadLimit={data.uploadLimit ?? null}
           mode={mode ?? "Classic"}
+          channelWarning={channelWarning}
+          channelMissing={noRevealChannel}
           onSetTitle={onSetTitle}
           onPublish={publish}
           onClose={() => setConfirmPublish(false)}

@@ -204,7 +204,9 @@ export function PeopleView({
     data.event?.mode === "Queue" ? "none" : awayOffered(data.event) ? "available" : "closed";
   const canChangeClaimCap =
     Boolean(onSetClaimCap) &&
-    ["Setup", "Join phase", "Schedule review"].includes(data.event?.stage ?? "");
+    (["Setup", "Join phase", "Schedule review"].includes(data.event?.stage ?? "") ||
+      // A paused signup still takes a host cap change.
+      (data.event?.stage === "Paused" && data.event.seedRoundOpen === true));
   const [unlinkFor, setUnlinkFor] = useState<PersonRow | null>(null);
   const [claimFor, setClaimFor] = useState<PersonRow | null>(() =>
     new URLSearchParams(window.location.search).get("dialog") === "claim"
@@ -1281,7 +1283,7 @@ export function PeopleView({
                           </StatusChip>
                         ) : null}
                         <div className="field-help">
-                          {row.status === "Removed" || row.blocked
+                          {row.status === "Removed" || row.status === "Left" || row.blocked
                             ? "Their last file stays until the track moves."
                             : "Submitted. You can replace the file until the track moves."}
                         </div>

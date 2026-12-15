@@ -1619,6 +1619,10 @@ function SeedRoundCard({
     Number.isFinite(seedDeadlineAt) &&
     seedDeadlineAt > nowSecs() + 60 &&
     seedDeadlineAt <= nowSecs() + 365 * 86_400;
+  // Extending never shortens the deadline, and a DMs-everyone notice for an
+  // unchanged time is noise.
+  const extendMovesDeadline =
+    seedDeadlineValid && (event.seedDeadlineAt === null || seedDeadlineAt > event.seedDeadlineAt);
   const shownDeadlineError =
     deadlineError ??
     (deadlineTouched && !seedDeadlineValid
@@ -1693,6 +1697,10 @@ function SeedRoundCard({
     }
     if (!seedDeadlineValid) {
       setDeadlineError(`Choose a ${deadlineName} from now up to 1 year ahead.`);
+      return;
+    }
+    if (!extendMovesDeadline) {
+      setDeadlineError(`Choose a ${deadlineName} later than the current one.`);
       return;
     }
     setDeadlineError(null);
@@ -1779,13 +1787,15 @@ function SeedRoundCard({
               {queueMode
                 ? "Reopen joining to take more first tracks before the queue starts."
                 : "Reopen Round 1 to take more first tracks before the schedule starts. Reopening sets the draft schedule aside."}{" "}
-              People who left need to join again.
+              People who left need you to restore them.
             </p>
           ) : (
             <p className="card__subtitle">
               {/* R1 #5: the first use of a term links its definition. */}
-              {queueMode ? "Each person sends one first track" : "Each person makes one track"},
-              their <Term term="seed">seed</Term>
+              {queueMode
+                ? "Each person sends one first track"
+                : "Each person makes one track as their"}{" "}
+              <Term term="seed">seed</Term>
               {make}.{" "}
               {queueMode
                 ? "After you close joining, you start the queue."
@@ -1950,7 +1960,7 @@ function SeedRoundCard({
                   variant="primary"
                   actionId="extend-seed-deadline"
                   onClick={extend}
-                  disabled={busy || !seedDeadlineValid}
+                  disabled={busy || !extendMovesDeadline}
                 >
                   Save deadline
                 </Button>
@@ -2054,8 +2064,8 @@ function SeedRoundCard({
         >
           <p>
             The draft schedule is set aside, and your manual changes go with it. Round 1 takes first
-            tracks again until {formatStamp(seedDeadlineAt, zone)}. People who left need to join
-            again.
+            tracks again until {formatStamp(seedDeadlineAt, zone)}. People who left need you to
+            restore them.
           </p>
         </Dialog>
       ) : null}
@@ -2093,7 +2103,7 @@ function SeedRoundCard({
             {queueMode
               ? "You can reopen joining before the queue starts."
               : "You can reopen Round 1 before the schedule starts."}{" "}
-            People who left need to join again.
+            People who left need you to restore them.
           </p>
         </Dialog>
       ) : null}

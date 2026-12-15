@@ -939,21 +939,6 @@ impl AssignmentRepo {
         Ok(changed > 0)
     }
 
-    pub fn extend(
-        conn: &Connection,
-        id: &str,
-        due_at: i64,
-        updated_at: i64,
-    ) -> Result<bool, DbError> {
-        let changed = conn.execute(
-            "UPDATE assignments
-             SET status = 'claimed', due_at = ?1, updated_at = ?2
-             WHERE id = ?3 AND status IN ('claimed', 'overdue')",
-            params![due_at, updated_at, id],
-        )?;
-        Ok(changed > 0)
-    }
-
     pub fn set_due(
         conn: &Connection,
         id: &str,

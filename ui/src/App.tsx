@@ -491,8 +491,9 @@ export default function App() {
     }
     setReloadBusy(true);
     try {
-      const status = await reloadFromOwner();
-      setBotLock(status.writer);
+      await reloadFromOwner();
+      // The reload command returns the restore result, not the lock: read it.
+      setBotLock((await loadBackupStatus()).writer);
       setToast(
         "Reloaded from the other computer's copy. This computer stays read-only until it takes over.",
       );
@@ -1313,11 +1314,14 @@ export default function App() {
     try {
       setPeople(await setClaimCap(userId, claimCap));
       // R3 #11: rounds mode says "tracks to edit", not the queue's cap.
-      setToast(
-        mission?.event?.mode === "Queue"
-          ? `Claim cap set to ${claimCap}. The next batch uses it.`
-          : `Tracks to edit set to ${claimCap}. Generate the schedule again.`,
-      );
+      if (mission?.event?.mode === "Queue") {
+        setToast(`Claim cap set to ${claimCap}. The next batch uses it.`);
+      } else {
+        setToast(`Tracks to edit set to ${claimCap}. Generate the schedule again.`, {
+          label: "Go to Schedule",
+          onClick: () => setView("plan"),
+        });
+      }
     } catch (error) {
       const words = capWords(mission?.event?.mode);
       const detail =
@@ -1339,7 +1343,7 @@ export default function App() {
     try {
       if (leave) {
         setPeople(await markParticipantLeft(userId));
-        setToast("The person left the event. Their track now needs the next step.");
+        setToast("The person left the event.");
       } else {
         setPeople(await restoreParticipant(userId));
         setToast("The bot asks the participant to confirm the return.");
@@ -1403,7 +1407,7 @@ export default function App() {
   ) {
     try {
       await assignFillIn(trackCode, roundNo, participantId, dueAt);
-      setToast("Someone will take the empty track. The offer is queued.");
+      setToast("The offer is queued. The track waits until the person claims it.");
       void refreshMission();
       void refreshPlan();
     } catch (error) {
@@ -1770,7 +1774,7 @@ export default function App() {
     // D-116: classic names the round; queue mode names the signup.
     const step = mission?.event?.mode === "Queue" ? "joining" : "Round 1";
     try {
-      await openSeedRound(deadlineAt, channelId);
+      await openSeedRound(deadlineAt, channelId ?? settings?.announcementChannelId ?? null);
       setToast(
         // D-117: the pack is optional; only an uploaded pack is delivered.
         !mission?.event?.packId

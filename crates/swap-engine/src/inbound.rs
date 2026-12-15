@@ -2036,6 +2036,12 @@ impl InboundService {
                         let clock = self.judgement_clock(db.conn(), &open.id)?;
                         (clock, self.now() - clock)
                     };
+                    let seed_pending = {
+                        let db = self.lock();
+                        swap_db::LateSeedRepo::pending_for_user(db.conn(), user_id)
+                            .map_err(|error| error.to_string())?
+                            .is_some()
+                    };
                     let mut content = crate::copy::joined_phase(crate::copy::JoinPhase {
                         state: open.state,
                         open_round: open_round.as_ref(),
@@ -2044,6 +2050,7 @@ impl InboundService {
                         has_seed: owned.is_some(),
                         replaceable: participant.membership == swap_core::Membership::Seeded,
                         may_seed: !fill_in,
+                        seed_pending,
                         now: clock,
                         shift,
                     });
@@ -2140,6 +2147,12 @@ impl InboundService {
                 let fill_in = participant
                     .as_ref()
                     .is_some_and(|person| person.role == swap_core::Role::FillIn);
+                let seed_pending = {
+                    let db = self.lock();
+                    swap_db::LateSeedRepo::pending_for_user(db.conn(), user_id)
+                        .map_err(|error| error.to_string())?
+                        .is_some()
+                };
                 let mut content = crate::copy::joined_phase(crate::copy::JoinPhase {
                     state: event.state,
                     open_round: open_round.as_ref(),
@@ -2154,6 +2167,7 @@ impl InboundService {
                     has_seed: owned,
                     replaceable: membership == swap_core::Membership::Seeded,
                     may_seed: !fill_in,
+                    seed_pending,
                     now: clock,
                     shift,
                 });
@@ -2880,7 +2894,9 @@ impl InboundService {
                         .unwrap_or(false);
                 (queue, final_editor)
             };
-            let content = if queue && final_editor {
+            let content = if self.titles_closed(custom_id.event_id()) {
+                "Titles are closed for this event now."
+            } else if queue && final_editor {
                 crate::copy::QUEUE_TITLE_NOT_YET
             } else {
                 let earlier = {
@@ -3533,6 +3549,20 @@ impl InboundService {
         Ok(())
     }
 
+    /// True after the reveal: a title can no longer change.
+    fn titles_closed(&self, event_id: &str) -> bool {
+        let db = self.lock();
+        EventRepo::get(db.conn(), event_id)
+            .ok()
+            .flatten()
+            .is_some_and(|event| {
+                matches!(
+                    event.state,
+                    swap_core::EventState::Reveal | swap_core::EventState::Archived
+                )
+            })
+    }
+
     /// The extensions that one turn still allows.
     fn extensions_left(&self, assignment_id: &str) -> Result<i64, String> {
         let db = self.lock();
@@ -3624,7 +3654,10 @@ impl InboundService {
                             .map(|(_, holds_final)| holds_final)
                             .unwrap_or(false)
                 };
-                if queue_waiting {
+                if self.titles_closed(event_id) {
+                    self.notify(user_id, "Titles are closed for this event now.")
+                        .await;
+                } else if queue_waiting {
                     self.notify(user_id, crate::copy::QUEUE_TITLE_NOT_YET).await;
                 } else {
                     self.notify(user_id, "No track is yours to name.").await;
@@ -3852,22 +3885,31 @@ impl InboundService {
         };
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).unwrap_or_default();
-        let limit = {
+        let (limit, fill_in) = {
             let db = self.lock();
-            let stored = ParticipantRepo::get(db.conn(), &event.id, user_id)
-                .map_err(|error| error.to_string())?
-                .map(|participant| participant.max_handoffs)
+            let participant = ParticipantRepo::get(db.conn(), &event.id, user_id)
+                .map_err(|error| error.to_string())?;
+            let stored = participant
+                .as_ref()
+                .map(|person| person.max_handoffs)
                 .unwrap_or_else(|| crate::preferences::maximum_tracks(&settings));
+            let fill_in = participant
+                .as_ref()
+                .is_some_and(|person| person.role == swap_core::Role::FillIn);
             // The queue cap follows the tracks that arrived, so read the same
-            // number the queue gates on, not the join-time estimate.
-            if settings.mode == crate::settings::Mode::Queue {
+            // number the queue gates on, not the join-time estimate. A fill-in
+            // is outside the plan and keeps the cap the host gave.
+            let limit = if settings.mode == crate::settings::Mode::Queue {
                 let tracks = TrackRepo::list_for_event(db.conn(), &event.id)
                     .map_err(|error| error.to_string())?
                     .len();
                 crate::preferences::queue_claim_cap(&settings, tracks).unwrap_or(stored)
+            } else if fill_in {
+                stored
             } else {
                 stored.min(crate::preferences::maximum_tracks(&settings))
-            }
+            };
+            (limit, fill_in)
         };
         // The seed phase has no plan. The one screen a person can ask must
         // still say whether their seed is in and when it is due (MSW-299).
@@ -3887,13 +3929,6 @@ impl InboundService {
                 .is_some_and(|round| round.status == RoundStatus::Open)
         };
         let has_seed = owned.is_some();
-        let fill_in = {
-            let db = self.lock();
-            ParticipantRepo::get(db.conn(), &event.id, user_id)
-                .ok()
-                .flatten()
-                .is_some_and(|person| person.role == swap_core::Role::FillIn)
-        };
         // D-126: the status judges and shows every deadline on the paused
         // clock, so a paused event never reads as past due.
         let clock = {
@@ -3925,6 +3960,15 @@ impl InboundService {
                 // A fill-in has no seed to send: the host brings the work.
                 None if fill_in => {
                     "The host sends you a track when one needs an editor. ".to_string()
+                }
+                None if {
+                    let db = self.lock();
+                    swap_db::LateSeedRepo::pending_for_user(db.conn(), user_id)
+                        .unwrap_or(None)
+                        .is_some()
+                } =>
+                {
+                    "Your seed waits for the host. ".to_string()
                 }
                 None => {
                     let deadline = {
@@ -6430,7 +6474,7 @@ fn status_text(
                     ),
                 },
                 _ => content.push_str(
-                    " No track is yours now. The next offer, if the plan gives you one, arrives here.",
+                    " No track is yours now. The next offer arrives here if there is one.",
                 ),
             }
         }

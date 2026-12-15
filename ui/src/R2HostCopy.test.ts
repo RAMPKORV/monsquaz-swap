@@ -95,7 +95,7 @@ describe("the R2 host review copy", () => {
 
   it("the close-joining dialog says who must join again (S15)", () => {
     const mission = files.find((file) => file.path.endsWith("MissionControl.tsx"))!.text;
-    expect(mission).toMatch(/People who left need to join again\./);
+    expect(mission).toMatch(/People who left need you to restore them\./);
   });
 
   it("setup and privacy copy say that a link shows the host IP (D-121)", () => {

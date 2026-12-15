@@ -443,7 +443,7 @@ fn pack_steps(filename: &str, extensions: &[String], send: &str) -> String {
     let name_rule = crate::copy::NAME_RULE;
     let zip = pack_extension(filename) == "zip";
     let open = if zip {
-        "Unzip it, then open the module in OpenMPT."
+        "Unzip it. If it has a module, open that in OpenMPT; if it has samples, start a new track and load them."
     } else {
         "Open the file in OpenMPT and use it as your start."
     };
@@ -1228,7 +1228,9 @@ mod pack_caption_tests {
         );
         assert!(text.contains("OpenMPT (free, openmpt.org)."), "{text}");
         assert!(
-            text.contains("1. Unzip it, then open the module in OpenMPT."),
+            text.contains(
+                "1. Unzip it. If it has a module, open that in OpenMPT; if it has samples, start a new track and load them."
+            ),
             "{text}"
         );
         assert!(

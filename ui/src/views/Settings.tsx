@@ -11,7 +11,9 @@ import { backupNow, describeHostError, isDemoMode, saveBotSetup } from "../data/
 
 /** Every IANA zone the platform knows, with the saved zone first if missing. */
 export function timezoneOptions(current: string): string[] {
-  const zones = Intl.supportedValuesOf?.("timeZone") ?? ["UTC"];
+  const known = Intl.supportedValuesOf?.("timeZone") ?? [];
+  // V8's list has no UTC entry, so add it back: it is a real choice.
+  const zones = known.includes("UTC") ? known : ["UTC", ...known];
   return zones.includes(current) ? zones : [current, ...zones];
 }
 

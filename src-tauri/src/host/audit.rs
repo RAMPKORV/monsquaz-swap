@@ -230,12 +230,20 @@ pub(super) fn audit_entries(
         .ok()
         .flatten()
         .map(|pack| pack.id);
-    // A queue event has batches, not rounds: its detail rows drop the round.
-    let queue_event = EventRepo::get(db.conn(), event_id)
+    // The event's own zone is what the page names. The setting is the
+    // fallback for an event that has none.
+    let event_settings = EventRepo::get(db.conn(), event_id)
         .ok()
         .flatten()
-        .and_then(|event| serde_json::from_str::<EventSettings>(&event.settings_json).ok())
+        .and_then(|event| serde_json::from_str::<EventSettings>(&event.settings_json).ok());
+    // A queue event has batches, not rounds: its detail rows drop the round.
+    let queue_event = event_settings
+        .as_ref()
         .is_some_and(|settings| settings.mode == Mode::Queue);
+    let zone = event_settings
+        .as_ref()
+        .and_then(|settings| settings.host_timezone.clone())
+        .unwrap_or_else(|| settings.timezone.clone());
     // D-113: a track reads as its seed owner ("Mira's track"), never as a code.
     let owners = super::track_owners(db, event_id);
     // A deadline row names its assignment: the seed owner, the holder, and the
@@ -322,7 +330,7 @@ pub(super) fn audit_entries(
                     }
                 })
                 .unwrap_or_else(|| readable_subject(&shown(&subject), &names, pack_id.as_deref()));
-            let mut details = audit_details(&detail, &settings.timezone, &names, queue_event);
+            let mut details = audit_details(&detail, &zone, &names, queue_event);
             if let Some(code) = track_code
                 && !details.iter().any(|field| field.value == code)
             {
@@ -333,7 +341,7 @@ pub(super) fn audit_entries(
             }
             let actor = audit_actor(&entry.actor, &names);
             let reason = round_1_reason(&audit_reason(&entry.detail_json), queue_event);
-            let changes = audit_changes(&detail, &settings.timezone, &names);
+            let changes = audit_changes(&detail, &zone, &names);
             // The names this entry shows, so Hide names can mask each one.
             let people = names
                 .values()
@@ -354,7 +362,7 @@ pub(super) fn audit_entries(
                 .collect();
             AuditEntryDto {
                 id: format!("audit-{}", entry.id),
-                at: format_local_time(entry.at, &settings.timezone),
+                at: format_local_time(entry.at, &zone),
                 at_seconds: entry.at,
                 actor,
                 action: audit_action_label(&entry.action, queue_event),

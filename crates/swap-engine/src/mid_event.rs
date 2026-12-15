@@ -377,10 +377,15 @@ pub fn welcome_fill_in(
     let queue = settings.mode == crate::settings::Mode::Queue;
     let tracks = swap_db::TrackRepo::list_for_event(conn, event_id)?.len();
     // D-125: the welcome names the real queue cap, never the rounds bound.
+    // A fill-in is outside the plan, so the host's cap is the one that holds.
     let maximum = if queue {
         crate::preferences::queue_claim_cap(&settings, tracks)
     } else {
-        Some(crate::preferences::maximum_tracks(&settings))
+        Some(
+            swap_db::ParticipantRepo::get(conn, event_id, user_id)?
+                .map(|person| person.max_handoffs)
+                .unwrap_or_else(|| crate::preferences::maximum_tracks(&settings)),
+        )
     };
     let queue_phase = queue
         .then(|| crate::engine::queue_phase_in(conn, event_id, event.state, now))
@@ -839,7 +844,7 @@ mod tests {
         let text = &dms[0];
         assert!(text.starts_with("Welcome Swap: "), "{text}");
         assert!(
-            text.contains("You will edit up to 4 tracks. The host sets this number."),
+            text.contains("You will edit up to 20 tracks. The host sets this number."),
             "{text}"
         );
         assert!(text.contains("You are a fill-in."), "{text}");

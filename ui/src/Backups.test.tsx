@@ -537,7 +537,7 @@ describe("BackupCard", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
 
     const consequence = await within(dialog).findByText(
-      /replaces the event data for Night Shift Vol\. 2 \(Active\)/i,
+      /replaces the event data on this computer/i,
     );
     expect(consequence).toHaveAttribute("id", "restore-consequence");
     expect(consequence).toHaveTextContent(

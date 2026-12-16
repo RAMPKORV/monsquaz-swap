@@ -365,6 +365,8 @@ export type EventFact = {
 export type AuditEntry = {
   id: string;
   at: string;
+  /** The full time for the detail view and the CSV. */
+  atFull?: string;
   atSeconds: number;
   actor: string;
   action: string;

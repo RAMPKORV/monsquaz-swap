@@ -388,6 +388,18 @@ fn format_local_time(seconds: i64, timezone: &str) -> String {
         .format("%-d %b, %H:%M")
         .to_string()
 }
+
+/// The full form for a detail view or a CSV: the year and the zone.
+fn format_full_local_time(seconds: i64, timezone: &str) -> String {
+    let zone: Tz = timezone.parse().unwrap_or(chrono_tz::UTC);
+    let Some(instant) = DateTime::<Utc>::from_timestamp(seconds, 0) else {
+        return String::new();
+    };
+    instant
+        .with_timezone(&zone)
+        .format("%Y-%m-%d %H:%M %Z")
+        .to_string()
+}
 #[cfg(test)]
 mod tests {
     use super::*;

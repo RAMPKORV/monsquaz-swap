@@ -552,7 +552,7 @@ export function exportAuditCsv(entries: AuditEntry[]): void {
   const header = ["time", "actor", "action", "subject", "reason", "code"];
   const rows = entries.map((entry) =>
     [
-      entry.at,
+      entry.atFull ?? entry.at,
       entry.actor,
       entry.action,
       roundWords(entry.subject),

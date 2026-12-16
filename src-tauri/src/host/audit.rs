@@ -8,8 +8,8 @@ use swap_engine::{EventSettings, Mode};
 use tauri::AppHandle;
 
 use super::{
-    AuditChangeDto, AuditEntryDto, AuditFieldDto, SettingsDto, current_event, format_local_time,
-    open_db_read, read_settings,
+    AuditChangeDto, AuditEntryDto, AuditFieldDto, SettingsDto, current_event,
+    format_full_local_time, format_local_time, open_db_read, read_settings,
 };
 
 /// The audit action as the host reads it. The stored action keeps its old
@@ -363,6 +363,7 @@ pub(super) fn audit_entries(
             AuditEntryDto {
                 id: format!("audit-{}", entry.id),
                 at: format_local_time(entry.at, &zone),
+                at_full: format_full_local_time(entry.at, &zone),
                 at_seconds: entry.at,
                 actor,
                 action: audit_action_label(&entry.action, queue_event),

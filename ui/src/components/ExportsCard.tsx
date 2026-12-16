@@ -143,7 +143,8 @@ export function ExportsCard() {
         </div>
       </div>
       <p className="field-help">
-        The keepsakes are host files. They stay on this computer until you send them.
+        The keepsakes are host files. They stay on this computer until you send them. The ZIP holds
+        one folder per person. Send each person only their own folder.
       </p>
       {note ? (
         <p className="field-help" role="status">

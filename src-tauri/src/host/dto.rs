@@ -577,6 +577,8 @@ pub(super) struct EventFactDto {
 pub struct AuditEntryDto {
     pub(super) id: String,
     pub(super) at: String,
+    /// The full form for the detail view and the CSV.
+    pub(super) at_full: String,
     pub(super) at_seconds: i64,
     pub(super) actor: String,
     pub(super) action: String,

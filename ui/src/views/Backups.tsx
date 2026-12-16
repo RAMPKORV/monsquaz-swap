@@ -2506,10 +2506,10 @@ function RestoreWizard({
                 </>
               ) : (
                 <>
-                  The app stops the bot and replaces the event data for {eventsText(preview)} with
-                  the backup's event data. The app keeps the current event data as a recovery copy
-                  in the app's recovery folder on this computer. Changes made after this backup are
-                  not in the backup. They are in the recovery copy.
+                  The app stops the bot and replaces the event data on this computer with the
+                  backup's event data. The app keeps the current event data as a recovery copy in
+                  the app's recovery folder on this computer. Changes made after this backup are not
+                  in the backup. They are in the recovery copy.
                 </>
               )}
             </p>

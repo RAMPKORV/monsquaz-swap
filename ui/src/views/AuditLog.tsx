@@ -373,7 +373,7 @@ export function AuditLogView({
             </div>
             <div>
               <dt>Time</dt>
-              <dd>{openEntry.at}</dd>
+              <dd>{openEntry.atFull ?? openEntry.at}</dd>
             </div>
             <div>
               <dt>Code</dt>

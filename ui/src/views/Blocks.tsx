@@ -456,6 +456,7 @@ export function BlockedPeopleCard({
 }) {
   const [entries, setEntries] = useState<BlockEntry[] | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
+  const [readAttempt, setReadAttempt] = useState(0);
   const [open, setOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "block",
   );
@@ -471,7 +472,7 @@ export function BlockedPeopleCard({
     return () => {
       live = false;
     };
-  }, []);
+  }, [readAttempt]);
 
   async function unblock(entry: BlockEntry) {
     const key = `${entry.userId}:${entry.eventId ?? ""}`;
@@ -500,9 +501,27 @@ export function BlockedPeopleCard({
         </div>
       </div>
       {entries === null ? (
-        <p className="muted" role="status">
-          {readError ?? "Reading the block list…"}
-        </p>
+        readError ? (
+          <div>
+            <p className="field-help field-help--danger" role="alert">
+              {readError}
+            </p>
+            <Button
+              variant="secondary"
+              icon="refresh"
+              onClick={() => {
+                setReadError(null);
+                setReadAttempt((count) => count + 1);
+              }}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : (
+          <p className="muted" role="status">
+            Reading the block list…
+          </p>
+        )
       ) : entries.length === 0 ? (
         <p className="muted">No one is blocked.</p>
       ) : (

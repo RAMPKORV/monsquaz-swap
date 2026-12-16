@@ -1230,7 +1230,7 @@ export function PeopleView({
                         <span>
                           {track.name(row.offer.trackCode)} ·{" "}
                           {data.event?.mode === "Queue"
-                            ? `Step ${Math.max(1, row.offer.roundNo - 1)}`
+                            ? `Batch ${Math.max(1, row.offer.roundNo - 1)}`
                             : `Round ${row.offer.roundNo}`}
                         </span>
                         <div className="field-help">
@@ -1246,7 +1246,7 @@ export function PeopleView({
                         <span>
                           {track.name(row.holding.trackCode)} ·{" "}
                           {data.event?.mode === "Queue"
-                            ? `Step ${Math.max(1, row.holding.roundNo - 1)}`
+                            ? `Batch ${Math.max(1, row.holding.roundNo - 1)}`
                             : `Round ${row.holding.roundNo}`}
                         </span>
                         <div className="field-help">
@@ -1276,7 +1276,7 @@ export function PeopleView({
                         <span>
                           {track.name(row.submitted.trackCode)} ·{" "}
                           {data.event?.mode === "Queue"
-                            ? `Step ${Math.max(1, row.submitted.roundNo - 1)}`
+                            ? `Batch ${Math.max(1, row.submitted.roundNo - 1)}`
                             : `Round ${row.submitted.roundNo}`}
                         </span>{" "}
                         {row.submitted.late ? (

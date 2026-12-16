@@ -1479,6 +1479,18 @@ pub fn host_turn_options(
     options
 }
 
+/// The short code of one host option. A button carries it, so a card that
+/// changed after it was sent can never run another option.
+fn host_option_code(label: &str) -> &'static str {
+    match label {
+        "6 more hours" => "e",
+        "Mark missed" => "m",
+        "Keep waiting" => "w",
+        "Reassign" => "r",
+        _ => "x",
+    }
+}
+
 /// The card of one overdue turn, read at send time so it names the person
 /// editing it.
 pub fn host_turn_card(
@@ -1499,12 +1511,32 @@ pub fn host_turn_card(
         &host_turn_line(&track, &person, round_no),
         &options,
     );
-    let buttons = crate::cohost_card::numbered_buttons(
-        &assignment.event_id,
-        &assignment.id,
-        Action::HostDecide,
-        &options,
-    );
+    // The number is the display order, and the code is the action. The press
+    // checks the code, so a hidden option never shifts what a number runs.
+    let buttons = options
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (label, _))| {
+            let token = format!(
+                "{}-{}-{}",
+                assignment.id,
+                index + 1,
+                host_option_code(label)
+            );
+            let custom_id =
+                swap_discord::CustomId::new(&assignment.event_id, Action::HostDecide, Some(token))
+                    .ok()?;
+            Some(swap_discord::Button {
+                custom_id: custom_id.to_string(),
+                label: format!("{} · {label}", index + 1),
+                style: if index == 0 {
+                    swap_discord::ButtonStyle::Primary
+                } else {
+                    swap_discord::ButtonStyle::Secondary
+                },
+            })
+        })
+        .collect();
     Ok(HostCard { content, buttons })
 }
 
@@ -1548,12 +1580,15 @@ pub fn press_host_card(
     if thread.as_deref() != channel_id {
         return Err("This button is not in the host alert thread.".to_string());
     }
-    let Some((assignment_id, option)) = token.rsplit_once('-') else {
-        return Err("That button belongs to a card that no longer works.".to_string());
-    };
-    let option: u8 = option
-        .parse()
-        .map_err(|_| "That button belongs to a card that no longer works.".to_string())?;
+    let mut parts = token.splitn(3, '-');
+    let assignment_id = parts
+        .next()
+        .ok_or_else(|| "That button belongs to a card that no longer works.".to_string())?;
+    let option: u8 = parts
+        .next()
+        .and_then(|option| option.parse().ok())
+        .ok_or_else(|| "That button belongs to a card that no longer works.".to_string())?;
+    let pressed_code = parts.next();
     let decision = HostDecisionRepo::open_for_assignment(db.conn(), assignment_id, "overdue")
         .map_err(|error| error.to_string())?;
     if decision.is_none_or(|decision| decision.event_id != event_id) {
@@ -1574,25 +1609,41 @@ pub fn press_host_card(
         .map(|deadline| deadline.extension_count < crate::engine::MAX_EXTENSIONS)
         .unwrap_or(true);
     let options = host_turn_options(&person, &track, assignment.round + 2, can_extend);
-    let Some((label, _)) = options.get(option as usize - 1) else {
-        return Err("That button belongs to an older card.".to_string());
+    let current = options
+        .get(option as usize - 1)
+        .map(|(label, _)| host_option_code(label));
+    let code = match pressed_code {
+        // A coded button must still name the option at that number.
+        Some(code) => {
+            if current != Some(code) {
+                return Err("That card is out of date. Use the newest one.".to_string());
+            }
+            code.to_string()
+        }
+        // An older card numbered the fixed list: 1 extend, 2 missed, 3 wait,
+        // 4 reassign. At the limit, 1 is refused by the engine, never missed.
+        None => match option {
+            1 => "e".to_string(),
+            2 => "m".to_string(),
+            3 => "w".to_string(),
+            4 => "r".to_string(),
+            _ => return Err("That button belongs to an older card.".to_string()),
+        },
     };
     let actor = crate::cohost::Actor::Host;
     let reason = "the host decided the deadline in the alert thread";
-    let answer = match label.as_str() {
-        "6 more hours" => {
+    let answer = match code.as_str() {
+        "e" => {
             crate::engine::decide_deadline_as(db, assignment_id, "extend", 6, reason, now, &actor)
                 .map(|_| "Done. The deadline moved.".to_string())
         }
-        "Mark missed" => {
+        "m" => {
             crate::engine::decide_deadline_as(db, assignment_id, "missed", 0, reason, now, &actor)
                 .map(|_| "Done. The turn is marked missed.".to_string())
         }
-        "Keep waiting" => {
-            crate::engine::decide_deadline_as(db, assignment_id, "wait", 0, reason, now, &actor)
-                .map(|_| "Done. The decision stays open.".to_string())
-        }
-        "Reassign" => crate::mid_event::reassign_turn(db, event_id, assignment_id, now)
+        "w" => crate::engine::decide_deadline_as(db, assignment_id, "wait", 0, reason, now, &actor)
+            .map(|_| "Done. The decision stays open.".to_string()),
+        "r" => crate::mid_event::reassign_turn(db, event_id, assignment_id, now)
             .map(|()| "Done. The track waits for a new editor.".to_string()),
         _ => return Err("That button belongs to an older card.".to_string()),
     };

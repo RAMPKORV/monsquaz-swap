@@ -284,17 +284,21 @@ pub(crate) fn apply(
         .unwrap_or(from_round);
     let mut shifted = 0;
     if delta != 0 {
+        // Chain from the first affected round: it keeps its start, and each
+        // later round stays one new length behind the one before.
+        let mut previous: Option<i64> = None;
         for round in &affected {
-            if let Some(deadline) = round.deadline_at
-                && RoundRepo::set_planned_deadline(
-                    conn,
-                    event_id,
-                    round.round_no,
-                    deadline + delta,
-                )?
+            let Some(deadline) = round.deadline_at else {
+                continue;
+            };
+            let start = previous.unwrap_or(deadline - old_secs);
+            let kept = start + length_secs;
+            if kept != deadline
+                && RoundRepo::set_planned_deadline(conn, event_id, round.round_no, kept)?
             {
                 shifted += 1;
             }
+            previous = Some(kept);
         }
         if shifted > 0
             && let Some(reveal_at) = EventRepo::reveal_at(conn, event_id)?
@@ -305,7 +309,7 @@ pub(crate) fn apply(
     let announced = if delta == 0 {
         0
     } else {
-        announce(conn, change, &affected, to_round)?
+        announce(conn, change, to_round)?
     };
     if delta != 0 {
         AuditRepo::insert(
@@ -338,12 +342,7 @@ pub(crate) fn apply(
 
 /// One channel note and one DM for each person with a planned turn in the
 /// affected rounds. The text names no person, track, or owner.
-fn announce(
-    conn: &Connection,
-    change: &Change<'_>,
-    affected: &[&swap_db::EventRoundRecord],
-    to_round: u32,
-) -> Result<usize, EngineError> {
+fn announce(conn: &Connection, change: &Change<'_>, to_round: u32) -> Result<usize, EngineError> {
     let event_id = change.event_id;
     let settings = change.settings;
     let from_round = change.from_round;
@@ -386,10 +385,10 @@ fn announce(
             continue;
         }
         let first = assignment.round + 2;
-        let Some(round) = affected.iter().find(|round| round.round_no == first) else {
-            continue;
-        };
-        let Some(deadline) = round.deadline_at else {
+        // Read the stored value after the write, never the record from before.
+        let Some(deadline) =
+            RoundRepo::get(conn, event_id, first)?.and_then(|round| round.deadline_at)
+        else {
             continue;
         };
         let content = format!(

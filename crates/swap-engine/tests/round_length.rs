@@ -141,11 +141,13 @@ fn the_next_round_length_moves_later_deadlines_and_keeps_the_plan() {
     assert_eq!(outcome.delta_secs, 12 * HOUR);
     assert_eq!(outcome.shifted, 4);
     let after = fixture.deadlines();
-    for ((round, before), (_, after)) in before.iter().zip(after.iter()) {
+    // R2 keeps its start and each later round is one new length behind it,
+    // so R2 moves by one delta, R3 by two, and so on.
+    for (index, ((round, before), (_, after))) in before.iter().zip(after.iter()).enumerate() {
         assert_eq!(
             *after,
-            Some(before.unwrap() + 12 * HOUR),
-            "round {round} moves by the delta"
+            Some(before.unwrap() + (index as i64 + 1) * 12 * HOUR),
+            "round {round} keeps the chain"
         );
     }
     // The plan and its assignments are identical.

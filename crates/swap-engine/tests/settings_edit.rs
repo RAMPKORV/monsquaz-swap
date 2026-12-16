@@ -280,8 +280,8 @@ fn the_safe_subset_applies_after_the_lock() {
     assert_eq!(moved_2, round_2 + 24 * HOUR);
     assert_eq!(
         moved_3,
-        round_3 + 24 * HOUR,
-        "each planned deadline moves by the same delta"
+        round_3 + 48 * HOUR,
+        "R2 keeps its start and R3 is one new length after it"
     );
     assert_eq!(
         after
@@ -312,10 +312,13 @@ fn a_planned_round_keeps_its_status_when_the_length_changes() {
     )
     .unwrap();
     let after = RoundRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let mut chain = 0;
     for (before, round) in before.iter().zip(after.iter()) {
         if round.kind != RoundKind::Exchange {
             continue;
         }
+        // The first exchange round moves by one delta, the next by two.
+        chain += 1;
         assert_eq!(
             round.status,
             RoundStatus::Planned,
@@ -325,7 +328,7 @@ fn a_planned_round_keeps_its_status_when_the_length_changes() {
         assert_eq!(round.deadline_moves, 0, "round {}", round.round_no);
         assert_eq!(
             round.deadline_at,
-            Some(before.deadline_at.unwrap() + 12 * HOUR),
+            Some(before.deadline_at.unwrap() + chain * 12 * HOUR),
             "round {}",
             round.round_no
         );

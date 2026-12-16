@@ -203,6 +203,8 @@ export function PeopleView({
   const awayState: "available" | "closed" | "none" =
     data.event?.mode === "Queue" ? "none" : awayOffered(data.event) ? "available" : "closed";
   const canChangeClaimCap =
+    // A queue's cap is the event cap in Setup, not a person's number.
+    data.event?.mode !== "Queue" &&
     Boolean(onSetClaimCap) &&
     (["Setup", "Join phase", "Schedule review"].includes(data.event?.stage ?? "") ||
       // A paused signup still takes a host cap change.

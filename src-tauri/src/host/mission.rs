@@ -721,8 +721,8 @@ pub(super) fn mission_control_with_health(
             kind: "Seeds".to_string(),
             title: format!(
                 "{} of {} people sent their first track",
-                event_summary.tracks,
-                event_summary.tracks + missing_seeds
+                event_summary.seeded,
+                event_summary.seeded + missing_seeds
             ),
             detail: format!(
                 "The other {missing_seeds} can still send one until you {}. After that, a person without one leaves the event and gets one message.",
@@ -834,11 +834,14 @@ pub(super) fn mission_control_with_health(
                 (
                     "Extension",
                     format!(
-                        "{} asked for {} more hours",
+                        "{} asked for {}",
                         participant
                             .map(|participant| participant.display_name.as_str())
                             .unwrap_or("A participant"),
-                        decision.requested_hours.unwrap_or(6)
+                        match decision.requested_hours.unwrap_or(6) {
+                            1 => "1 more hour".to_string(),
+                            hours => format!("{hours} more hours"),
+                        }
                     ),
                     format!(
                         "{} keeps the person editing it until the host decides. The deadline does not move yet.",

@@ -284,7 +284,7 @@ export function MissionControlView({
   const moveDeadlineAt = moveDeadline ? zonedEpoch(moveDeadline, zone) : Number.NaN;
   const moveDeadlineValid =
     Number.isFinite(moveDeadlineAt) &&
-    moveDeadlineAt > (event?.roundDeadlineAt ?? nowSecs()) + 60 &&
+    moveDeadlineAt > nowSecs() + 60 &&
     moveDeadlineAt <= nowSecs() + 365 * 86_400;
   const join = joinCard(event);
   // The join phase owns one primary: close joining, after one confirmation.

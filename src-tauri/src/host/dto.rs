@@ -888,6 +888,8 @@ pub struct HoldingDto {
     /// D-123: the file arrived after the turn deadline, before the round
     /// moved on. It counts; the host sees it marked late.
     pub(super) late: bool,
+    /// Extensions already used on this turn. The host menu hides the ask at 2.
+    pub(super) extensions_used: i64,
 }
 
 /// The assignment state after the host adds a file for a person (MSW-201).
@@ -1099,10 +1101,11 @@ mod tests {
             due_at: turn.due_at,
             late_added_by_host: turn.late_added_by_host,
             late: false,
+            extensions_used: 0,
         };
         assert_eq!(
             serde_json::to_string(&dto).unwrap(),
-            r#"{"trackCode":"S7F3A","roundNo":2,"state":"claimed","dueAt":1764412800,"lateAddedByHost":false,"late":false}"#
+            r#"{"trackCode":"S7F3A","roundNo":2,"state":"claimed","dueAt":1764412800,"lateAddedByHost":false,"late":false,"extensionsUsed":0}"#
         );
     }
 }

@@ -2437,7 +2437,7 @@ function RowActions({
           },
         ]
       : []),
-    ...(row.holding
+    ...(row.holding && (row.holding.extensionsUsed ?? 0) < 2
       ? [
           {
             label: "Ask for 6 more hours",

@@ -1275,7 +1275,9 @@ export default function App() {
   async function handleAddPerson(userId: string, name: string, seedPath?: string) {
     try {
       setPeople(await addPerson(userId, name, seedPath));
-      setToast(`${name} is in for the rounds ahead.`);
+      setToast(
+        `${name} is in for the ${mission?.event?.mode === "Queue" ? "turns" : "rounds"} ahead.`,
+      );
       void refreshMission();
       // A new person voids the draft plan, so the planner must not keep it.
       void refreshPlan();
@@ -1874,7 +1876,9 @@ export default function App() {
       setToast(
         result.changed
           ? result.shiftSecs > 0
-            ? `Event resumed. Every open deadline moved by ${formatDuration(result.shiftSecs)}.`
+            ? `Event resumed. Every open deadline moved by ${
+                result.shiftSecs < 60 ? "less than a minute" : formatDuration(result.shiftSecs)
+              }.`
             : "Event resumed. No deadline moved."
           : (result.reason ?? "The event is not paused."),
       );
@@ -1951,7 +1955,7 @@ export default function App() {
   async function handleMoveRoundDeadline(roundNo: number, deadlineAt: number, reason: string) {
     try {
       await moveRoundDeadline(roundNo, deadlineAt, reason);
-      setToast(`Round ${roundNo} deadline moved. Everyone editing was notified.`);
+      setToast(`Round ${roundNo} deadline moved. Everyone on the round deadline was notified.`);
       void refreshMission();
     } catch (error) {
       showError(`Could not move the deadline. ${errorDetail(error)}`);

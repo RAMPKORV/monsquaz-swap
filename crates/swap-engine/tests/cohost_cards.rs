@@ -604,7 +604,7 @@ async fn a_cohost_can_ask_for_the_list_and_gets_one_dm() {
     let summaries: Vec<_> = discord
         .sent_dms()
         .into_iter()
-        .filter(|sent| sent.message.content.contains("co-host decisions"))
+        .filter(|sent| sent.message.content.contains("co-host decision"))
         .collect();
     assert_eq!(summaries.len(), 1, "one DM; later asks edit it");
     assert_eq!(summaries[0].user_id.0, "co-1");

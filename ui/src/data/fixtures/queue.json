@@ -1198,6 +1198,7 @@
           "handoffsUsed": 1,
           "holding": {
             "dueAt": 1795647600,
+            "extensionsUsed": 0,
             "late": false,
             "lateAddedByHost": false,
             "roundNo": 2,
@@ -1244,6 +1245,7 @@
           },
           "offer": {
             "dueAt": 1795546800,
+            "extensionsUsed": 0,
             "late": false,
             "lateAddedByHost": false,
             "roundNo": 2,
@@ -1268,6 +1270,7 @@
           "handoffsUsed": 1,
           "holding": {
             "dueAt": 1795638000,
+            "extensionsUsed": 0,
             "late": false,
             "lateAddedByHost": false,
             "roundNo": 2,
@@ -1303,6 +1306,7 @@
           "handoffsUsed": 1,
           "holding": {
             "dueAt": 1795642800,
+            "extensionsUsed": 0,
             "late": false,
             "lateAddedByHost": false,
             "roundNo": 2,
@@ -1356,6 +1360,7 @@
           "stepIn": false,
           "submitted": {
             "dueAt": 1795646400,
+            "extensionsUsed": 0,
             "late": false,
             "lateAddedByHost": false,
             "roundNo": 2,
@@ -1391,6 +1396,7 @@
           "stepIn": false,
           "submitted": {
             "dueAt": 1795636800,
+            "extensionsUsed": 0,
             "late": false,
             "lateAddedByHost": false,
             "roundNo": 2,
@@ -1426,6 +1432,7 @@
           "stepIn": false,
           "submitted": {
             "dueAt": 1795644000,
+            "extensionsUsed": 0,
             "late": false,
             "lateAddedByHost": false,
             "roundNo": 2,
@@ -1454,6 +1461,7 @@
           },
           "offer": {
             "dueAt": 1795546800,
+            "extensionsUsed": 0,
             "late": false,
             "lateAddedByHost": false,
             "roundNo": 2,
@@ -1496,6 +1504,7 @@
           "stepIn": false,
           "submitted": {
             "dueAt": 1795639200,
+            "extensionsUsed": 0,
             "late": false,
             "lateAddedByHost": false,
             "roundNo": 2,
@@ -1531,6 +1540,7 @@
           "stepIn": false,
           "submitted": {
             "dueAt": 1795641600,
+            "extensionsUsed": 0,
             "late": false,
             "lateAddedByHost": false,
             "roundNo": 2,

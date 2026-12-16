@@ -593,6 +593,7 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                             due_at: turn.due_at,
                             late_added_by_host: turn.late_added_by_host,
                             late: false,
+                            extensions_used: 0,
                         }
                     })
                     .next(),
@@ -628,6 +629,7 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                             due_at: turn.due_at,
                             late_added_by_host: turn.late_added_by_host,
                             late: late_turns.contains(&assignment.id),
+                            extensions_used: 0,
                         }
                     }),
                 holding: active
@@ -657,6 +659,11 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                             due_at: turn.due_at,
                             late_added_by_host: turn.late_added_by_host,
                             late: false,
+                            extensions_used: swap_db::DeadlineRepo::get(db.conn(), &assignment.id)
+                                .ok()
+                                .flatten()
+                                .map(|deadline| deadline.extension_count)
+                                .unwrap_or(0),
                         }
                     }),
                 restore_pending: restores.contains_key(&participant.user_id),

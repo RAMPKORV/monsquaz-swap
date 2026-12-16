@@ -640,6 +640,8 @@ export type PersonRow = {
     dueAt: number | null;
     /** The host added the current version after the deadline. */
     lateAddedByHost: boolean;
+    /** Extensions already used. The ask hides at 2. */
+    extensionsUsed?: number;
   } | null;
   /** MSW-246: whether the host can nudge this person now, and why not. */
   nudge: NudgeState;

@@ -514,7 +514,11 @@ pub fn summary(
             buttons: Vec::new(),
         }));
     }
-    let mut content = format!("You have {} co-host decisions:", open.len());
+    let mut content = if open.len() == 1 {
+        "You have 1 co-host decision:".to_string()
+    } else {
+        format!("You have {} co-host decisions:", open.len())
+    };
     let mut buttons = Vec::new();
     let mut cut = false;
     for (index, (card, decision)) in open.iter().enumerate() {

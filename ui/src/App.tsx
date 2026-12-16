@@ -1243,7 +1243,7 @@ export default function App() {
       setToast(
         result.sent
           ? "One nudge sent. It says what is due, when, and the one file to send."
-          : (result.reason ?? "The nudge was not sent."),
+          : `Warning: ${result.reason ?? "The nudge was not sent."}`,
       );
       return result;
     } catch (error) {
@@ -1496,7 +1496,7 @@ export default function App() {
             ? "Extension approved."
             : status === "pending"
               ? "The extension request is still open."
-              : "Extension refused.",
+              : "Warning: the extension was refused.",
         );
       } else if (decision.assignmentId) {
         // D-098: the deadline card sends the length that the host chose.

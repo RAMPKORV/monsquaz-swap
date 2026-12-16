@@ -345,7 +345,7 @@ describe("buildQueue", () => {
     const deadline = queue.find((item) => item.id === "d");
     const expiry = queue.find((item) => item.id === "e");
     expect(deadline?.consequence).toBe(
-      "Ada still has the track and can still send a file. The deadline was Fri 27 Nov · 18:00. You extended this turn 1 time of 2.",
+      "Ada still has the track and can still send a file. The deadline was Fri 27 Nov · 18:00. You used 1 of 2 extensions on this turn.",
     );
     // The buttons say what they do. The line above them does not say it again.
     expect(deadline?.consequence).not.toMatch(/Extend:|Mark missed:|Dismiss:/);

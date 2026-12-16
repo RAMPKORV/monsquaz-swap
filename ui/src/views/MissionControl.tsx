@@ -164,6 +164,8 @@ export function MissionControlView({
     blockers: PublishBlocker[];
     albumBytes?: number | null;
     uploadLimit?: number | null;
+    /** The channel posts, so the host reads them before publishing. */
+    posts?: string[];
     onSetTitle: (trackCode: string, title: string) => Promise<void>;
     onPublish: () => Promise<PublishResult>;
     onReviewTurns: () => void;
@@ -894,6 +896,7 @@ export function MissionControlView({
           blockers={publish.blockers}
           albumBytes={publish.albumBytes ?? null}
           uploadLimit={publish.uploadLimit ?? null}
+          posts={publish.posts}
           pendingLateSeeds={data.lateSeeds.length}
           mode={event.mode}
           channelMissing={channelMissing}

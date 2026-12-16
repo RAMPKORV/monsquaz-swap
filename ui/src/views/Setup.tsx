@@ -2121,7 +2121,7 @@ function CreateReviewStep({
   onStatusPost: (statusPost: boolean) => void;
 }) {
   const editing = draft.rounds;
-  const cap = draft.queueClaimsPerParticipant ?? editing;
+  const cap = draft.mode === "Queue" ? (draft.queueClaimsPerParticipant ?? null) : null;
   const derivedRounds = data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
   const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds, derivedRounds);
   const claimCapError = claimCapFailure(draft);

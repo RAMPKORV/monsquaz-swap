@@ -128,11 +128,11 @@ impl CardDecision {
             Self::MissedTurn { .. } => vec![
                 (
                     "6 more hours",
-                    "The deadline moves 6 hours later. The person editing it can still send a file.",
+                    "The deadline moves 6 hours later. One extension is used. The person editing it can still send a file.",
                 ),
                 (
                     "12 more hours",
-                    "The deadline moves 12 hours later. The person editing it can still send a file.",
+                    "The deadline moves 12 hours later. One extension is used. The person editing it can still send a file.",
                 ),
                 (
                     "Mark missed",

@@ -1120,7 +1120,7 @@ export default function App() {
       }
       try {
         const opened = await openRound(roundNo - 2);
-        setToast(`Round ${roundNo} opened. ${opened.offers} offers queued.`);
+        setToast(`Round ${roundNo} opened. ${countOf(opened.offers, "offer")} queued.`);
         void refreshMission();
       } catch (error) {
         showError(`Could not open the round. ${errorDetail(error)}`);
@@ -2119,6 +2119,7 @@ export default function App() {
           blockers: revealPackage?.publishBlockers ?? [],
           albumBytes: revealPackage?.albumBytes ?? null,
           uploadLimit: revealPackage?.uploadLimit ?? null,
+          posts: revealPackage?.posts ?? [],
           onSetTitle: handleSetTrackTitle,
           onPublish: publishReveal,
           onReviewTurns: () => {

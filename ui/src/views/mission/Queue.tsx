@@ -138,7 +138,7 @@ function fromDecision(
         : deadline
           ? `The deadline was ${deadline}.`
           : "",
-      used > 0 ? `You extended this turn ${countOf(used, "time")} of 2.` : "",
+      used > 0 ? `You used ${used} of 2 extensions on this turn.` : "",
     ]
       .filter(Boolean)
       .join(" ");

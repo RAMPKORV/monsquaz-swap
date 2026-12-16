@@ -1448,7 +1448,7 @@ pub fn host_turn_options(person: &str, track: &str, round_no: u32) -> Vec<(Strin
     vec![
         (
             "6 more hours".to_string(),
-            "The deadline moves 6 hours later. The person editing it can still send a file."
+            "The deadline moves 6 hours later. One extension is used. The person editing it can still send a file."
                 .to_string(),
         ),
         (

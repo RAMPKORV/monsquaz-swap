@@ -30,7 +30,7 @@ export const messages = {
       "A second account counts as you only after the host links it. Ask the host before you join with another account.",
     next: "The host closes Round 1, builds the schedule, and opens Round 2. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     queueNext:
-      "The swap starts when joining closes. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
+      "The swap starts when the host starts it. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     copy: "Copy join instructions",
     copied: "Join instructions copied.",
     copyFailed: "Could not copy. Select the text below and copy it.",

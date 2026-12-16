@@ -630,7 +630,7 @@ pub fn seed_in(filename: &str) -> String {
 /// says what comes next uses it, so the words never drift.
 pub fn what_happens_next(queue_mode: bool) -> &'static str {
     if queue_mode {
-        "When joining closes, tracks start arriving in this chat one at a time."
+        "When the host starts the queue, tracks start arriving in this chat one at a time."
     } else {
         "When Round 1 closes, the host shares out the tracks. Your Round 2 track arrives in this chat."
     }

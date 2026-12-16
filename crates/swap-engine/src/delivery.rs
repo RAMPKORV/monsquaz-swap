@@ -1444,8 +1444,13 @@ pub fn host_turn_line(track: &str, person: &str, round_no: u32) -> String {
 
 /// The four host actions for one overdue turn. Reassign names the person and
 /// the round, because those are the two values that the host must know.
-pub fn host_turn_options(person: &str, track: &str, round_no: u32) -> Vec<(String, String)> {
-    vec![
+pub fn host_turn_options(
+    person: &str,
+    track: &str,
+    round_no: u32,
+    can_extend: bool,
+) -> Vec<(String, String)> {
+    let mut options = vec![
         (
             "6 more hours".to_string(),
             "The deadline moves 6 hours later. One extension is used. The person editing it can still send a file."
@@ -1467,7 +1472,11 @@ pub fn host_turn_options(person: &str, track: &str, round_no: u32) -> Vec<(Strin
                 "The turn of {person} ends and {track} waits for a new editor in Round {round_no}. Pick the person in the host app."
             ),
         ),
-    ]
+    ];
+    if !can_extend {
+        options.retain(|(label, _)| label != "6 more hours");
+    }
+    options
 }
 
 /// The card of one overdue turn, read at send time so it names the person
@@ -1481,7 +1490,10 @@ pub fn host_turn_card(
         .unwrap_or_else(|| "A participant".to_string());
     let round_no = assignment.round + 2;
     let track = crate::copy::track_label(conn, &assignment.event_id, &assignment.track_code);
-    let options = host_turn_options(&person, &track, round_no);
+    let can_extend = swap_db::DeadlineRepo::get(conn, &assignment.id)?
+        .map(|deadline| deadline.extension_count < crate::engine::MAX_EXTENSIONS)
+        .unwrap_or(true);
+    let options = host_turn_options(&person, &track, round_no, can_extend);
     let content = crate::cohost_card::card_text(
         "Host decision.",
         &host_turn_line(&track, &person, round_no),
@@ -4036,6 +4048,7 @@ mod tests {
                 "Mira",
                 &crate::copy::track_label(db.conn(), "evt-1", "S7F3A"),
                 3,
+                true,
             ),
         );
         assert_eq!(card.content, expected);

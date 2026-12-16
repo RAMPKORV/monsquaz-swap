@@ -114,7 +114,9 @@ export function maskPeople(names: TrackNames, people: string[] | undefined, text
     // possessive forms first, so "Mira's track" never becomes "a person's
     // track" (D-124).
     out = maskTrackWords(out, person);
-    out = out.split(person).join("a person");
+    // Whole words only: a person named Mark must not break "Marked as left".
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped(person)}(?![\\p{L}\\p{N}_])`, "gu");
+    out = out.replace(pattern, "a person");
   }
   return out.replace(/^a person/, "A person");
 }

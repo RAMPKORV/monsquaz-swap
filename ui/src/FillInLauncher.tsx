@@ -875,8 +875,8 @@ export function FillInLauncher({
 
           {flow === "host_list" ? (
             <p className="field-help">
-              Each offer waits up to {claimWindowHours} hours for a claim. A claim sets the due time{" "}
-              {editWindowHours} hours later.
+              Each offer waits up to {countOf(claimWindowHours, "hour")} for a claim. A claim sets
+              the due time {countOf(editWindowHours, "hour")} later.
             </p>
           ) : (
             <TimeChoice
@@ -888,8 +888,8 @@ export function FillInLauncher({
               maxSeconds={dueMax}
               defaultHelp={
                 target.deadlineAt
-                  ? `The round deadline, or ${editWindowHours} hours from now if that is later.`
-                  : `${editWindowHours} hours from now. The round has no deadline yet.`
+                  ? `The ${queue ? "turn" : "round"} deadline, or ${countOf(editWindowHours, "hour")} from now if that is later.`
+                  : `${countOf(editWindowHours, "hour")} from now. The ${queue ? "turn" : "round"} has no deadline yet.`
               }
               customError="Choose a future due time within 14 days."
               onCustomChange={setCustomDue}

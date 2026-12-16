@@ -411,6 +411,14 @@ fn audit_subject(detail_json: &str) -> Option<String> {
 /// The background worker acts as the bot. The host knows "Bot", not "worker".
 /// A participant is named when the roster knows the display name.
 fn audit_actor(actor: &str, names: &std::collections::HashMap<String, String>) -> String {
+    // A co-host acts by id. The roster name is the readable part; the id
+    // stays in the detail.
+    if let Some(id) = actor.strip_prefix("Co-host ") {
+        return names
+            .get(id)
+            .map(|name| format!("Co-host {name}"))
+            .unwrap_or_else(|| "Co-host".to_string());
+    }
     match actor {
         "worker" | "engine" | "system" => "Bot".to_string(),
         "host" | "Host" => "Host".to_string(),
@@ -433,6 +441,10 @@ fn readable_subject(
     }
     if pack_id == Some(subject) {
         return "Starter pack".to_string();
+    }
+    // A raw Discord id identifies nobody on screen (D-077).
+    if subject.len() >= 15 && subject.chars().all(|character| character.is_ascii_digit()) {
+        return "a Discord account".to_string();
     }
     subject.to_string()
 }

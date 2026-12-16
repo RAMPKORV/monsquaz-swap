@@ -66,7 +66,7 @@ import {
 } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
 import { capital, maskPeople, useTrackName, useTrackNames } from "../trackNames";
-import { messages } from "../i18n";
+import { countOf, messages } from "../i18n";
 import { Term } from "../components/help/Term";
 import { pickFile } from "../pick";
 
@@ -1835,7 +1835,7 @@ function SeedRoundCard({
                       ? `Used only if you reopen ${queueMode ? "joining" : "Round 1"}. ${
                           queueMode ? "Joining" : "Round 1"
                         } takes first tracks again until this time. A late seed waits for you to accept it.`
-                      : `${queueMode ? "Joining" : "Round 1"} uses your ${queueMode ? "edit window" : "round window"} of ${event.roundWindowHours} hours. You can move it. A late seed waits for you to accept it.`
+                      : `${queueMode ? "Joining" : "Round 1"} uses your ${queueMode ? "edit window" : "round window"} of ${countOf(event.roundWindowHours, "hour")}. You can move it. A late seed waits for you to accept it.`
                   }
                 >
                   <ZonedDateTimeInput

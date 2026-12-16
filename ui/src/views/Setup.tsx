@@ -2184,7 +2184,7 @@ function CreateReviewStep({
         <ReviewRow label="Lock" value={lockSentence(draft.mode, queueStarted)} />
         <ReviewRow
           label={draft.mode === "Queue" ? "Edit window" : "Round window"}
-          value={`${draft.roundWindowHours} hours`}
+          value={countOf(draft.roundWindowHours, "hour")}
         />
         {draft.mode === "Queue" ? null : (
           <ReviewRow

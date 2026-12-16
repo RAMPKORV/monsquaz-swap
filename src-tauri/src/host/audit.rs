@@ -540,6 +540,9 @@ fn audit_details(
                         | "changes"
                         | "oldDeadlineAt"
                         | "newDeadlineAt"
+                        // The channel name is enough; the id is not a host word.
+                        | "channelId"
+                        | "channel_id"
                         | "from"
                         | "to"
                         | "commitment"

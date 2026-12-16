@@ -1559,16 +1559,40 @@ pub fn press_host_card(
     if decision.is_none_or(|decision| decision.event_id != event_id) {
         return Err("The host already decided this. Nothing changed.".to_string());
     }
+    // The card may hide an option at the extension limit, so the pressed
+    // number is read against the same list the card was built from.
+    let assignment = AssignmentRepo::get(db.conn(), assignment_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "That button belongs to an older card.".to_string())?;
+    let person = ParticipantRepo::get(db.conn(), event_id, &assignment.participant_id)
+        .map_err(|error| error.to_string())?
+        .map(|participant| participant.display_name)
+        .unwrap_or_else(|| "A participant".to_string());
+    let track = crate::copy::track_label(db.conn(), event_id, &assignment.track_code);
+    let can_extend = swap_db::DeadlineRepo::get(db.conn(), assignment_id)
+        .map_err(|error| error.to_string())?
+        .map(|deadline| deadline.extension_count < crate::engine::MAX_EXTENSIONS)
+        .unwrap_or(true);
+    let options = host_turn_options(&person, &track, assignment.round + 2, can_extend);
+    let Some((label, _)) = options.get(option as usize - 1) else {
+        return Err("That button belongs to an older card.".to_string());
+    };
     let actor = crate::cohost::Actor::Host;
     let reason = "the host decided the deadline in the alert thread";
-    let answer = match option {
-        1 => crate::engine::decide_deadline_as(db, assignment_id, "extend", 6, reason, now, &actor)
-            .map(|_| "Done. The deadline moved.".to_string()),
-        2 => crate::engine::decide_deadline_as(db, assignment_id, "missed", 0, reason, now, &actor)
-            .map(|_| "Done. The turn is marked missed.".to_string()),
-        3 => crate::engine::decide_deadline_as(db, assignment_id, "wait", 0, reason, now, &actor)
-            .map(|_| "Done. The decision stays open.".to_string()),
-        4 => crate::mid_event::reassign_turn(db, event_id, assignment_id, now)
+    let answer = match label.as_str() {
+        "6 more hours" => {
+            crate::engine::decide_deadline_as(db, assignment_id, "extend", 6, reason, now, &actor)
+                .map(|_| "Done. The deadline moved.".to_string())
+        }
+        "Mark missed" => {
+            crate::engine::decide_deadline_as(db, assignment_id, "missed", 0, reason, now, &actor)
+                .map(|_| "Done. The turn is marked missed.".to_string())
+        }
+        "Keep waiting" => {
+            crate::engine::decide_deadline_as(db, assignment_id, "wait", 0, reason, now, &actor)
+                .map(|_| "Done. The decision stays open.".to_string())
+        }
+        "Reassign" => crate::mid_event::reassign_turn(db, event_id, assignment_id, now)
             .map(|()| "Done. The track waits for a new editor.".to_string()),
         _ => return Err("That button belongs to an older card.".to_string()),
     };

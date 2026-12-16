@@ -595,7 +595,11 @@ export function MissionControlView({
               ) : null}
               <span className="field-help" id="pause-resume-help">
                 {event.pausedSecs != null
-                  ? `Resume moves each open deadline later by ${formatDuration(event.pausedSecs)}.`
+                  ? `Resume moves each open deadline later by ${
+                      event.pausedSecs < 60
+                        ? "less than a minute"
+                        : formatDuration(event.pausedSecs)
+                    }.`
                   : "Resume moves each open deadline later by the length of the pause."}
               </span>
             </div>

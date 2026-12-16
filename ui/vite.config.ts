@@ -29,7 +29,7 @@ export default defineConfig(() => ({
     // App-level tests mount the whole app and drive several screens; on a
     // loaded machine (parallel files plus a Rust build) 10 s is not enough and
     // produced timeouts that were not hangs. 20 s stays bounded.
-    testTimeout: 20_000,
+    testTimeout: 40_000,
     // jsdom workers are memory-hungry: 24 default workers on a 24-core box
     // starve each other and make async assertions miss their window. Eight is
     // plenty for 50 files and keeps the run deterministic.

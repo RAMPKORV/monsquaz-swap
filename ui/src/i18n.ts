@@ -225,7 +225,7 @@ export function joinPackLine(hasPack: boolean): string {
   // D-117: pack or no pack.
   return hasPack
     ? "The bot then sends your starter pack"
-    : "The bot then asks how many tracks you want to edit";
+    : "The bot then tells you how many tracks you can edit";
 }
 
 /** Step 3: what to make, with or without a starter pack. */
@@ -274,8 +274,8 @@ export function joinOptions(
     // D-117/D-118: the participant is never asked how many tracks to claim.
     // Without a pack there is no pack line, so step 2 names the first track.
     const first = hasPack ? packLine : "The bot then takes your first track";
-    return `${first}. The host sets how many tracks you claim.`;
+    return `${first}. The bot tells you how many tracks you can claim.`;
   }
   // Without a pack the pack line already names the cap; say it once.
-  return hasPack ? `${packLine} and asks how many tracks you want to edit.` : `${packLine}.`;
+  return hasPack ? `${packLine} and tells you how many tracks you can edit.` : `${packLine}.`;
 }

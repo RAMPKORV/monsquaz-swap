@@ -134,7 +134,7 @@ function JoinPage() {
         back.
       </p>
       <p>
-        In a rounds event, the bot asks each person how many tracks they want to edit. In a{" "}
+        In a rounds event, each person edits up to their track limit. In a{" "}
         <Term term="queue">queue</Term> event, the <Term term="claimCap" /> is the most tracks one
         person can claim.
       </p>

@@ -1071,9 +1071,15 @@ pub fn participant_schedule(
                     .into_iter()
                     .filter(|cell| cell.participant_id == user_id)
                     .filter(|cell| {
-                        !assignments.iter().any(|assignment| {
-                            assignment.participant_id == user_id && assignment.round == cell.round
-                        })
+                        // A cell in an opened round is a hole, not a plan.
+                        swap_db::RoundRepo::get(db.conn(), event_id, cell.round + 2)
+                            .ok()
+                            .flatten()
+                            .is_none_or(|round| round.status == RoundStatus::Planned)
+                            && !assignments.iter().any(|assignment| {
+                                assignment.participant_id == user_id
+                                    && assignment.round == cell.round
+                            })
                     })
                     .map(|cell| PlannedTurn {
                         round_no: cell.round + 2,

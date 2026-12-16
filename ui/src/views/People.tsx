@@ -1593,9 +1593,9 @@ export function PeopleView({
             </p>
           ) : strictAway ? (
             <p className="dialog__warning">
-              Everyone edits every round in this event, so an away date leaves empty spots. The plan
-              keeps the turns already assigned to this person; move one in the schedule if the dates
-              overlap.
+              Everyone edits every round in this event, so an away date that overlaps a round stops
+              the plan. Set Participation to “Gaps allowed” in Event setup, or move the dates. The
+              plan keeps the turns already assigned to this person.
             </p>
           ) : (
             <p>
@@ -1717,7 +1717,7 @@ export function PeopleView({
               people: data.event?.participants ?? null,
               tracks: data.event?.tracks ?? null,
             })}{" "}
-            A fill-in turn does not count. Full coverage needs every editing round, and a raise can
+            An extra turn does not count. Full coverage needs every editing round, and a raise can
             make a strict plan possible.
           </p>
           <Field

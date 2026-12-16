@@ -200,12 +200,12 @@ describe("#8 the Draft join card", () => {
 describe("#14 the bot asks how many tracks (D-117)", () => {
   it("says the bot asks, in rounds mode", () => {
     expect(joinOptions("Classic", 0, "Strict", true)).toMatch(
-      /asks how many tracks you want to edit/,
+      /tells you how many tracks you can edit/,
     );
     expect(joinOptions("Classic", 0, "Strict", false)).toMatch(
-      /asks how many tracks you want to edit/,
+      /tells you how many tracks you can edit/,
     );
-    expect(joinInstructions(["it"], 20)).toMatch(/asks how many tracks you want to edit/);
+    expect(joinInstructions(["it"], 20)).toMatch(/tells you how many tracks you can edit/);
   });
 
   // D-117/D-118: the host sets the queue claim cap. A queue participant is
@@ -214,12 +214,12 @@ describe("#14 the bot asks how many tracks (D-117)", () => {
   it("never tells a queue participant to choose a track count", () => {
     const noPack = joinOptions("Queue", 0, "Strict", false);
     expect(noPack).toBe(
-      "The bot then takes your first track. The host sets how many tracks you claim.",
+      "The bot then takes your first track. The bot tells you how many tracks you can claim.",
     );
     expect(noPack).not.toMatch(/asks how many tracks you want/);
     const withPack = joinOptions("Queue", 0, "Strict", true);
     expect(withPack).toBe(
-      "The bot then sends your starter pack. The host sets how many tracks you claim.",
+      "The bot then sends your starter pack. The bot tells you how many tracks you can claim.",
     );
     expect(withPack).not.toMatch(/asks how many tracks you want/);
   });

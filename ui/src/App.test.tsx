@@ -1345,7 +1345,9 @@ describe("App", () => {
     const add = within(dialog).getByRole("button", { name: "Add away dates" });
     expect(add).not.toHaveClass("button--primary");
     expect(
-      within(dialog).getByText(/Everyone edits every round in this event, so an away date leaves/),
+      within(dialog).getByText(
+        /Everyone edits every round in this event, so an away date that overlaps a round/,
+      ),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     expect(dialog.textContent).not.toMatch(/database|UTC/);
@@ -1716,7 +1718,7 @@ describe("App", () => {
     expect(card.textContent).not.toContain("needs no numbers");
     expect(within(card).getByLabelText("Copy this to your server").tagName).toBe("BLOCKQUOTE");
     expect(card.textContent).toMatch(
-      /The bot then sends your starter pack and asks how many tracks you want to edit/,
+      /The bot then sends your starter pack and tells you how many tracks you can edit/,
     );
     expect(within(card).getByRole("button", { name: "Copy join instructions" })).toHaveClass(
       "button--secondary",

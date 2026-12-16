@@ -24,12 +24,12 @@ describe("i18n", () => {
     // D-086: the join command takes no option and asks for no number. The
     // bot sends the pack and offers Change limit (MSW-251).
     expect(text).toContain(
-      "2. The bot then sends your starter pack and asks how many tracks you want to edit.",
+      "2. The bot then sends your starter pack and tells you how many tracks you can edit.",
     );
     expect(text).not.toContain("timezone");
     // Without a pack, step 2 says the cap once.
     const noPack = joinInstructions(["it"], 20, "Classic", 0, "Strict", false, false);
-    expect(noPack).toContain("2. The bot then asks how many tracks you want to edit.");
+    expect(noPack).toContain("2. The bot then tells you how many tracks you can edit.");
     expect(noPack).not.toMatch(/edit and asks/);
     expect(text).not.toMatch(/\(\d+–20\)/);
     expect(text).not.toContain("{minimum}");
@@ -67,7 +67,7 @@ describe("i18n", () => {
 
   it("uses mode-specific copy in queue", () => {
     const text = joinInstructions(["it"], 20, "Queue");
-    expect(text).toContain("The host sets how many tracks you claim.");
+    expect(text).toContain("The bot tells you how many tracks you can claim.");
     // D-117: no participant timezone picker and no quiet hours.
     expect(text).not.toMatch(/quiet hours|Change timezone/);
     expect(text).toContain("Tracks to edit then arrive in your DMs.");

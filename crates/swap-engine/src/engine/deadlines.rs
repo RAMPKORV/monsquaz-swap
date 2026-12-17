@@ -1356,19 +1356,21 @@ impl EventTick<'_> {
                 key: assignment.id.clone(),
                 content: if queue_stopped {
                     format!(
-                        "{} did not send {} in time. The bot passed it on {grace} hours after the deadline, as your auto-skip setting says. The queue is stopped, so the track stays out.",
+                        "{} did not send {} in time. The bot passed it on {} after the deadline, as your auto-skip setting says. The queue is stopped, so the track stays out.",
                         ParticipantRepo::get(self.conn, self.event_id, &assignment.participant_id)?
                             .map(|person| person.display_name)
                             .unwrap_or_else(|| "A participant".to_string()),
-                        crate::copy::track_label(self.conn, self.event_id, &assignment.track_code)
+                        crate::copy::track_label(self.conn, self.event_id, &assignment.track_code),
+                        crate::copy::hours(i64::from(grace))
                     )
                 } else {
                     format!(
-                        "{} did not send {} in time. The bot passed it on {grace} hours after the deadline, as your auto-skip setting says. The queue offers it to someone else.",
+                        "{} did not send {} in time. The bot passed it on {} after the deadline, as your auto-skip setting says. The queue offers it to someone else.",
                         ParticipantRepo::get(self.conn, self.event_id, &assignment.participant_id)?
                             .map(|person| person.display_name)
                             .unwrap_or_else(|| "A participant".to_string()),
-                        crate::copy::track_label(self.conn, self.event_id, &assignment.track_code)
+                        crate::copy::track_label(self.conn, self.event_id, &assignment.track_code),
+                        crate::copy::hours(i64::from(grace))
                     )
                 },
             },
@@ -1428,8 +1430,9 @@ impl EventTick<'_> {
                     assignment.id
                 ),
                 content: format!(
-                    "{name} did not send {} in time. The bot skipped the turn {grace} hours after the deadline, as your auto-skip setting says.",
-                    crate::copy::track_label(self.conn, self.event_id, &assignment.track_code)
+                    "{name} did not send {} in time. The bot skipped the turn {} after the deadline, as your auto-skip setting says.",
+                    crate::copy::track_label(self.conn, self.event_id, &assignment.track_code),
+                    crate::copy::hours(i64::from(grace))
                 ),
             },
             self.now,

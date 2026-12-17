@@ -1621,7 +1621,11 @@ pub fn press_host_card(
             code.to_string()
         }
         // An older card numbered the fixed list: 1 extend, 2 missed, 3 wait,
-        // 4 reassign. At the limit, 1 is refused by the engine, never missed.
+        // 4 reassign. With any other list the old number cannot be read, so
+        // refuse rather than run a different action.
+        None if options.len() != 4 => {
+            return Err("That card is out of date. Use the newest one.".to_string());
+        }
         None => match option {
             1 => "e".to_string(),
             2 => "m".to_string(),

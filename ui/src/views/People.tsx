@@ -2598,7 +2598,7 @@ function RowActions({
             run: () => {
               const failed = {
                 ok: false,
-                text: `Could not copy. ${row.displayName}'s Discord ID is ${row.id}.`,
+                text: "Could not copy the Discord ID.",
               };
               if (!navigator.clipboard) {
                 onCopied(failed);

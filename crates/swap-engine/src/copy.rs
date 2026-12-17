@@ -118,6 +118,11 @@ pub fn track_label(conn: &swap_db::Connection, event_id: &str, track_code: &str)
         .unwrap_or_else(|| "a track with no known owner".to_string())
 }
 
+/// "1 hour", "6 hours".
+pub fn hours(count: i64) -> String {
+    format!("{count} hour{}", if count == 1 { "" } else { "s" })
+}
+
 /// "1 more hour", "6 more hours".
 pub fn more_hours(count: i64) -> String {
     format!("{count} more hour{}", if count == 1 { "" } else { "s" })

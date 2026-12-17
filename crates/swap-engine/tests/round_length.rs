@@ -170,8 +170,8 @@ fn the_next_round_length_moves_later_deadlines_and_keeps_the_plan() {
         .unwrap()
         .unwrap();
     // Four 24-hour rounds (the final round follows the round window), then
-    // the delta.
-    assert_eq!(reveal, T3 + 4 * 24 * HOUR + 12 * HOUR);
+    // the final round's chained shift of four deltas.
+    assert_eq!(reveal, T3 + 4 * 24 * HOUR + 4 * 12 * HOUR);
 }
 
 #[test]

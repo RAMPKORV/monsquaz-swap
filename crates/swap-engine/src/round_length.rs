@@ -285,25 +285,47 @@ pub(crate) fn apply(
     let mut shifted = 0;
     if delta != 0 {
         // Chain from the first affected round: it keeps its start, and each
-        // later round stays one new length behind the one before.
+        // later round stays one length behind the one before. The final round
+        // keeps its own length, and the reveal follows its real change.
+        let old_length = |final_round: bool| {
+            if final_round {
+                settings.final_round_secs()
+            } else {
+                old_secs
+            }
+        };
+        let new_length = |final_round: bool| {
+            if final_round {
+                // An explicit final length stays; otherwise it follows the
+                // new normal length.
+                settings.final_round_window_secs.unwrap_or(length_secs)
+            } else {
+                length_secs
+            }
+        };
         let mut previous: Option<i64> = None;
+        let mut final_change = 0;
         for round in &affected {
             let Some(deadline) = round.deadline_at else {
                 continue;
             };
-            let start = previous.unwrap_or(deadline - old_secs);
-            let kept = start + length_secs;
+            let start = previous.unwrap_or(deadline - old_length(round.final_round));
+            let kept = start + new_length(round.final_round);
             if kept != deadline
                 && RoundRepo::set_planned_deadline(conn, event_id, round.round_no, kept)?
             {
                 shifted += 1;
+                if round.final_round {
+                    final_change = kept - deadline;
+                }
             }
             previous = Some(kept);
         }
         if shifted > 0
+            && final_change != 0
             && let Some(reveal_at) = EventRepo::reveal_at(conn, event_id)?
         {
-            EventRepo::set_reveal_at(conn, event_id, Some(reveal_at + delta))?;
+            EventRepo::set_reveal_at(conn, event_id, Some(reveal_at + final_change))?;
         }
     }
     let announced = if delta == 0 {

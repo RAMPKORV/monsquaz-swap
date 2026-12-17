@@ -283,10 +283,9 @@ function claimWindowFailure(draft: EventDraft): string | null {
 }
 
 function roundWindowFailure(draft: EventDraft): string | null {
-  // The engine makes a classic round at least as long as the claim window,
-  // because the claim window ends at the round deadline. Do not offer 12 hours
-  // when the save will refuse it.
-  const min = draft.mode === "Classic" ? Math.max(24, draft.claimWindowHours) : 1;
+  // A classic offer is claimed inside its round, so a queue claim window
+  // left over from another mode does not raise this bound.
+  const min = draft.mode === "Classic" ? 24 : 1;
   return outOfRange(draft.roundWindowHours, min, 336)
     ? `Enter ${draft.mode === "Queue" ? "an edit window" : "a round window"} from ${min} to 336 hours.`
     : null;
@@ -1092,7 +1091,7 @@ function BasicsFields({
   const claimWindowError = claimWindowFailure(draft);
   const roundWindowError = roundWindowFailure(draft);
   // The same bound in the message and the field.
-  const roundWindowMin = draft.mode === "Classic" ? Math.max(24, draft.claimWindowHours) : 1;
+  const roundWindowMin = draft.mode === "Classic" ? 24 : 1;
   const fillInClaimWindowError = fillInClaimWindowFailure(draft);
   const fillInWindowError = fillInWindowFailure(draft);
   // The plan's minimum and the engine's refusal share the one field slot.

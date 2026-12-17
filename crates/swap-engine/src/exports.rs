@@ -413,7 +413,8 @@ fn missed_turn_line(settings: &EventSettings) -> String {
         None => "At a deadline the bot asks you to decide; it never moves the event on by itself."
             .to_string(),
         Some(hours) => format!(
-            "At a deadline the bot asks you to decide. Auto-skip is on: the bot skips a missed turn {hours} hours after its deadline."
+            "At a deadline the bot asks you to decide. Auto-skip is on: the bot skips a missed turn {} after its deadline.",
+            crate::copy::hours(i64::from(hours))
         ),
     }
 }
@@ -537,7 +538,10 @@ fn extension_label(settings: &EventSettings) -> &'static str {
 fn auto_skip_label(settings: &EventSettings) -> String {
     match settings.auto_skip_grace_hours {
         None => "off; you decide every missed turn".to_string(),
-        Some(hours) => format!("a missed turn is skipped {hours} hours after its deadline"),
+        Some(hours) => format!(
+            "a missed turn is skipped {} after its deadline",
+            crate::copy::hours(i64::from(hours))
+        ),
     }
 }
 

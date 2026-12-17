@@ -44,10 +44,10 @@ describe("round length after the lock (MSW-114)", () => {
     render(<App />);
     const field = await screen.findByLabelText("Round window");
     expect(field).toBeEnabled();
-    expect(field).toHaveAttribute("min", "24");
+    expect(field).toHaveAttribute("min", "1");
     expect(field).toHaveAttribute("max", "336");
     expect(document.getElementById("locked-round-help")).toHaveTextContent(
-      "The shortest is 24 hours: the claim window.",
+      "The shortest is 1 hour.",
     );
     expect(screen.getByText(/applies from Round \d+ onward/)).toBeInTheDocument();
   });

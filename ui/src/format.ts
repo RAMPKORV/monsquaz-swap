@@ -125,7 +125,9 @@ export function formatDuration(seconds: number): string {
     return "now";
   }
   if (size < 3600) {
-    return `${Math.round(size / 60)} min`;
+    const minutes = Math.round(size / 60);
+    // 59m 40s is the next hour, not "60 min".
+    return minutes >= 60 ? "1h" : `${minutes} min`;
   }
   if (size < 48 * 3600) {
     // MSW-285: a deadline decision must not read "in 4h" at 3h 30m. Round

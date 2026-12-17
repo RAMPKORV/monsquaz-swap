@@ -3185,7 +3185,7 @@
       "roundLengthFromRound": 2,
       "roundLengthLockedReason": "The final round has opened, so the final round length stays.",
       "roundLengthMaxHours": 336,
-      "roundLengthMinHours": 24,
+      "roundLengthMinHours": 1,
       "warnings": []
     }
   }

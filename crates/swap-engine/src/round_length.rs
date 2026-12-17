@@ -86,13 +86,11 @@ pub struct RoundLengthBound {
     pub from_round: Option<u32>,
 }
 
-/// The shortest round for the mode. A classic round must hold the claim
-/// window, because the claim deadline is the round deadline.
+/// The shortest round for the mode. A classic offer is claimed inside its
+/// round, so a queue claim window left in the settings is not a bound there.
 pub fn min_length(settings: &EventSettings) -> i64 {
-    match settings.mode {
-        crate::settings::Mode::Classic => settings.claim_window_secs.max(MIN_ROUND_SECS),
-        crate::settings::Mode::Queue => MIN_ROUND_SECS,
-    }
+    let _ = settings;
+    MIN_ROUND_SECS
 }
 
 /// The queue claim and edit windows lock when the queue starts (D-033,
@@ -207,14 +205,14 @@ pub fn check_length(settings: &EventSettings, length_secs: i64) -> Result<(), En
     let min = min_length(settings);
     if length_secs < min {
         return Err(EngineError::RoundLengthTooShort {
-            min_hours: min / 3_600,
-            max_hours: MAX_ROUND_SECS / 3_600,
+            min: crate::copy::hours(min / 3_600),
+            max: crate::copy::hours(MAX_ROUND_SECS / 3_600),
         });
     }
     if length_secs > MAX_ROUND_SECS {
         return Err(EngineError::RoundLengthTooLong {
-            min_hours: min / 3_600,
-            max_hours: MAX_ROUND_SECS / 3_600,
+            min: crate::copy::hours(min / 3_600),
+            max: crate::copy::hours(MAX_ROUND_SECS / 3_600),
         });
     }
     Ok(())
@@ -511,10 +509,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_classic_round_holds_its_claim_window() {
-        let settings = EventSettings::default();
-        assert_eq!(min_length(&settings), settings.claim_window_secs);
-        assert_eq!(min_length(&settings), 24 * 60 * 60);
+    fn a_classic_round_ignores_a_queue_claim_window() {
+        let settings = EventSettings {
+            claim_window_secs: 48 * 60 * 60,
+            ..EventSettings::default()
+        };
+        assert_eq!(min_length(&settings), MIN_ROUND_SECS);
     }
 
     #[test]
@@ -545,10 +545,10 @@ mod tests {
     #[test]
     fn a_short_length_names_the_bound() {
         let settings = EventSettings::default();
-        let error = check_length(&settings, 12 * 60 * 60).unwrap_err();
+        let error = check_length(&settings, 0).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "The round must last at least 24 hours: the claim window. Pick 24 hours to 336 hours."
+            "The round must last at least 1 hour. Pick 1 hour to 336 hours."
         );
     }
 
@@ -558,7 +558,7 @@ mod tests {
         let error = check_length(&settings, MAX_ROUND_SECS + 1).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "The round must end within 336 hours. Pick 24 hours to 336 hours."
+            "The round must end within 336 hours. Pick 1 hour to 336 hours."
         );
     }
 }

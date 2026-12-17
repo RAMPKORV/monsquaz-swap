@@ -7772,7 +7772,7 @@
       "roundLengthFromRound": 7,
       "roundLengthLockedReason": null,
       "roundLengthMaxHours": 336,
-      "roundLengthMinHours": 24,
+      "roundLengthMinHours": 1,
       "warnings": []
     }
   }

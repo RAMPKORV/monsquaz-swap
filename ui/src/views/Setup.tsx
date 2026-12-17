@@ -791,7 +791,7 @@ function LockedRoundWindow({
   const lengthHelp = lengthEditable
     ? draft.mode === "Queue"
       ? `Hours to edit and submit after a claim. The shortest is ${countOf(minHours, "hour")}. A claim that is open keeps its deadline.`
-      : `New rounds use this length. The shortest is ${countOf(minHours, "hour")}: the claim window. A round that is open keeps its deadline.`
+      : `New rounds use this length. The shortest is ${countOf(minHours, "hour")}. A round that is open keeps its deadline.`
     : (data.roundLengthLockedReason ??
       (draft.mode === "Queue" ? "The edit window is locked." : "The round length is locked."));
   return (
@@ -1383,7 +1383,7 @@ function BasicsFields({
                 help={
                   lock
                     ? "Hours for the last round. Leave it empty to use the round window. Once the final round opens, its deadline stays."
-                    : "Hours for the last round. Leave it the same as the round window for equal rounds."
+                    : "Hours for the last round. Leave it empty to follow the round window."
                 }
               >
                 <div className="number-control">

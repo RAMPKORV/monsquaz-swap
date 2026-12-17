@@ -1434,7 +1434,7 @@ mod tests {
         )
         .unwrap();
         let setup = setup_data(&db, "Europe/Stockholm").unwrap();
-        assert_eq!(setup.round_length_min_hours, 24);
+        assert_eq!(setup.round_length_min_hours, 1);
         assert_eq!(setup.round_length_max_hours, 336);
         assert_eq!(setup.round_length_from_round, Some(2));
         assert_eq!(setup.round_length_locked_reason, None);

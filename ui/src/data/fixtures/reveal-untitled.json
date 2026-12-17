@@ -7915,7 +7915,7 @@
       "roundLengthFromRound": null,
       "roundLengthLockedReason": "Every round is open or closed, so the round length stays.",
       "roundLengthMaxHours": 336,
-      "roundLengthMinHours": 24,
+      "roundLengthMinHours": 1,
       "warnings": []
     }
   }

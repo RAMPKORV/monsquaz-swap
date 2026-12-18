@@ -998,7 +998,12 @@ pub(super) fn mission_control_with_health(
             };
             let hours = decision.requested_hours.unwrap_or(6);
             let deadline = due_at.map(|at| format_local_time(at, &settings.timezone));
-            let new_deadline_at = due_at.map(|at| at.max(now_secs()) + hours * 3_600);
+            let paused = event.state == EventState::Paused;
+            let new_deadline_at = if paused {
+                None
+            } else {
+                due_at.map(|at| at.max(now_secs()) + hours * 3_600)
+            };
             let new_deadline = new_deadline_at.map(|at| format_local_time(at, &settings.timezone));
             let extensions_used = assignment
                 .and_then(|assignment| DeadlineRepo::get(db.conn(), &assignment.id).ok().flatten())

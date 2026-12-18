@@ -47,13 +47,20 @@ pub const WELCOME_TEXT: &str =
 pub const WELCOME_TEXT_QUEUE: &str =
     "Welcome back. Your next offer arrives in this chat when the queue has a track for you.";
 
+/// The queue has stopped or finished: no offer can arrive.
+pub const WELCOME_TEXT_QUEUE_OVER: &str = "Welcome back. You are in the event again. The queue is stopped or done, so no more offers come. The reveal message lists what you edited.";
+
 /// The start that both return messages share; the check reads it.
 const WELCOME_START: &str = "Welcome back.";
 
 /// The return message for the event mode.
-pub fn welcome_text(queue: bool) -> &'static str {
+pub fn welcome_text(queue: bool, queue_over: bool) -> &'static str {
     if queue {
-        WELCOME_TEXT_QUEUE
+        if queue_over {
+            WELCOME_TEXT_QUEUE_OVER
+        } else {
+            WELCOME_TEXT_QUEUE
+        }
     } else {
         WELCOME_TEXT
     }
@@ -1357,7 +1364,11 @@ fn loss_dm_text(own: &[&swap_db::backup::LossEntry], due_at: Option<i64>) -> Str
         text.push_str(&loss_line(entry, due_at));
     }
     if own.len() > 5 {
-        text.push_str(&format!("\n- {} more changes.", own.len() - 5));
+        text.push_str(&format!(
+            "\n- {} more change{}.",
+            own.len() - 5,
+            if own.len() - 5 == 1 { "" } else { "s" }
+        ));
     }
     text.push_str(" Ask the host if something looks wrong.");
     text

@@ -150,7 +150,7 @@ describe("late seed counts", () => {
     setUrl("?demo=1&state=join-late");
     const { container } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    expect(container).toHaveTextContent(/The late seed from .* is in the next call/);
+    expect(container).toHaveTextContent(/The late seed from .* is waiting below/);
     expect(container).not.toHaveTextContent("1 late seeds");
   });
 

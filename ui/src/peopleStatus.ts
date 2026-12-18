@@ -147,7 +147,9 @@ export function statusCounts(rows: PersonRow[]): StatusCounts {
 }
 
 function csvCell(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`;
+  // A leading =, +, -, or @ is a formula to a spreadsheet.
+  const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 /** The people CSV uses the same status the view shows. */

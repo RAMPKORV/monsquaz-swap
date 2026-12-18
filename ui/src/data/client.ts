@@ -559,7 +559,10 @@ export function exportAuditCsv(entries: AuditEntry[]): void {
       roundWords(entry.reason),
       entry.code,
     ]
-      .map((value) => `"${value.replace(/"/g, '""')}"`)
+      .map((value) => {
+        const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+        return `"${safe.replace(/"/g, '""')}"`;
+      })
       .join(","),
   );
   downloadCsv("monsquaz-audit-log.csv", [header.join(","), ...rows].join("\n"));

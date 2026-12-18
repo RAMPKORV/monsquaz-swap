@@ -206,7 +206,7 @@ footer {{ margin-top: 18px; color: #555; font-size: 12px; }}
 <div><dt>Schedule version</dt><dd>{version}</dd></div>
 <div><dt>Exported</dt><dd>{exported} ({zone})</dd></div>
 </dl>
-<p class=\"summary\">{tracks} {track_word} · {planned} planned cells · {gaps} empty spots · {fill_ins} {fill_in_word} · {row_count} rows</p>
+<p class=\"summary\">{tracks} {track_word} · {planned} planned {cell_word} · {gaps} empty {spot_word} · {fill_ins} {fill_in_word} · {row_count} {row_word}</p>
 <table>
 <thead>
 <tr><th>Turn</th><th>Track</th><th>Title</th><th>Person editing now</th>
@@ -231,6 +231,13 @@ footer {{ margin-top: 18px; color: #555; font-size: 12px; }}
         } else {
             "tracks"
         },
+        cell_word = if sheet.header.planned_cells == 1 {
+            "cell"
+        } else {
+            "cells"
+        },
+        spot_word = if sheet.header.gaps == 1 { "spot" } else { "spots" },
+        row_word = if sheet.header.rows == 1 { "row" } else { "rows" },
         planned = sheet.header.planned_cells,
         gaps = sheet.header.gaps,
         fill_ins = sheet.header.fill_ins,

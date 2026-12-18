@@ -920,6 +920,11 @@ pub fn answer_restore(
     // message (D-127).
     let queue = crate::engine::parse_settings(&event)
         .is_ok_and(|settings| settings.mode == crate::settings::Mode::Queue);
+    let queue_over = queue
+        && matches!(
+            crate::engine::queue_phase_in(&transaction, event_id, event.state, now),
+            Ok(crate::engine::QueuePhase::Stopped | crate::engine::QueuePhase::Done)
+        );
     let seed_ask = if answer == RestoreAnswer::Restored {
         pre_lock_seed_ask(&transaction, &event, &participant, now)?
     } else {
@@ -927,8 +932,11 @@ pub fn answer_restore(
     };
     let content = match answer {
         RestoreAnswer::Restored => match seed_ask {
-            Some(ask) => format!("{}\n{ask}", crate::restore_recovery::welcome_text(queue)),
-            None => crate::restore_recovery::welcome_text(queue).to_string(),
+            Some(ask) => format!(
+                "{}\n{ask}",
+                crate::restore_recovery::welcome_text(queue, queue_over)
+            ),
+            None => crate::restore_recovery::welcome_text(queue, queue_over).to_string(),
         },
         RestoreAnswer::Declined => {
             "You stay out of the event. The bot sends you no DMs unless the host asks you again."

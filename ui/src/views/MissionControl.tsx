@@ -1941,7 +1941,7 @@ function SeedRoundCard({
           {lateSeeds.length > 0 ? (
             <p className="field-help field-help--danger" id="late-seed-help">
               The late {lateSeeds.length === 1 ? "seed" : "seeds"} from {lateSeedNames}{" "}
-              {lateSeeds.length === 1 ? "is" : "are"} in the next call. Decide{" "}
+              {lateSeeds.length === 1 ? "is" : "are"} waiting below. Decide{" "}
               {lateSeeds.length === 1 ? "it" : "them"} before you {closeVerb(event)}.
             </p>
           ) : null}

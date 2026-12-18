@@ -412,7 +412,14 @@ export function RevealView({
     for (const track of [...data.album].sort(
       (left, right) => right.seedOwnerName.length - left.seedOwnerName.length,
     )) {
-      out = out.split(trackOf(track.seedOwnerName)).join(`Track ${track.position}`);
+      // The server may write either possessive form.
+      for (const phrase of [
+        trackOf(track.seedOwnerName),
+        `${track.seedOwnerName}'s track`,
+        `${track.seedOwnerName}' track`,
+      ]) {
+        out = out.split(phrase).join(`Track ${track.position}`);
+      }
     }
     return maskNames({ owners: albumOwners, people: albumPeople, hidden: true }, out);
   };

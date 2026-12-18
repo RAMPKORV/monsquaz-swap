@@ -125,9 +125,9 @@ function JoinPage() {
         one.
       </p>
       <p>
-        A valid <Term term="seed">seed</Term> makes a person a participant. A person without a <Term term="seed">seed</Term> when joining closes leaves the
-        event and gets one message. You can add them later as a{" "}
-        <Term term="fillIn">fill-in</Term>.
+        A valid <Term term="seed">seed</Term> makes a person a participant. A person without a{" "}
+        <Term term="seed">seed</Term> when joining closes leaves the event and gets one message. You
+        can add them later as a <Term term="fillIn">fill-in</Term>.
       </p>
       <p>
         A person can leave at any time. The person keeps past credits, and the host can invite them

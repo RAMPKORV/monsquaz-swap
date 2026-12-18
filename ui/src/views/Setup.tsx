@@ -851,7 +851,9 @@ function LockedRoundWindow({
       ) : null}
       {fromRound !== null && lengthEditable ? (
         <p className="field-help" id="locked-round-scope">
-          This length applies from Round {fromRound} onward.
+          {draft.mode === "Queue"
+            ? "This length applies to new claims."
+            : `This length applies from Round ${fromRound} onward.`}
         </p>
       ) : null}
     </>
@@ -2062,9 +2064,11 @@ function ReadinessCheck({
             packReady
               ? "Uploaded."
               : eventExists
-                ? draft.mode === "Queue"
-                  ? "Optional. Upload it before you open joining, or people start from nothing. The bot posts it in the announcement channel."
-                  : "Optional. Upload it before you open Round 1, or people start from nothing. The bot posts it in the announcement channel."
+                ? event?.seedRoundOpen
+                  ? "The pack can no longer change. People start from nothing."
+                  : draft.mode === "Queue"
+                    ? "Optional. Upload it before you open joining, or people start from nothing. The bot posts it in the announcement channel."
+                    : "Optional. Upload it before you open Round 1, or people start from nothing. The bot posts it in the announcement channel."
                 : "Optional. You can add it after you create the event."
           }
           // R1 #14: the link names the action and opens the upload itself.

@@ -375,17 +375,26 @@ fn announce(conn: &Connection, change: &Change<'_>, to_round: u32) -> Result<usi
             event_id,
             &Effect::Channel {
                 channel_id,
-                content: format!(
-                    "The host changed the round length from {} h to {} h. Rounds {} now end {}, so the schedule moved. Check your DM for your new date.",
-                    hours(settings.round_window_secs),
-                    hours(length_secs),
-                    round_range(from_round, to_round),
-                    if length_secs > settings.round_window_secs {
-                        "later"
-                    } else {
-                        "earlier"
-                    }
-                ),
+                content: if settings.mode == crate::settings::Mode::Queue {
+                    // A queue has no rounds or schedule: one window sentence.
+                    format!(
+                        "The host changed the edit window from {} h to {} h. Each claimed track uses the new time.",
+                        hours(settings.round_window_secs),
+                        hours(length_secs)
+                    )
+                } else {
+                    format!(
+                        "The host changed the round length from {} h to {} h. Rounds {} now end {}, so the schedule moved. Check your DM for your new date.",
+                        hours(settings.round_window_secs),
+                        hours(length_secs),
+                        round_range(from_round, to_round),
+                        if length_secs > settings.round_window_secs {
+                            "later"
+                        } else {
+                            "earlier"
+                        }
+                    )
+                },
             },
             now,
         )?;

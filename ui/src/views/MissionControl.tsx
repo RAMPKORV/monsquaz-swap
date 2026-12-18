@@ -275,10 +275,18 @@ export function MissionControlView({
   const closingRound = data.rounds.find(
     (row) => row.state === "current" && row.kind === "exchange",
   );
+  // A hole has no assignment row, so its cell reads planned, not gap.
   const emptyTracks = closingRound
-    ? closingRound.cells.flatMap((cell, index) =>
-        cell === "gap" ? [closingRound.trackCodes[index]] : [],
-      )
+    ? [
+        ...new Set([
+          ...closingRound.cells.flatMap((cell, index) =>
+            cell === "gap" ? [closingRound.trackCodes[index]] : [],
+          ),
+          ...(data.holes ?? [])
+            .filter((hole) => hole.roundNo === closingRound.round)
+            .map((hole) => hole.trackCode),
+        ]),
+      ]
     : [];
   const strandedTurns = (data.unresolved ?? []).filter((turn) => turn.passOnly);
   const moveDeadlineAt = moveDeadline ? zonedEpoch(moveDeadline, zone) : Number.NaN;

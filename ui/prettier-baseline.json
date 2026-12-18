@@ -62,12 +62,6 @@
       "count": 1
     },
     {
-      "file": "ui/src/components/help/HelpView.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/format.test.ts",
       "rule": "format",
       "text": "not formatted with Prettier",

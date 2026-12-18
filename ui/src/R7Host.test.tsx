@@ -385,7 +385,9 @@ describe("the People banner and the paused clock", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Reveal show" });
     expect(
-      await screen.findByText("The title window waits until you resume the event."),
+      await screen.findByText(
+        "The title window waits until you resume the event in Mission control.",
+      ),
     ).toBeInTheDocument();
   });
 

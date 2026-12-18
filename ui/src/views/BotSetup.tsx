@@ -462,6 +462,14 @@ export function BotSetupDialog({
             },
       );
     } catch (nextError) {
+      if (where === "mapping") {
+        // The server select may already show the new server: never keep the
+        // old server's channels beside it.
+        setChannels([]);
+        setAnnouncementId("");
+        setRevealId("");
+        setHostId("");
+      }
       setError(describeError(nextError, where));
     } finally {
       setBusy(null);

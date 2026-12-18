@@ -152,7 +152,7 @@ describe("the queue title window on the reveal preview", () => {
   it("waits on a paused window after its stored due time", () => {
     renderQueue("Paused", false, data.publishBlockers);
     const text = document.body.textContent ?? "";
-    expect(text).toContain("The title window waits until you resume the event.");
+    expect(text).toContain("The title window waits until you resume the event in Mission control.");
     expect(text).not.toContain("The title window ended");
   });
 

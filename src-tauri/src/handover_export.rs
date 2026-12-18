@@ -100,10 +100,17 @@ fn csv_row(sheet: &HandoverSheet, row: &HandoverRow, late: &[LateCell]) -> Strin
 }
 
 fn field(value: &str) -> String {
+    // A participant writes the title or name: a leading formula character
+    // must never reach the spreadsheet as one.
+    let value = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{value}")
+    } else {
+        value.to_string()
+    };
     if value.contains([',', '"', '\n', '\r']) || value.starts_with(' ') || value.ends_with(' ') {
         format!("\"{}\"", value.replace('"', "\"\""))
     } else {
-        value.to_string()
+        value
     }
 }
 

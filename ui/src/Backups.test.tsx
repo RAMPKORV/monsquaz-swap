@@ -1160,7 +1160,7 @@ describe("BackupCard", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /did not let the bot read the DMs of 1 participant\. Choose Reconnect bot, or send to the others\./,
+        /did not let the bot read the DMs of 1 participant\. Use the button below, or send to the others\./,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/every 30 seconds/i)).not.toBeInTheDocument();

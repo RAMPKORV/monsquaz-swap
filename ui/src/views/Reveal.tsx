@@ -644,18 +644,18 @@ export function RevealView({
               <span>
                 {queueNotStarted
                   ? "Preview. The queue has not started. You can check titles and credits now."
-                  : queueStopped
-                    ? blockedCount > 0
-                      ? `Preview. The queue is stopped. ${countOf(blockedCount, "track")} ${
-                          blockedCount === 1 ? "is" : "are"
-                        } still out; the list below names ${
-                          blockedCount === 1 ? "it" : "each one"
-                        }. Publish opens when the last open turn ends.`
-                      : "Preview. The queue is stopped. You can publish when you are ready."
-                    : queuePaused
-                      ? `Preview. The event is paused${
-                          queueStopped ? " and the queue is stopped" : ""
-                        }, so every deadline waits. Resume to continue.`
+                  : queuePaused
+                    ? `Preview. The event is paused${
+                        queueStopped ? " and the queue is stopped" : ""
+                      }, so every deadline waits. Resume the event in Mission control.`
+                    : queueStopped
+                      ? blockedCount > 0
+                        ? `Preview. The queue is stopped. ${countOf(blockedCount, "track")} ${
+                            blockedCount === 1 ? "is" : "are"
+                          } still out; the list below names ${
+                            blockedCount === 1 ? "it" : "each one"
+                          }. Publish opens when the last open turn ends.`
+                        : "Preview. The queue is stopped. You can publish when you are ready."
                       : `Preview. The queue is still running. ${countOf(
                           blockedCount,
                           "track",
@@ -746,7 +746,7 @@ export function RevealView({
                   : "You can name any remaining track in Host tools. Publish opens when the last open turn ends."
               }`
             : queuePaused
-              ? " The title window waits until you resume the event."
+              ? " The title window waits until you resume the event in Mission control."
               : ` Final editors can name tracks until ${formatInstant(
                   queue.titlesDueAt,
                   event.hostTimezone,

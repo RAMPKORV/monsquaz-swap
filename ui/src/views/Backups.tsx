@@ -1132,13 +1132,13 @@ function restoreBlockText(check: RestoreCheck): string {
     case "other_bot":
       return "The bot that is connected now is not the bot that was connected when the backup was made, so it cannot read those DMs. Connect the same bot account as the backup. Backups never hold the bot key. Choose Paste a new key.";
     case "offline":
-      return "The bot could not reach Discord, so it could not read its DMs. Choose Reconnect bot, or send to the others.";
+      return "The bot could not reach Discord, so it could not read its DMs. Use the button below, or send to the others.";
     case "no_access":
-      return `Discord did not let the bot read the DMs of ${who}. Choose Reconnect bot, or send to the others.`;
+      return `Discord did not let the bot read the DMs of ${who}. Use the button below, or send to the others.`;
     case "partial":
-      return `The bot could not read the DMs of ${who} back to the backup time. Choose Reconnect bot, or send to the others.`;
+      return `The bot could not read the DMs of ${who} back to the backup time. Use the button below, or send to the others.`;
     default:
-      return `The bot could not read the DMs of ${who}. Choose Reconnect bot, or send to the others.`;
+      return `The bot could not read the DMs of ${who}. Use the button below, or send to the others.`;
   }
 }
 

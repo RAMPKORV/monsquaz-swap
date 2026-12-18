@@ -317,6 +317,13 @@ pub(crate) fn open_round_deadline(
     event_id: &str,
     round_no: u32,
 ) -> Result<i64, EngineError> {
+    // A queue has no exchange-round rows. The fill-in deadline follows the
+    // edit window, and 0 lets the default due time do that.
+    if swap_db::EventRepo::get(conn, event_id)?.is_some_and(|event| {
+        parse_settings(&event).is_ok_and(|settings| settings.mode == crate::settings::Mode::Queue)
+    }) {
+        return Ok(0);
+    }
     let round = RoundRepo::get(conn, event_id, round_no)?
         .ok_or(EngineError::RoundNotOpen { round: round_no })?;
     if round.status != RoundStatus::Open {

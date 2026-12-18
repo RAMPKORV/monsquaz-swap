@@ -399,7 +399,7 @@ export function PlannerView({
   const phaseSummary =
     groupPhases.length === 0
       ? ""
-      : `In ${phaseRanges.includes("–") ? "rounds" : "round"} ${phaseRanges}, a track stays inside the group that seeded it.` +
+      : `In ${groupPhases.length > 1 || phaseRanges.includes("–") ? "rounds" : "round"} ${phaseRanges}, a track stays inside the group that seeded it.` +
         (firstOpen ? ` From Round ${firstOpen.startRound + 2}, a track can go to anyone.` : "");
 
   // One roving tab stop over every interactive cell: edits, gaps, and

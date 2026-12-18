@@ -806,7 +806,11 @@ pub(super) fn mission_control_with_health(
                 .assignment_id
                 .as_deref()
                 .and_then(|id| assignments.iter().find(|assignment| assignment.id == id));
-            if assignment.is_some_and(|assignment| assignment.round + 2 < event_summary.round) {
+            // A queue turn is not tied to the newest batch: its card stays
+            // until the decision closes.
+            if settings_json.mode == Mode::Classic
+                && assignment.is_some_and(|assignment| assignment.round + 2 < event_summary.round)
+            {
                 continue;
             }
             let track_code = assignment

@@ -1213,7 +1213,10 @@ pub fn accept_late_seed_as(
     let max = seed.max_handoffs;
     let can_change = crate::preferences::picks_tracks(&settings)
         && max > crate::preferences::minimum_tracks(&settings);
-    let cap = if !crate::preferences::picks_tracks(&settings) {
+    let cap = if settings.mode == crate::settings::Mode::Queue {
+        // A late joiner can claim one more than the base cap.
+        format!("You can claim up to {max} tracks, plus one for a late seed.")
+    } else if !crate::preferences::picks_tracks(&settings) {
         crate::preferences::claim_cap_rule(&settings).to_string()
     } else {
         crate::delivery::change_limit_line(max, can_change, false)

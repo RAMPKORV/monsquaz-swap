@@ -225,9 +225,24 @@ fn final_edits_in(conn: &Connection, event_id: &str) -> Result<Vec<AssignmentRec
     let settings = super::parse_settings(&event)?;
     let assignments = AssignmentRepo::list_for_event(conn, event_id)?;
     if settings.mode == Mode::Queue {
+        // Someone still holds the track: its final editor is not known.
+        let held: std::collections::HashSet<String> = assignments
+            .iter()
+            .filter(|assignment| {
+                matches!(
+                    assignment.status,
+                    AssignmentStatus::Offered
+                        | AssignmentStatus::Claimed
+                        | AssignmentStatus::Overdue
+                )
+            })
+            .map(|assignment| assignment.track_code.clone())
+            .collect();
         let mut latest: HashMap<String, AssignmentRecord> = HashMap::new();
         for assignment in assignments {
-            if assignment.status != AssignmentStatus::Submitted {
+            if assignment.status != AssignmentStatus::Submitted
+                || held.contains(&assignment.track_code)
+            {
                 continue;
             }
             let replace = latest.get(&assignment.track_code).is_none_or(|current| {

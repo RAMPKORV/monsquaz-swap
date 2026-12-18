@@ -699,7 +699,7 @@ export function RevealView({
         <p className="reveal-gate" role="status">
           <Icon name="clock" size={16} />
           {blockedTurns > 0
-            ? `${countOf(blockedTurns, "track")} still ${
+            ? `${countOf(blockedTurns, "turn")} still ${
                 blockedTurns === 1 ? "needs" : "need"
               } a decision; marked in the album.`
             : mode === "Queue"

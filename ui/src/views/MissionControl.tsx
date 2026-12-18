@@ -412,7 +412,13 @@ export function MissionControlView({
                 ? "late-seed-help"
                 : "seed-minimum-help"
               : undefined,
-          note: openingStep ? emptyTracksLine(emptyTracks.map((code) => track.name(code))) : null,
+          note: openingStep
+            ? emptyTracks.length === 0
+              ? null
+              : track.names.hidden
+                ? `${countOf(emptyTracks.length, "track")} will stay empty.`
+                : emptyTracksLine(emptyTracks.map((code) => track.name(code)))
+            : null,
           optional: optionalStep,
           passTurns: openingStep
             ? strandedTurns.map((turn) => ({

@@ -222,6 +222,12 @@ export function PeopleView({
   );
   const [claimError, setClaimError] = useState<string | null>(null);
   const capLimit = claimCapLimit(data.event);
+  // A strict plan gives every person one track per round: the engine clamps
+  // to that floor, so the dialog must not offer less.
+  const capFloor =
+    data.event?.mode !== "Queue" && data.event?.handoffPolicy === "Strict"
+      ? Math.max(1, Math.min(data.event?.exchangeRounds ?? 1, capLimit))
+      : 1;
 
   // MSW-116: the two host actions that act on a person, not on a turn.
   const [skipTarget, setSkipTarget] = useState<PersonRow | null>(null);
@@ -1684,12 +1690,12 @@ export function PeopleView({
                 variant="primary"
                 disabled={
                   !Number.isInteger(Number(claimValue)) ||
-                  Number(claimValue) < 1 ||
+                  Number(claimValue) < capFloor ||
                   Number(claimValue) > capLimit
                 }
                 onClick={async () => {
                   const count = Number(claimValue);
-                  if (!Number.isInteger(count) || count < 1 || count > capLimit) {
+                  if (!Number.isInteger(count) || count < capFloor || count > capLimit) {
                     return;
                   }
                   setClaimError(null);
@@ -1726,13 +1732,13 @@ export function PeopleView({
             label={capWords(data.event?.mode).column}
             htmlFor="claim-cap"
             helpId="claim-cap-help"
-            help={`The number of tracks this person edits. Enter 1 to ${capLimit}.`}
+            help={`The number of tracks this person edits. Enter ${capFloor} to ${capLimit}.`}
           >
             <input
               id="claim-cap"
               className="input"
               type="number"
-              min={1}
+              min={capFloor}
               max={capLimit}
               value={claimValue}
               onChange={(event) => setClaimValue(event.target.value)}

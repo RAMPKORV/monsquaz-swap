@@ -269,9 +269,12 @@ export function PublishDialog({
             helpId="album-link-help"
             help={
               <>
-                The album ZIP is {megabytes(albumBytes)} MB. Discord accepts{" "}
-                {megabytes(uploadLimit)} MB on this server, so the bot cannot attach it. Put the
-                album on a shared drive and paste the link.
+                The album ZIP is{" "}
+                {megabytes(albumBytes) === megabytes(uploadLimit)
+                  ? `a little more than ${megabytes(uploadLimit)}`
+                  : megabytes(albumBytes)}{" "}
+                MB. Discord accepts {megabytes(uploadLimit)} MB on this server, so the bot cannot
+                attach it. Put the album on a shared drive and paste the link.
               </>
             }
           >

@@ -617,7 +617,7 @@ describe("App", () => {
     });
     expect(dialog).toHaveTextContent("Each person edits at most 5 tracks.");
     expect(within(dialog).getByLabelText("Tracks to edit")).toHaveAttribute("max", "5");
-    expect(dialog).toHaveTextContent("Enter 1 to 5.");
+    expect(dialog).toHaveTextContent("Enter 5 to 5.");
   });
 
   it("counts and filters the status the roster shows", async () => {

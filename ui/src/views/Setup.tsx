@@ -783,8 +783,6 @@ function LockedRoundWindow({
 }) {
   const { data, editable, lengthFailure } = lock;
   const lengthEditable = editable.has("round_length");
-  // The reason belongs to the next length change, so the select starts empty.
-  const [reasonPicked, setReasonPicked] = useState(false);
   const minHours = data.roundLengthMinHours;
   const maxHours = data.roundLengthMaxHours;
   const fromRound = data.roundLengthFromRound;
@@ -836,11 +834,10 @@ function LockedRoundWindow({
             data-field="locked-round-reason"
             aria-describedby="locked-round-reason-help"
             className="input"
-            value={reasonPicked ? draft.roundLengthReason : ""}
-            onChange={(event) => {
-              setReasonPicked(true);
-              update("roundLengthReason", event.target.value as EventDraft["roundLengthReason"]);
-            }}
+            value={draft.roundLengthReason}
+            onChange={(event) =>
+              update("roundLengthReason", event.target.value as EventDraft["roundLengthReason"])
+            }
           >
             <option value="" disabled>
               Choose a reason
@@ -1395,7 +1392,7 @@ function BasicsFields({
                       field="final-round-window"
                       value={draft.finalRoundWindowHours ?? null}
                       optional
-                      min={12}
+                      min={1}
                       max={336}
                       disabled={!lock.editable.has("final_round_length")}
                       placeholder={String(draft.roundWindowHours)}
@@ -1408,7 +1405,7 @@ function BasicsFields({
                       field="final-round-window"
                       value={draft.finalRoundWindowHours ?? null}
                       optional
-                      min={12}
+                      min={1}
                       max={336}
                       fallback={draft.roundWindowHours}
                       describedBy="final-round-help"

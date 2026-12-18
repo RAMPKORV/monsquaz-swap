@@ -107,10 +107,10 @@ describe("the locked setup", () => {
     expect(screen.getAllByText(/no longer change|stay as they are/i)).toHaveLength(1);
   });
 
-  it("leaves the length reason empty until the host picks one", async () => {
+  it("shows the stored length reason", async () => {
     await renderSetup("default");
     const reason = screen.getByLabelText("Why the length changes");
-    expect(reason).toHaveValue("");
+    expect(reason).toHaveValue("group_needs_time");
     fireEvent.change(reason, { target: { value: "holiday" } });
     expect(reason).toHaveValue("holiday");
   });

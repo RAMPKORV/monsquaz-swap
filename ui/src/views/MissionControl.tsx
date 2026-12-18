@@ -1542,7 +1542,11 @@ function StarterPackCard({
           </div>
           <p className="card__meta">
             {pack
-              ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`
+              ? `${pack.filename} · ${
+                  pack.size < 1024 * 1024
+                    ? `${Math.max(1, Math.round(pack.size / 1024))} KB`
+                    : `${(pack.size / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`
+                }`
               : event.packId
                 ? `The ${noun} is uploaded`
                 : `No ${noun} uploaded`}

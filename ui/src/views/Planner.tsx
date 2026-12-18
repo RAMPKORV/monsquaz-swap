@@ -481,16 +481,16 @@ export function PlannerView({
   const holes = data.lockCheck?.holes ?? [];
   const gapCount = plannerGapCount(data);
   const holeCount = gapCount;
-  const firstHoles = holes
+  const namedHoles = holes
     .slice(0, 4)
-    .map((hole) => `R${String(hole.round).padStart(2, "0")} ${track.name(hole.trackCode)}`)
-    .join(", ");
+    .map((hole) => `R${String(hole.round).padStart(2, "0")} ${track.name(hole.trackCode)}`);
+  const restHoles = holeCount - namedHoles.length;
   const holeSummary =
     holeCount === 0
       ? ""
       : `${holeCount === 1 ? "1 cell is empty" : `${holeCount} cells are empty`}${
-          firstHoles ? `: ${firstHoles}` : ""
-        }${holeCount > 4 ? ` and ${holeCount - 4} more` : ""}.`;
+          namedHoles.length > 0 ? `: ${namedHoles.join(", ")}` : ""
+        }${restHoles > 0 ? ` and ${restHoles} more` : ""}.`;
   // The independent plan check can also refuse a plan with no holes (a repeat
   // or a missing person). The primary stays disabled for every block.
   const lockBlocked =

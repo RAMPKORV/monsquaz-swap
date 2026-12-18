@@ -302,6 +302,12 @@ fn render(
         |deadline| {
             if deadline <= clock {
                 "The deadline passed.".to_string()
+            } else if event.state == EventState::Paused {
+                // A relative stamp keeps counting while the pause is frozen.
+                format!(
+                    "Next deadline <t:{}:f>, on hold until the host resumes.",
+                    deadline + shift
+                )
             } else {
                 format!("Next deadline <t:{}:R>.", deadline + shift)
             }

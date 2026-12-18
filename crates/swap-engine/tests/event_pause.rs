@@ -355,8 +355,11 @@ fn the_status_post_keeps_the_deadline_while_paused() {
         .expect("the status post renders");
     assert!(!text.contains("The deadline passed"), "{text}");
     assert!(
-        text.contains(&format!("<t:{}:R>", deadline + (now - (T4 + 10)))),
-        "the post names the shifted deadline: {text}"
+        text.contains(&format!(
+            "<t:{}:f>, on hold until the host resumes.",
+            deadline + (now - (T4 + 10))
+        )),
+        "the post names the shifted deadline as held: {text}"
     );
 }
 

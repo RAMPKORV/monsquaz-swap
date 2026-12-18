@@ -79,9 +79,17 @@ pub async fn host_export_handover(
         let text = match format.as_str() {
             "csv" => crate::handover_export::handover_csv(&sheet.sheet, &sheet.late_cells),
             "html" => {
-                let timezone = read_settings(&app)
-                    .map(|settings| settings.timezone)
-                    .unwrap_or_else(|_| "UTC".to_string());
+                // The page promises the event zone. The app default is only
+                // a fallback for an event that has none.
+                let event_zone =
+                    serde_json::from_str::<swap_engine::EventSettings>(&event.settings_json)
+                        .ok()
+                        .and_then(|settings| settings.host_timezone);
+                let timezone = event_zone.unwrap_or_else(|| {
+                    read_settings(&app)
+                        .map(|settings| settings.timezone)
+                        .unwrap_or_else(|_| "UTC".to_string())
+                });
                 crate::handover_export::handover_html(&sheet.sheet, &timezone, &sheet.late_cells)
             }
             other => return Err(format!("unknown handover format: {other}")),

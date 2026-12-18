@@ -171,7 +171,8 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     return card(
       `${capital(deadlineNoun(event))} passed`,
       `${late} People can still join until you ${closeVerb(event)}.`,
-      joinSeedLine(event.hasPack, event.mode),
+      // A seed sent now is judged by the host, not by the passed deadline.
+      "Send it now: the host decides whether to add it.",
     );
   }
   if (allSeedsIn(event)) {

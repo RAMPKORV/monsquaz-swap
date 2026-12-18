@@ -702,7 +702,10 @@ export function PeopleView({
     try {
       await onLeaveChange?.(target.row.id, target.leave);
       const holding = target.row.holding ?? target.row.offer;
-      const carry = target.leave && holding && data.event?.mode !== "Queue" ? holding : null;
+      const carry =
+        target.leave && holding && data.event?.mode !== "Queue" && data.event?.stage !== "Paused"
+          ? holding
+          : null;
       setLeaveFor(null);
       if (carry) {
         onCarryFillIn?.({
@@ -860,6 +863,9 @@ export function PeopleView({
 
   // An offer is a held turn for leave and remove: the engine skips it too.
   const leaveTurn = leaveFor ? (leaveFor.row.holding ?? leaveFor.row.offer) : null;
+  // A paused event refuses a fill-in, so the leave does not carry one.
+  const carryTurn =
+    leaveTurn !== null && data.event?.mode !== "Queue" && data.event?.stage !== "Paused";
   const removeTurn = personDialog ? (personDialog.row.holding ?? personDialog.row.offer) : null;
   return (
     <div className="view">
@@ -1452,7 +1458,7 @@ export function PeopleView({
                   {leaveBusy
                     ? "Saving…"
                     : leaveFor.leave
-                      ? leaveTurn && data.event?.mode !== "Queue"
+                      ? carryTurn
                         ? "Mark as left and choose a fill-in"
                         : "Mark as left now"
                       : "Send the restore DM"}
@@ -1477,7 +1483,11 @@ export function PeopleView({
                         ? queueStopped
                           ? `After: ${track.name(leaveTurn.trackCode)} stays out. The queue is stopped.`
                           : `After: ${track.name(leaveTurn.trackCode)} goes back to the queue unchanged.`
-                        : `After: ${track.name(leaveTurn.trackCode)} has no one editing it in ${cycleOf(data.event?.mode, leaveTurn.roundNo)}. You choose who takes the track.`}
+                        : `After: ${track.name(leaveTurn.trackCode)} has no one editing it in ${cycleOf(data.event?.mode, leaveTurn.roundNo)}. ${
+                            data.event?.stage === "Paused"
+                              ? "Resume the event to choose who takes it."
+                              : "You choose who takes the track."
+                          }`}
                     </li>
                   </>
                 ) : (

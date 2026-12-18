@@ -162,9 +162,13 @@ export function formatWaiting(
   now: number = nowSecs(),
 ): string {
   const delta = epochSecs - now;
+  // formatDuration says "now" below a minute, which would read "due in now".
+  if (Math.abs(delta) < 60) {
+    return "due now";
+  }
   return delta > 0
     ? `due in ${formatDuration(delta)}`
-    : `waiting ${formatDuration(delta)}`;
+    : `waiting ${formatDuration(-delta)}`;
 }
 
 function zoneOffsetSecs(epochSecs: number, zone: string | undefined): number {

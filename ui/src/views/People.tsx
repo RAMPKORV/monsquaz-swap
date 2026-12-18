@@ -2220,7 +2220,7 @@ function restoreAskCopy(
       return "Only a confirm returns the person to the queue. The queue is done, so no further offers will come. A skipped turn stays skipped.";
     }
     if (queueStopped) {
-      return "Only a confirm returns the person to the queue. The queue is stopped. No offers will come unless you start a new queue. A skipped turn stays skipped.";
+      return "Only a confirm returns the person to the queue. The queue is stopped. No offers will come again in this event. A skipped turn stays skipped.";
     }
     return "Only a confirm returns the person to the queue. Offers resume at the next batch. A skipped turn stays skipped.";
   }

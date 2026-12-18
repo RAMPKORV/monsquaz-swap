@@ -1214,8 +1214,12 @@ pub fn accept_late_seed_as(
     let can_change = crate::preferences::picks_tracks(&settings)
         && max > crate::preferences::minimum_tracks(&settings);
     let cap = if settings.mode == crate::settings::Mode::Queue {
-        // A late joiner can claim one more than the base cap.
-        format!("You can claim up to {max} tracks, plus one for a late seed.")
+        // The late allowance belongs to a person created after the lock, not
+        // to a late seed. Name a host cap, or say the queue decides.
+        match settings.queue_claims_per_participant {
+            Some(cap) => crate::delivery::change_limit_line(cap, false, false),
+            None => "How many tracks you claim follows the tracks in the queue.".to_string(),
+        }
     } else if !crate::preferences::picks_tracks(&settings) {
         crate::preferences::claim_cap_rule(&settings).to_string()
     } else {

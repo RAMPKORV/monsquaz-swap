@@ -1177,7 +1177,7 @@ describe("App", () => {
     // expires after 5 s, so asserting it here failed whenever CI was slow
     // enough for the save to outlive it.
     expect(
-      await screen.findByRole("heading", { level: 2, name: "New Name" }, { timeout: 5_000 }),
+      await screen.findByRole("heading", { level: 2, name: "New Name" }, { timeout: 20_000 }),
     ).toBeInTheDocument();
   });
 

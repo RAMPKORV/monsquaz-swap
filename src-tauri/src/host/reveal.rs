@@ -1195,8 +1195,17 @@ pub async fn host_upload_album_art(app: AppHandle, path: String) -> Result<Album
         let metadata = fs::metadata(&path).map_err(|error| error.to_string())?;
         if metadata.len() > MAX_ALBUM_ART_BYTES {
             return Err(format!(
-                "The album art is {:.1} MB; the limit is {:.1} MB. Choose a smaller image.",
-                metadata.len() as f64 / (1024.0 * 1024.0),
+                "The album art is {}; the limit is {:.1} MB. Choose a smaller image.",
+                if (metadata.len() * 10) / (1024 * 1024)
+                    == (MAX_ALBUM_ART_BYTES * 10) / (1024 * 1024)
+                {
+                    format!(
+                        "a little more than {:.1} MB",
+                        MAX_ALBUM_ART_BYTES as f64 / (1024.0 * 1024.0)
+                    )
+                } else {
+                    format!("{:.1} MB", metadata.len() as f64 / (1024.0 * 1024.0))
+                },
                 MAX_ALBUM_ART_BYTES as f64 / (1024.0 * 1024.0)
             ));
         }

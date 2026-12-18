@@ -594,7 +594,7 @@ describe("queue-mode destructive dialogs name the step and the track", () => {
     );
     const dialog = screen.getByRole("dialog", { name: "Restore Fay" });
     expect(dialog).toHaveTextContent("The queue is stopped");
-    expect(dialog).toHaveTextContent("No offers will come unless you start a new queue.");
+    expect(dialog).toHaveTextContent("No offers will come again in this event.");
     expect(dialog).not.toHaveTextContent("Offers resume at the next batch");
     window.history.pushState({}, "", "/");
   });

@@ -1506,8 +1506,8 @@ function BasicsFields({
               host reads one line instead of three controls. */}
           <p className="field-help" id="queue-fixed-rules">
             A late first track waits for your approval until you close joining. An expired offer
-            goes back to the queue, you get a card, and the same person gets it again only as a last
-            resort.
+            goes back to the queue, the bot tells you, and the same person gets it again only as a
+            last resort.
           </p>
           <Field
             label="Claim reminder"

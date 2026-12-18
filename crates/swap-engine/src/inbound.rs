@@ -34,8 +34,8 @@ use crate::engine::{
     submit_attachment,
 };
 use crate::leave::{
-    LEAVE_WARNING, LeaveActor, RestoreAnswer, answer_restore, leave_confirm_expired,
-    leave_confirm_token, leave_event,
+    LeaveActor, RestoreAnswer, answer_restore, leave_confirm_expired, leave_confirm_token,
+    leave_event, leave_warning,
 };
 use crate::preferences::{
     LIMIT_FIELD, MAX_TRACKS, TITLE_FIELD, change_limit_button, limit_confirmation, limit_modal,
@@ -4282,9 +4282,13 @@ impl InboundService {
             Some(leave_confirm_token(self.now())),
         )
         .map_err(|error| error.to_string())?;
+        let queue = self
+            .event_settings(&event.id)
+            .map(|settings| settings.mode == crate::settings::Mode::Queue)
+            .unwrap_or(false);
         self.reply(
             interaction,
-            LEAVE_WARNING,
+            leave_warning(queue),
             vec![Button {
                 custom_id: confirm.to_string(),
                 label: "Confirm: leave the event".to_string(),

@@ -1067,19 +1067,32 @@ pub(super) fn mission_control_with_health(
         },
         EventFactDto {
             label: "Round length".to_string(),
-            value: if settings_json.round_window_secs == settings_json.final_round_secs() {
-                format!("{} hours", settings_json.round_window_secs / 3600)
-            } else {
-                format!(
-                    "{} hours · final round {} hours",
-                    settings_json.round_window_secs / 3600,
-                    settings_json.final_round_secs() / 3600
-                )
+            value: {
+                let hours = |secs: i64| {
+                    let count = secs / 3600;
+                    if count == 1 {
+                        "1 hour".to_string()
+                    } else {
+                        format!("{count} hours")
+                    }
+                };
+                if settings_json.round_window_secs == settings_json.final_round_secs() {
+                    hours(settings_json.round_window_secs)
+                } else {
+                    format!(
+                        "{} · final round {}",
+                        hours(settings_json.round_window_secs),
+                        hours(settings_json.final_round_secs())
+                    )
+                }
             },
         },
         EventFactDto {
             label: "Timezone".to_string(),
-            value: settings.timezone.clone(),
+            value: settings_json
+                .host_timezone
+                .clone()
+                .unwrap_or_else(|| settings.timezone.clone()),
         },
         EventFactDto {
             label: "Audio previews".to_string(),
@@ -1115,7 +1128,14 @@ pub(super) fn mission_control_with_health(
                         .map(|at| {
                             format!(
                                 "due {}",
-                                format_local_time(at, &settings.timezone).replace(' ', "\u{a0}")
+                                format_local_time(
+                                    at,
+                                    settings_json
+                                        .host_timezone
+                                        .as_deref()
+                                        .unwrap_or(&settings.timezone),
+                                )
+                                .replace(' ', "\u{a0}")
                             )
                         })
                         .unwrap_or_else(|| "due with the round".to_string())

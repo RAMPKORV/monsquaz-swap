@@ -283,9 +283,9 @@ function claimWindowFailure(draft: EventDraft): string | null {
 }
 
 function roundWindowFailure(draft: EventDraft): string | null {
-  // A classic offer is claimed inside its round, so a queue claim window
-  // left over from another mode does not raise this bound.
-  const min = draft.mode === "Classic" ? 24 : 1;
+  // A classic offer is claimed inside its round, so the claim window does
+  // not raise this bound in either mode.
+  const min = 1;
   return outOfRange(draft.roundWindowHours, min, 336)
     ? `Enter ${draft.mode === "Queue" ? "an edit window" : "a round window"} from ${min} to 336 hours.`
     : null;
@@ -1091,7 +1091,7 @@ function BasicsFields({
   const claimWindowError = claimWindowFailure(draft);
   const roundWindowError = roundWindowFailure(draft);
   // The same bound in the message and the field.
-  const roundWindowMin = draft.mode === "Classic" ? 24 : 1;
+  const roundWindowMin = 1;
   const fillInClaimWindowError = fillInClaimWindowFailure(draft);
   const fillInWindowError = fillInWindowFailure(draft);
   // The plan's minimum and the engine's refusal share the one field slot.
@@ -2188,7 +2188,7 @@ function CreateReviewStep({
         {draft.mode === "Queue" ? null : (
           <ReviewRow
             label="Final round"
-            value={`${draft.finalRoundWindowHours ?? draft.roundWindowHours} hours`}
+            value={countOf(draft.finalRoundWindowHours ?? draft.roundWindowHours, "hour")}
           />
         )}
       </ReviewSection>

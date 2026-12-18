@@ -31,7 +31,13 @@ pub const RESTORE_REQUEST_SECS: i64 = 7 * 24 * 60 * 60;
 /// The warning that every leave path shows before the confirm. It names no
 /// other participant and no track owner. D-107: the warning leads with the
 /// two costs (unsent work and the turn), then the credit, then the one DM.
-pub const LEAVE_WARNING: &str = "Leave the swap? Work you have not sent is lost. A track you hold goes on to the next person. The host chooses a fill-in if no one can take it. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that, unless you or the host asks you back. Press Confirm within 15 minutes.";
+pub fn leave_warning(queue: bool) -> &'static str {
+    if queue {
+        "Leave the swap? Work you have not sent is lost. A track you hold goes back to the queue, or stays out when the queue is stopped. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that, unless you or the host asks you back. Press Confirm within 15 minutes."
+    } else {
+        "Leave the swap? Work you have not sent is lost. A track you hold goes on to the next person. The host chooses a fill-in if no one can take it. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that, unless you or the host asks you back. Press Confirm within 15 minutes."
+    }
+}
 
 /// The one message that a removed person gets (D-058). It is plain, it names
 /// no other person, and it carries no blame. The reason stays in the host
@@ -1140,7 +1146,7 @@ mod tests {
             "The bot sends you nothing else before that, unless you or the host asks you back.",
             "Press Confirm within 15 minutes.",
         ] {
-            assert!(LEAVE_WARNING.contains(phrase), "missing: {phrase}");
+            assert!(leave_warning(false).contains(phrase), "missing: {phrase}");
         }
     }
 }

@@ -38,7 +38,7 @@ The app never accepts a change that breaks stored data:
 | Event name | `Monsquaz Swap <n>` | Free text, not empty | Open |
 | Mode | Classic | Classic (rounds); Queue. The host picks the mode | Open; not after a seed exists |
 | Rounds | Automatic: every person can edit every other track (`N-1` exchange rounds) | Automatic, or a number of exchange rounds. Round 1 is the seed round and is not counted here | Open; never below the planned or opened rounds |
-| Round length | 24 hours | Above zero, at most 336 hours. In classic mode at least the claim window | Open and roster locked (rounds that did not open) |
+| Round length | 24 hours | Above zero, at most 336 hours | Open and roster locked (rounds that did not open) |
 | Final round length | Same as the round length | Same as the round length, or a number of hours above zero. A stored value stays | Open and roster locked (until the final round opens) |
 | Claim window | 24 hours | Above zero | Open; roster locked until the event starts. The queue keeps it until the queue starts (D-033) |
 | Claim reminder (queue) | 12 hours after the offer | Off, or a time before the end of the claim window. A classic event keeps no reminder | Open |

@@ -1423,7 +1423,13 @@ function AlbumArtCard() {
       ) : null}
       <div className="seed-round-row">
         <p className="card__meta">
-          {art ? `${art.filename} · ${(art.size / (1024 * 1024)).toFixed(1)} MB` : "No album art"}
+          {art
+            ? `${art.filename} · ${
+                art.size < 1024 * 1024
+                  ? `${Math.max(1, Math.round(art.size / 1024))} KB`
+                  : `${(art.size / (1024 * 1024)).toFixed(1)} MB`
+              }`
+            : "No album art"}
         </p>
         <div className="header-actions">
           <Button variant="secondary" icon="file" onClick={chooseArt} disabled={busy}>

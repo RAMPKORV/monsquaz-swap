@@ -892,7 +892,7 @@ impl<'a> ReadinessPass<'a> {
                         self.event_id,
                         &Effect::Dm {
                             user_id: participant.user_id.clone(),
-                            content: "You have no claims left in this event: you took every track you can get. No more tracks come to you. Finish any track you hold now.".to_string(),
+                            content: "You have no claims left in this event: you took every planned track you can get. No more planned tracks come to you, but an extra turn can still arrive. Finish any track you hold now.".to_string(),
                             file_ask: false,
                         },
                         self.now,

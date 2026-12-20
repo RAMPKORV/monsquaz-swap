@@ -254,6 +254,18 @@ function claimCapFailure(draft: EventDraft): string | null {
     : null;
 }
 
+/** A queue cap must stay under the tracks the queue can offer. */
+function queueTracksFailure(draft: EventDraft, tracks: number | null): string | null {
+  if (draft.mode !== "Queue" || tracks === null || tracks <= 0) {
+    return null;
+  }
+  const cap = draft.queueClaimsPerParticipant;
+  if (cap === null || cap === undefined || cap < tracks) {
+    return null;
+  }
+  return `The queue has ${countOf(tracks, "track")}, so choose ${Math.max(1, tracks - 1)} or less.`;
+}
+
 /** Manual groups: 1 to 4 groups, 2 to 20 people in each group. */
 function groupCountFailure(draft: EventDraft): string | null {
   return draft.mode !== "Queue" &&
@@ -1086,7 +1098,7 @@ function BasicsFields({
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
   const roundsErrorMessage = roundsFailure(draft, minExchangeRounds, derivedRounds);
-  const claimCapError = claimCapFailure(draft);
+  const claimCapError = claimCapFailure(draft) ?? queueTracksFailure(draft, tracks);
   const claimWindowError = claimWindowFailure(draft);
   const roundWindowError = roundWindowFailure(draft);
   // The same bound in the message and the field.
@@ -1457,7 +1469,7 @@ function BasicsFields({
               value={draft.queueClaimsPerParticipant}
               optional
               min={1}
-              max={40}
+              max={tracks !== null && tracks > 1 ? tracks - 1 : 40}
               placeholder="From the participants"
               describedBy={
                 claimCapError ? "queue-claims-help queue-claims-error" : "queue-claims-help"
@@ -1621,6 +1633,7 @@ function CreateStartStep({
     : (roundsProblem ??
       roundsFailure(draft, minExchangeRounds, derivedRounds) ??
       claimCapFailure(draft) ??
+      queueTracksFailure(draft, tracks) ??
       groupsFailure(draft) ??
       timingFailure(draft) ??
       claimReminderFailure(draft) ??

@@ -1094,10 +1094,12 @@ export function PlannerView({
                             ))}
                           </ul>
                         )}
-                        <details className="group-list__tracks">
-                          <summary>Tracks</summary>
-                          <p>{group.trackCodes.map((code) => track.Name(code)).join(", ")}</p>
-                        </details>
+                        {track.names.hidden ? null : (
+                          <details className="group-list__tracks">
+                            <summary>Tracks</summary>
+                            <p>{group.trackCodes.map((code) => track.Name(code)).join(", ")}</p>
+                          </details>
+                        )}
                       </li>
                     ))}
                   </ul>

@@ -464,7 +464,10 @@ pub fn welcome_signed_up(
         let deadline = deadline_at
             .map(|at| {
                 if at <= clock {
-                    " The seed deadline passed; a seed you send now waits for the host.".to_string()
+                    format!(
+                        " The {} passed; a seed you send now waits for the host.",
+                        crate::copy::first_deadline(settings.mode == crate::settings::Mode::Queue)
+                    )
                 } else {
                     format!(" before <t:{}:f>", at + shift)
                 }

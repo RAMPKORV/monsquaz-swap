@@ -55,10 +55,19 @@ export function PersonPicker({
   const [pasteProblem, setPasteProblem] = useState<string | null>(null);
   const request = useRef(0);
   const input = useRef<HTMLInputElement | null>(null);
+  // Change clears the pick: put the host back in the search field.
+  const focusAfterClear = useRef(false);
   const focusChange = useRef(false);
   const changeId = `${id}-change`;
 
   const shown = people.filter((person) => !person.bot);
+
+  useEffect(() => {
+    if (focusAfterClear.current && selected === null) {
+      focusAfterClear.current = false;
+      input.current?.focus();
+    }
+  }, [selected]);
 
   useEffect(() => {
     if (selected && selected.id === value && focusChange.current) {
@@ -228,7 +237,10 @@ export function PersonPicker({
           <Button
             id={changeId}
             variant="secondary"
-            onClick={() => onChange(null)}
+            onClick={() => {
+              focusAfterClear.current = true;
+              onChange(null);
+            }}
             disabled={disabled}
           >
             Change

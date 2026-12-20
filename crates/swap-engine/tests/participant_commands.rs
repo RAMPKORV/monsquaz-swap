@@ -379,7 +379,7 @@ async fn help_and_step_in_use_participant_words() {
     );
     assert!(help.contains("its card stays in this chat"), "{help}");
     assert!(
-        help.contains("Extend, Pause offers, Leave event, Skip, Name the track, and Step in"),
+        help.contains("Extend, Pause offers, Leave event, Skip, and Name the track"),
         "{help}"
     );
     assert!(help.contains("/swap status"), "{help}");

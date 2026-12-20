@@ -4930,7 +4930,7 @@ Send the file here in this chat. A file too big to attach? Send a direct downloa
 If your DMs are closed, the bot uses a private thread: mention the bot in the same message as your file or link.
 The newest file counts while the track has not gone on to the next person, and a late file counts while the host decides.
 While you hold a track, its card stays in this chat.
-The card has Extend, Pause offers, Leave event, Skip, Name the track, and Step in.
+The card has Extend, Pause offers, Leave event, Skip, and Name the track. Rounds mode adds Step in.
 Pause offers stops new offers and keeps your current track. Press Resume offers to start them again.
 Step in asks you first when a track needs an extra editor. It is for rounds mode.
 A second account counts as you only after the host links it.

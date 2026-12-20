@@ -156,7 +156,7 @@ export function ExportsCard() {
           <Icon name="alert" size={14} /> {problem}
         </p>
       ) : null}
-      {folders && folders.length > 0 ? (
+      {folders && folders.length > 0 && !track.names.hidden ? (
         <details className="advanced-settings">
           <summary>
             Folder map for {folders.length} {folders.length === 1 ? "person" : "people"}

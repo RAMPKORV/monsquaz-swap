@@ -49,7 +49,14 @@ export function QueueView({
   // "running" must not advertise a next batch on this page.
   const done = overview.done === true || revealed;
   const canStop = onStopQueue !== undefined && queueCanStop(event, overview);
-  const canSend = !paused && !stopped && !done && event.stage === "Active";
+  const canSend =
+    !paused &&
+    !stopped &&
+    !done &&
+    event.stage === "Active" &&
+    overview.waitingClaims > 0 &&
+    (overview.paused ?? 0) < overview.people;
+  const sendHeld = !paused && !stopped && !done && event.stage === "Active" && !canSend;
   const line = missionPhaseLine(event, timezone, overview);
   // D-126/D-127: a paused clock has no live title time. The server answers at
   // the pause clock, and an older snapshot falls back only when not paused.
@@ -153,13 +160,24 @@ export function QueueView({
         {notStarted && !canStart ? (
           <p className="field-help" id="queue-start-help">
             {event.seedRoundOpen
-              ? "Close joining first. The queue starts from Mission control after that."
-              : "Open joining on Mission control, then close it. The queue starts after that."}
+              ? "Close joining first. Then start the queue here."
+              : "Open joining on Mission control, then close it. Then start the queue here."}
+          </p>
+        ) : null}
+        {sendHeld ? (
+          <p className="field-help" id="send-now-help">
+            No offer can go out now. Everyone is paused, at their limit, or holding a track.
           </p>
         ) : null}
         <div className="header-actions">
-          {canSend ? (
-            <Button variant="secondary" icon="arrow-right" onClick={() => onAction("Send now")}>
+          {!paused && !stopped && !done && event.stage === "Active" ? (
+            <Button
+              variant="secondary"
+              icon="arrow-right"
+              disabled={!canSend}
+              describedBy={sendHeld ? "send-now-help" : undefined}
+              onClick={() => onAction("Send now")}
+            >
               Send now
             </Button>
           ) : null}

@@ -468,7 +468,7 @@ export function quietLine(
           countOf(overview.openTurns, "turn"),
         )} still ${overview.openTurns === 1 ? "finishes" : "finish"}.`;
       }
-      return "Nothing needs you. The queue is stopped. Reveal the event when you are ready.";
+      return "Nothing needs you. The queue is stopped. Reveal the event when you are.";
     }
     if (overview?.done) {
       return "Nothing needs you. The queue is done. Reveal the event when you are.";

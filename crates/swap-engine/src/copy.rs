@@ -980,8 +980,15 @@ pub fn fill_in_notice() -> &'static str {
 /// The confirmation before a skip on the track card (D-107). It names the two
 /// costs: the turn is gone, and unsent work is lost.
 pub fn skip_confirm(turn: TurnName) -> String {
+    // A queue hands the track back to itself, not to a person or a fill-in.
+    let next = match turn {
+        TurnName::Turn(_) => {
+            "The track goes back to the queue, or stays out when the queue is stopped."
+        }
+        TurnName::Round(_) => "The track goes on to the next person, or a fill-in.",
+    };
     format!(
-        "Skip {}? You will not get it again. Work you have not sent is lost. The track goes on to the next person, or a fill-in.",
+        "Skip {}? You will not get it again. Work you have not sent is lost. {next}",
         turn.your()
     )
 }

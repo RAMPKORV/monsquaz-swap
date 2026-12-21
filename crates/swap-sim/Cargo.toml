@@ -13,7 +13,7 @@ swap-db = { path = "../swap-db" }
 swap-discord = { path = "../swap-discord", default-features = false }
 swap-engine = { path = "../swap-engine" }
 swap-files = { path = "../swap-files" }
-rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"

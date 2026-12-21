@@ -43,7 +43,9 @@ export function QueueView({
   const notStarted =
     event.stage !== "Active" && event.stage !== "Paused" && event.stage !== "Reveal";
   // The engine starts a queue only from schedule review.
-  const canStart = event.stage === "Schedule review";
+  // The engine refuses a cap at or above the track count.
+  const capTooHigh = event.claimCap !== null && event.tracks > 0 && event.claimCap >= event.tracks;
+  const canStart = event.stage === "Schedule review" && !capTooHigh;
   const stopped = overview.stopped === true;
   // D-127: the reveal ends the queue. An older overview that still says
   // "running" must not advertise a next batch on this page.
@@ -154,9 +156,11 @@ export function QueueView({
         ) : null}
         {notStarted && !canStart ? (
           <p className="field-help" id="queue-start-help">
-            {event.seedRoundOpen
-              ? "Close joining first. Then start the queue here."
-              : "Open joining on Mission control, then close it. Then start the queue here."}
+            {capTooHigh
+              ? `Lower the claim cap in Setup. It must be under the ${event.tracks} tracks in the queue.`
+              : event.seedRoundOpen
+                ? "Close joining first. Then start the queue here."
+                : "Open joining on Mission control, then close it. Then start the queue here."}
           </p>
         ) : null}
         {sendHeld ? (

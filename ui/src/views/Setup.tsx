@@ -590,6 +590,7 @@ export function SetupView({
     : nameMissing ||
       Boolean(draftFailure) ||
       Boolean(reminderFailure) ||
+      queueTracksFailure(draft, data.event?.tracks ?? null) !== null ||
       releaseInvalid ||
       (!editing && Boolean(readinessBlock));
   const closeStep = closeVerb({ mode: draft.mode });

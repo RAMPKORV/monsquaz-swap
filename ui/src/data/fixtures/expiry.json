@@ -33,7 +33,7 @@
             "Noor"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Mateus's track · Noor (step 1)"
+          "subject": "Mateus' track · Noor (step 1)"
         },
         {
           "action": "Offer expired",
@@ -183,7 +183,7 @@
             "Zeynep"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Jonas's track · Zeynep (step 1)"
+          "subject": "Jonas' track · Zeynep (step 1)"
         },
         {
           "action": "Offer expired",
@@ -554,7 +554,7 @@
             "Zeynep"
           ],
           "reason": "eligible track",
-          "subject": "Jonas's track · Zeynep"
+          "subject": "Jonas' track · Zeynep"
         },
         {
           "action": "Queue offer",
@@ -788,7 +788,7 @@
             "Noor"
           ],
           "reason": "eligible track",
-          "subject": "Mateus's track · Noor"
+          "subject": "Mateus' track · Noor"
         },
         {
           "action": "Joining closed and participants fixed",
@@ -978,7 +978,7 @@
             "Mateus",
             "Noor"
           ],
-          "subject": "Mateus's track · Noor (step 1)"
+          "subject": "Mateus' track · Noor (step 1)"
         },
         {
           "action": "Offer expired",
@@ -1033,7 +1033,7 @@
             "Jonas",
             "Zeynep"
           ],
-          "subject": "Jonas's track · Zeynep (step 1)"
+          "subject": "Jonas' track · Zeynep (step 1)"
         }
       ],
       "audio": {

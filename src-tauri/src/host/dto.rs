@@ -92,7 +92,7 @@ pub(super) fn track_label(
 ) -> String {
     owners
         .get(code)
-        .map(|owner| format!("{owner}'s track"))
+        .map(|owner| swap_engine::copy::possessive_track(owner))
         .unwrap_or_else(|| "a track".to_string())
 }
 

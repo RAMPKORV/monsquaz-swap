@@ -744,14 +744,7 @@ function Actions({
         </ul>
       );
     case "Fill-in":
-      // D-125: a pause freezes offers, releases, reminders, and manual fill-in
-      // appointment. The card consequence names the way back, so no control
-      // appears that the engine refuses.
-      if (paused) {
-        return null;
-      }
-      // No candidate means no appointment: the engine already knows there is
-      // nobody to offer, so the card names the only action that can succeed.
+      // A pass sends no offer, so a pause does not refuse it.
       if (item.passOnly || item.decision?.passOnly) {
         return (
           <ul className="queue__choices" role="list">
@@ -766,6 +759,12 @@ function Actions({
             </li>
           </ul>
         );
+      }
+      // D-125: a pause freezes offers, releases, reminders, and manual fill-in
+      // appointment. The card consequence names the way back, so no control
+      // appears that the engine refuses.
+      if (paused) {
+        return null;
       }
       return (
         <ul className="queue__choices" role="list">

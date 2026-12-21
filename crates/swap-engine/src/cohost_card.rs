@@ -398,7 +398,7 @@ fn action_for(decision: &CardDecision, option: u8, now: i64) -> Option<CoHostDec
         (CardDecision::RoundOpen { round_no, due_at }, 1) => {
             let base = due_at.unwrap_or(now).max(now);
             Some(CoHostDecision::ExtendRound {
-                round: round_no - 2,
+                round: *round_no,
                 due_at: base + ROUND_DAY_SECS,
                 reason: "the co-host gave the round one more day",
             })
@@ -448,7 +448,7 @@ fn action_for(decision: &CardDecision, option: u8, now: i64) -> Option<CoHostDec
             1,
         ) => Some(CoHostDecision::PassTurn {
             track_code,
-            round_no: *round_no - 2,
+            round_no: *round_no,
         }),
         _ => None,
     }

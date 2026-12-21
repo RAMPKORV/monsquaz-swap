@@ -32,7 +32,7 @@
             "Mateus"
           ],
           "reason": "The host named the track.",
-          "subject": "Mateus's track"
+          "subject": "Mateus' track"
         },
         {
           "action": "Track title set",
@@ -356,7 +356,7 @@
             "Jonas"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Jonas's track · Ilya"
+          "subject": "Jonas' track · Ilya"
         },
         {
           "action": "Round opened",
@@ -618,7 +618,7 @@
           "people": [
             "Mateus"
           ],
-          "subject": "Mateus's track"
+          "subject": "Mateus' track"
         },
         {
           "action": "Track title set",

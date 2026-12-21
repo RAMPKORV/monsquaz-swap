@@ -160,16 +160,17 @@ pub async fn host_extend_for_participant(
             .to_string(),
         )
         .map_err(|error| error.to_string())?;
+        let paused = event.state == swap_core::EventState::Paused;
         let content = match outcome.status {
             swap_engine::ExtensionStatus::Approved => format!(
-                "The host added {} to {}. The deadline is <t:{}:f>.",
+                "The host added {} to {}. {}",
                 if hours == 1 {
                     "1 hour".to_string()
                 } else {
                     format!("{hours} hours")
                 },
                 your_track(&db, &event.id, assignment.round),
-                outcome.due_at.unwrap_or(now)
+                swap_engine::copy::extension_window(outcome.due_at.unwrap_or(now), paused)
             ),
             swap_engine::ExtensionStatus::PendingHost => format!(
                 "The host asked for {} more hours for {}. You get a message when the host decides.",

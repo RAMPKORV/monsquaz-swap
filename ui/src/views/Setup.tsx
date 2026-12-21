@@ -550,6 +550,7 @@ export function SetupView({
     () =>
       locked ||
       shapeFailure !== null ||
+      queueTracksFailure(draft, data.event?.tracks ?? null) !== null ||
       new URLSearchParams(window.location.search).get("advanced") === "1",
   );
   const nameMissing = draft.name.trim().length === 0;
@@ -582,7 +583,8 @@ export function SetupView({
     ? (lengthFailure ?? claimFailure)
     : nameMissing
       ? NAME_FAILURE
-      : (draftFailure ??
+      : (queueTracksFailure(draft, data.event?.tracks ?? null) ??
+        draftFailure ??
         reminderFailure ??
         (releaseInvalid ? RELEASE_FAILURE : isLast && !editing ? readinessBlock : null));
   const saveDisabled = locked
@@ -2138,7 +2140,8 @@ function CreateReviewStep({
   const cap = draft.mode === "Queue" ? (draft.queueClaimsPerParticipant ?? null) : null;
   const derivedRounds = data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
   const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds, derivedRounds);
-  const claimCapError = claimCapFailure(draft);
+  const claimCapError =
+    claimCapFailure(draft) ?? queueTracksFailure(draft, data.event?.tracks ?? null);
   return (
     <div className="wizard-grid">
       {/* The name is the one value the host typed on the first step, so the

@@ -1233,7 +1233,7 @@ export function Queue({
                   Dismiss all {expiries.length} expired offers
                 </button>
                 <span className="field-help" id="dismiss-all-help">
-                  Dismiss these old alerts. The tracks stay in the queue.
+                  Dismiss these old alerts. The tracks stay in the event.
                 </span>
               </span>
             ) : null}

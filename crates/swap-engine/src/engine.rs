@@ -325,7 +325,7 @@ pub enum EngineError {
         crate::engine::names_have(missing)
     )]
     QueueTargetMismatch { missing: Vec<String> },
-    #[error("claims per participant {claims} exceeds the {tracks} available tracks")]
+    #[error("claims per participant {claims} must be under the {tracks} available tracks")]
     QueueClaimTarget { claims: u32, tracks: usize },
     #[error("the comment is already redacted")]
     CommentAlreadyRedacted,

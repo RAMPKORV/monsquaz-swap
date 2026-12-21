@@ -1421,7 +1421,11 @@ export default function App() {
   async function handlePassFillIn(trackCode: string, roundNo: number) {
     try {
       await passFillIn(trackCode, roundNo);
-      setToast("Track passed unchanged. The next round opens normally.");
+      setToast(
+        mission?.event?.mode === "Queue"
+          ? "Track passed unchanged. The queue continues."
+          : "Track passed unchanged. The next round opens normally.",
+      );
       void refreshMission();
       void refreshPlan();
     } catch (error) {

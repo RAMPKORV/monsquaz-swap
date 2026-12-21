@@ -2098,7 +2098,8 @@ export function PeopleView({
             </Field>
           ) : (
             <p className="field-help">
-              A new seed needs Round 1 or joining to reopen. This add is a fill-in.
+              A new seed needs {data.event?.mode === "Queue" ? "joining" : "Round 1"} to reopen.
+              This add is a fill-in.
             </p>
           )}
           {checking ? (

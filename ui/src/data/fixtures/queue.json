@@ -1147,12 +1147,12 @@
     "people": {
       "counts": {
         "active": 10,
-        "editing": 5,
+        "editing": 3,
         "fillIns": 0,
         "gone": 0,
         "late": 0,
         "paused": 0,
-        "ready": 5
+        "ready": 7
       },
       "event": {
         "claimCap": 4,

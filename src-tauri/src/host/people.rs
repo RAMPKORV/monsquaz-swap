@@ -550,10 +550,9 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         .map(|assignment| assignment.participant_id.as_str())
         .collect();
     let now = now_secs();
-    let holders: std::collections::HashSet<&str> = active
-        .iter()
-        .map(|assignment| assignment.participant_id.as_str())
-        .collect();
+    // An open offer is not a held track: the totals match the row chip and
+    // the Discord status post.
+    let holders = swap_engine::counts::holding_ids(&active);
     let late: std::collections::HashSet<&str> = overdue.iter().copied().collect();
     // D-123: the engine marks a turn whose file arrived after the deadline.
     let late_turns: std::collections::HashSet<String> =

@@ -552,6 +552,23 @@ fn audit_details(
         })
         .map(|(key, value)| {
             let label = audit_label(key);
+            // A list of accounts reads as names too.
+            if matches!(key.as_str(), "accounts" | "removed")
+                && let Some(list) = value.as_array()
+            {
+                let value = list
+                    .iter()
+                    .filter_map(|item| item.as_str())
+                    .map(|id| {
+                        names
+                            .get(id)
+                            .cloned()
+                            .unwrap_or_else(|| "a Discord account".to_string())
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                return AuditFieldDto { label, value };
+            }
             // D-077: a person reads as a name, never as a Discord ID.
             let person = matches!(
                 key.as_str(),

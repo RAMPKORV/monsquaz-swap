@@ -1098,7 +1098,7 @@ export default function App() {
         setToast(
           result.offers > 0
             ? `Batch sent: ${countOf(result.offers, "offer")}.`
-            : "No offer went out. No one can get a track now.",
+            : "Warning: no offer went out. No one can get a track now.",
         );
         void refreshMission();
       } catch (error) {
@@ -1127,7 +1127,7 @@ export default function App() {
       }
       return;
     }
-    setToast(demo ? PREVIEW_TRUTH : `“${label}” is not wired in this build.`);
+    setToast(demo ? PREVIEW_TRUTH : `Warning: “${label}” is not wired in this build.`);
   }
 
   function errorDetail(error: unknown) {
@@ -1893,7 +1893,7 @@ export default function App() {
     try {
       const result = await stopQueueEvent();
       if (result.alreadyStopped) {
-        setToast("The queue was already stopped.");
+        setToast("Warning: the queue was already stopped.");
         void refreshMission();
         void refreshReveal();
         return;

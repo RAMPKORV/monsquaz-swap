@@ -60,6 +60,9 @@ pub fn handover_csv(sheet: &HandoverSheet, late: &[LateCell]) -> String {
         String::new(),
         CSV_HEADER.to_string(),
     ];
+    if sheet.header.mode == "Queue" {
+        lines.retain(|line| !line.starts_with("rounds,"));
+    }
     lines.extend(sheet.rows.iter().map(|row| csv_row(sheet, row, late)));
     lines.join("\r\n")
 }

@@ -306,6 +306,7 @@ export function PersonPicker({
                   type="button"
                   id={`${listId}-${index}`}
                   role="option"
+                  tabIndex={-1}
                   aria-selected={index === active}
                   className="person-picker__option"
                   disabled={Boolean(reason)}

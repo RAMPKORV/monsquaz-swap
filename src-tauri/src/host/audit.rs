@@ -555,12 +555,28 @@ fn audit_details(
             // D-077: a person reads as a name, never as a Discord ID.
             let person = matches!(
                 key.as_str(),
-                "participant" | "participantId" | "participant_id" | "userId" | "user_id"
+                "participant"
+                    | "participantId"
+                    | "participant_id"
+                    | "userId"
+                    | "user_id"
+                    | "linkedId"
+                    | "holderId"
+                    | "actor"
             );
             let value = value
                 .as_str()
                 .filter(|_| person)
                 .and_then(|id| names.get(id).cloned())
+                .or_else(|| {
+                    // A person key with an unknown id still names no id.
+                    value
+                        .as_str()
+                        .filter(|id| {
+                            id.len() >= 15 && id.chars().all(|character| character.is_ascii_digit())
+                        })
+                        .map(|_| "a Discord account".to_string())
+                })
                 .unwrap_or_else(|| audit_value(Some(value), timezone));
             AuditFieldDto { label, value }
         })

@@ -404,7 +404,7 @@ async fn the_offer_explains_itself_in_a_private_answer() {
     let reply = last_reply(&discord);
     assert_eq!(
         reply.content,
-        "Claim it and the file arrives. Edit it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends and the track goes to someone else."
+        "Claim it and the file arrives. Edit it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends and the track goes back to the queue; it can return to you only if no one else can take it."
     );
     assert_eq!(discord.sent_dms().len(), before, "the answer stays private");
 }

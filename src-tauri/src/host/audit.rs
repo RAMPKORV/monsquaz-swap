@@ -543,6 +543,8 @@ fn audit_details(
                         // The channel name is enough; the id is not a host word.
                         | "channelId"
                         | "channel_id"
+                        | "actorUserId"
+                        | "actorRole"
                         | "from"
                         | "to"
                         | "commitment"

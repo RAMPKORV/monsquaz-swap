@@ -147,6 +147,8 @@ export type QueueOverview = {
   targetHandoffs: number;
   /** Claims a person can still take. Both queue lines read it. */
   waitingClaims: number;
+  /** Offers the next wave can send now. */
+  readyNow?: number;
   paused: number;
   gapCount: number;
   gapReasons: Array<{ reason: string; count: number }>;

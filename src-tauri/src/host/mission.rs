@@ -1236,6 +1236,7 @@ pub(super) fn mission_control_with_health(
             claimed_handoffs: coverage.claimed_handoffs,
             target_handoffs: coverage.target_handoffs,
             waiting_claims: coverage.waiting_claims,
+            ready_now: swap_engine::queue_wave_preview(db, &event.id, now_secs()).unwrap_or(0),
             paused: swap_engine::counts::paused(
                 &ParticipantRepo::list_for_event(db.conn(), &event.id)
                     .map_err(|error| error.to_string())?,

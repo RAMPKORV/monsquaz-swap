@@ -50,12 +50,7 @@ export function QueueView({
   const done = overview.done === true || revealed;
   const canStop = onStopQueue !== undefined && queueCanStop(event, overview);
   const canSend =
-    !paused &&
-    !stopped &&
-    !done &&
-    event.stage === "Active" &&
-    overview.waitingClaims > 0 &&
-    (overview.paused ?? 0) < overview.people;
+    !paused && !stopped && !done && event.stage === "Active" && (overview.readyNow ?? 0) > 0;
   const sendHeld = !paused && !stopped && !done && event.stage === "Active" && !canSend;
   const line = missionPhaseLine(event, timezone, overview);
   // D-126/D-127: a paused clock has no live title time. The server answers at
@@ -166,7 +161,7 @@ export function QueueView({
         ) : null}
         {sendHeld ? (
           <p className="field-help" id="send-now-help">
-            No offer can go out now. Everyone is paused, at their limit, or holding a track.
+            No offer can go out now. No person is ready for one.
           </p>
         ) : null}
         <div className="header-actions">

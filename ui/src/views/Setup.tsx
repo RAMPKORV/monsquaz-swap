@@ -1470,7 +1470,7 @@ function BasicsFields({
               optional
               min={1}
               max={tracks !== null && tracks > 1 ? tracks - 1 : 40}
-              placeholder="From the participants"
+              placeholder="From the tracks in the queue"
               describedBy={
                 claimCapError ? "queue-claims-help queue-claims-error" : "queue-claims-help"
               }

@@ -484,7 +484,8 @@ export function BlockedPeopleCard({
       // roster loads again, so the Restore action would stay out of reach.
       onUnblocked?.();
     } catch (error) {
-      setProblem(errorText(error, `${entry.displayName} was not unblocked. Try again.`));
+      const shown = entry.displayName === entry.userId ? "A Discord account" : entry.displayName;
+      setProblem(errorText(error, `${shown} was not unblocked. Try again.`));
     } finally {
       setBusy(null);
     }
@@ -545,7 +546,9 @@ export function BlockedPeopleCard({
                 <Button
                   variant="secondary"
                   actionId="unblock-person"
-                  ariaLabel={`Unblock ${entry.displayName} (${scope})`}
+                  ariaLabel={`Unblock ${
+                    entry.displayName === entry.userId ? "a Discord account" : entry.displayName
+                  } (${scope})`}
                   onClick={() => void unblock(entry)}
                   disabled={busy !== null}
                 >

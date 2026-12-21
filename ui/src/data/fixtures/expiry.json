@@ -1419,6 +1419,7 @@
         "paused": 0,
         "people": 10,
         "possiblePairs": 90,
+        "readyNow": 10,
         "stopped": false,
         "targetHandoffs": 40,
         "titlesDueAt": null,

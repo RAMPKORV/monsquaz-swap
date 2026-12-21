@@ -177,6 +177,8 @@ pub struct QueueOverviewDto {
     pub(super) target_handoffs: usize,
     /// Claims a person can still take. Both queue lines read it (MSW-285).
     pub(super) waiting_claims: usize,
+    /// Offers the next wave can send now. Zero disables Send now.
+    pub(super) ready_now: usize,
     pub(super) paused: usize,
     pub(super) gap_count: usize,
     pub(super) gap_reasons: Vec<GapReasonDto>,

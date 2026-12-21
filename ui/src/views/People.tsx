@@ -1492,8 +1492,10 @@ export function PeopleView({
                   </>
                 ) : (
                   <li>
-                    {leaveFor.row.displayName} is not editing a track now. No round gets an empty
-                    spot from this change.
+                    {leaveFor.row.displayName} is not editing a track now.{" "}
+                    {data.event?.mode === "Queue"
+                      ? "No turn gets an empty spot from this change."
+                      : "No round gets an empty spot from this change."}
                   </li>
                 )}
                 <li>

@@ -60,10 +60,8 @@ pub enum ExportError {
     Store(#[from] swap_files::StoreError),
     #[error("the keepsake export needs a final file for {tracks}; nothing was written")]
     MissingFinalAudio { tracks: String },
-    #[error(
-        "the keepsake export needs your file for track {track} in round {round}; nothing was written"
-    )]
-    MissingOwnFile { track: String, round: u32 },
+    #[error("the keepsake export needs a file for {track} on {turn}; nothing was written")]
+    MissingOwnFile { track: String, turn: String },
     #[error("the export ZIP could not be written: {0}")]
     Zip(String),
 }
@@ -574,7 +572,10 @@ pub fn runbook_markdown(runbook: &Runbook) -> String {
     text.push_str("## At a glance\n\n");
     text.push_str(&format!("- Mode: {}\n", runbook.mode));
     text.push_str(&format!("- State: {}\n", runbook.state));
-    text.push_str(&format!("- Rounds: {}\n", runbook.rounds));
+    // A queue has no rounds: one line, not two answers.
+    if runbook.mode != "Queue" {
+        text.push_str(&format!("- Rounds: {}\n", runbook.rounds));
+    }
     text.push_str(&format!("- Tracks: {}\n", runbook.tracks));
     text.push_str(&format!("- Participants: {}\n", runbook.participants));
     text.push_str(&format!(
@@ -749,7 +750,7 @@ before the reveal. You can open it on a shared screen.</p>
 <ul class=\"glance\">
 <li>Mode: {mode}</li>
 <li>State: {state}</li>
-<li>Rounds: {rounds}</li>
+{rounds_line}
 <li>Tracks: {tracks}</li>
 <li>Participants: {participants}</li>
 <li>Schedule version: {version}</li>
@@ -774,7 +775,11 @@ before the reveal. You can open it on a shared screen.</p>
         when = escape(RUNBOOK_WHEN),
         mode = escape(&runbook.mode),
         state = escape(&runbook.state),
-        rounds = runbook.rounds,
+        rounds_line = if runbook.mode == "Queue" {
+            String::new()
+        } else {
+            format!("<li>Rounds: {}</li>", runbook.rounds)
+        },
         tracks = runbook.tracks,
         participants = runbook.participants,
         version = runbook.schedule_version,
@@ -901,7 +906,7 @@ pub fn keepsakes(
     };
 
     let mut missing_final: Vec<String> = Vec::new();
-    let mut missing_own: Vec<(String, u32)> = Vec::new();
+    let mut missing_own: Vec<(String, String)> = Vec::new();
     let mut plans: Vec<PersonPlan> = Vec::new();
     for participant in &participants {
         let mut rows: Vec<&AssignmentRecord> = assignments
@@ -949,7 +954,10 @@ pub fn keepsakes(
                 missing_final.push(assignment.track_code.clone());
             }
             if own.is_none() {
-                missing_own.push((assignment.track_code.clone(), assignment.round + 2));
+                missing_own.push((
+                    crate::copy::track_label(db.conn(), event_id, &assignment.track_code),
+                    crate::copy::turn_name(db.conn(), assignment).your(),
+                ));
             }
             if let (Some(own), Some(final_file)) = (own, final_file) {
                 // The number the bot used in every message. A queue counts
@@ -987,8 +995,8 @@ pub fn keepsakes(
             tracks: labels.join(", "),
         });
     }
-    if let Some((track, round)) = missing_own.into_iter().next() {
-        return Err(ExportError::MissingOwnFile { track, round });
+    if let Some((track, turn)) = missing_own.into_iter().next() {
+        return Err(ExportError::MissingOwnFile { track, turn });
     }
 
     // The ZIP is handed to one person at a time, but it holds every folder.

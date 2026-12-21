@@ -477,7 +477,7 @@ pub(super) fn mission_control_with_health(
             id: "roster".to_string(),
             label: "Participants".to_string(),
             caption: if roster_locked {
-                format!("{} active", event_summary.participants)
+                format!("{} people", event_summary.participants)
             } else {
                 "Not locked".to_string()
             },
@@ -1057,11 +1057,11 @@ pub(super) fn mission_control_with_health(
             label: "People".to_string(),
             value: if roster_locked && event_summary.fill_ins > 0 {
                 format!(
-                    "{} active, including {} without a seed",
+                    "{} people, including {} without a seed",
                     event_summary.participants, event_summary.fill_ins
                 )
             } else if roster_locked {
-                format!("{} active", event_summary.participants)
+                format!("{} people", event_summary.participants)
             } else {
                 format!("{} signed up", event_summary.participants)
             },
@@ -2513,7 +2513,7 @@ mod tests {
             .iter()
             .find(|fact| fact.label == "People")
             .unwrap();
-        assert_eq!(people.value, "3 active");
+        assert_eq!(people.value, "3 people");
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();

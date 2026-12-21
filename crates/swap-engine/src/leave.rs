@@ -35,7 +35,7 @@ pub fn leave_warning(queue: bool) -> &'static str {
     if queue {
         "Leave the swap? Work you have not sent is lost. A track you hold goes back to the queue, or stays out when the queue is stopped. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that, unless you or the host asks you back. Press Confirm within 15 minutes."
     } else {
-        "Leave the swap? Work you have not sent is lost. A track you hold goes on to the next person. The host chooses a fill-in if no one can take it. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that, unless you or the host asks you back. Press Confirm within 15 minutes."
+        "Leave the swap? Work you have not sent is lost. A track you hold goes on without you. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that, unless you or the host asks you back. Press Confirm within 15 minutes."
     }
 }
 
@@ -1148,7 +1148,7 @@ mod tests {
     fn the_warning_states_every_consequence() {
         for phrase in [
             "Work you have not sent is lost.",
-            "A track you hold goes on to the next person.",
+            "A track you hold goes on without you.",
             "Your seed and past credits stay.",
             "You get the reveal message at the end.",
             "The bot sends you nothing else before that, unless you or the host asks you back.",

@@ -886,7 +886,7 @@
         },
         {
           "label": "People",
-          "value": "12 active"
+          "value": "12 people"
         },
         {
           "label": "Tracks",
@@ -1367,7 +1367,7 @@
           "state": "done"
         },
         {
-          "caption": "12 active",
+          "caption": "12 people",
           "id": "roster",
           "label": "Participants",
           "state": "done"

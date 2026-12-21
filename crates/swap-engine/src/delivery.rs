@@ -1329,7 +1329,7 @@ pub fn fill_in_welcome(
 }
 
 /// The private answer to the offer's "What happens?" button.
-pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Edit it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends and the track goes back to the queue; it can return to you only if no one else can take it.";
+pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Edit it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends and the track goes back to the swap; it can return to you only if no one else can take it.";
 
 /// The caption of the track file after a claim (M1). It names the turn and
 /// the deadline, so the newest message in view always holds the time. The
@@ -3930,7 +3930,7 @@ mod tests {
         assert!(
             OFFER_EXPLANATION
                 .ends_with(
-                    "If you do nothing, the offer ends and the track goes back to the queue; it can return to you only if no one else can take it."
+                    "If you do nothing, the offer ends and the track goes back to the swap; it can return to you only if no one else can take it."
                 ),
             "{OFFER_EXPLANATION}"
         );

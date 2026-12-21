@@ -157,7 +157,7 @@ export function QueueView({
         {notStarted && !canStart ? (
           <p className="field-help" id="queue-start-help">
             {capTooHigh
-              ? `Lower the claim cap in Setup. It must be under the ${event.tracks} tracks in the queue.`
+              ? `Reopen joining in Mission control to lower the claim cap. It must be under the ${event.tracks} tracks in the queue.`
               : event.seedRoundOpen
                 ? "Close joining first. Then start the queue here."
                 : "Open joining on Mission control, then close it. Then start the queue here."}
